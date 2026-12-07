@@ -54,9 +54,20 @@ async function Body({ params, searchParams }: { params: Params; searchParams: SP
     ...(L.otherMobiles ? [["Other numbers", L.otherMobiles] as [string, React.ReactNode]] : []),
     ["Status", L.status],
     ["Owner", d.owner ?? "Unassigned"],
-    ["Next call", L.nextCallAt ? when.format(L.nextCallAt) : "—"],
+    ["Next call", L.nextCallAt ? when.format(L.nextCallAt) : L.sheetRow && ["In progress", "Callback scheduled"].includes(L.status) ? "No date in the sheet yet" : "—"],
     ["Attempts", L.attempts],
-    ["Last outcome", L.lastOutcome ?? "Not called yet"],
+    ["Last outcome", L.lastOutcome ?? (L.lastCalledAt ? `Called ${formatDay(istDate(L.lastCalledAt))} (see history)` : "Not called yet")],
+    ...(L.sheetRow
+      ? [["Google Sheet", `Row ${L.sheetRow} · stage "${L.sheetStage ?? ""}"`] as [string, React.ReactNode]]
+      : []),
+    ...(L.repeatOf
+      ? [[
+          "Same number as",
+          <Link key="r" href={`/leads/${L.repeatOf}`} className="text-blue-600 underline">
+            Lead {L.repeatOf} (an earlier sheet row)
+          </Link>,
+        ] as [string, React.ReactNode]]
+      : []),
     ["District", d.district ?? (L.districtRaw ? `${L.districtRaw} (not recognised)` : "—")],
     ["Address", L.address ?? "—"],
     ["Units / Bill", `${L.units ?? "—"} units · ₹${L.billAmount ? n(Number(L.billAmount)) : "—"}`],

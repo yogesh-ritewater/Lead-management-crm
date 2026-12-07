@@ -6,7 +6,12 @@
 //
 // Run:  npm run migrate:sheet -- <file> [--dry-run] [--today YYYY-MM-DD]
 //   --dry-run     does everything in a transaction, runs the checks, then rolls back.
-//   --today       migration day (default: today in IST); next-call dates are spread from it.
+//   --replace     first removes every lead an earlier sheet migration wrote (with its history), then writes afresh.
+//   --today       migration day (default: today in IST).
+//
+// Each row is copied as written: nothing is made up. A cell the sheet leaves blank stays blank, open leads
+// with no date in the sheet get no next-call date, and a number repeated on a later row is still its own
+// lead (linked to the first). The Dashboard lists these under "Sheet leads to sort out".
 //   --notes-only  for leads already migrated: only adds the field expert / SolarOps columns (X:AK)
 //                 as a history note, once per sheet row. Running it again adds nothing.
 //
@@ -16,15 +21,16 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import ExcelJS from "exceljs";
 import Papa from "papaparse";
-import { and, eq, inArray, isNull, like, sql } from "drizzle-orm";
-import { appointments, db, districts, imports, leadEvents, leads, users } from "@/db";
-import { addWorkDays, istDate, istDayStart } from "@/lib/day";
+import { and, eq, inArray, isNotNull, isNull, like, sql } from "drizzle-orm";
+import { appointments, calls, db, districts, imports, leadEvents, leads, users } from "@/db";
+import { istDate, istDayStart } from "@/lib/day";
 import { districtKey, readMobile } from "@/lib/import/normalize";
 
 // ---------- arguments ----------
 const args = process.argv.slice(2);
 const file = args.find((a) => !a.startsWith("--"));
 const DRY = args.includes("--dry-run");
+const REPLACE = args.includes("--replace");
 const NOTES_ONLY = args.includes("--notes-only");
 const todayArg = args[args.indexOf("--today") + 1];
 const TODAY = args.includes("--today") && /^\d{4}-\d{2}-\d{2}$/.test(todayArg) ? todayArg : istDate();
@@ -101,12 +107,6 @@ function pd(v: string): string {
   if ((m = v.match(/^(\d{1,2})[- ]([A-Za-z]{3})[A-Za-z]*[- ](\d{4})$/))) return mk(+m[3], MONS[m[2].toLowerCase()] ?? 0, +m[1]);
   return "";
 }
-const addDays = (s: string, n: number) => new Date(Date.parse(`${s}T00:00:00Z`) + n * 864e5).toISOString().slice(0, 10);
-const addMonths = (s: string, n: number) => {
-  const d = new Date(`${s}T00:00:00Z`);
-  d.setUTCMonth(d.getUTCMonth() + n);
-  return d.toISOString().slice(0, 10);
-};
 const at = (day: string, hh = 10) => new Date(istDayStart(day).getTime() + hh * 3600e3);
 const dmy = (s: string) => s.split("-").reverse().join("-");
 
@@ -126,61 +126,14 @@ const EXTRA: Record<string, string> = {
   dombivlithane: "Thane", ulhasnagar: "Thane", badlapur: "Thane", newmumbai: "Thane", karad: "Satara", hinganghat: "Wardha",
   tuljapur: "Dharashiv",
 };
-const wa = (v: string) => {
-  const s = v.toLowerCase();
-  if (!s || s === "—" || s === "-") return null;
-  if (/sent|read|replied/.test(s)) return "WA Sent";
-  if (s.includes("consent")) return "Consented";
-  if (s.startsWith("yes")) return "Yes";
-  return "No";
-};
-const pri = (v: string) => {
-  const s = v.toLowerCase();
-  return /hot|high/.test(s) ? "Hot" : s.includes("warm") || /int|positive/.test(s) ? "Warm" : s.includes("low") || s.includes("cold") ? "Cold" : null;
-};
+/** "₹ 4,250" → "4250". Anything else ("200-300", "approx 3k") is not a number: left blank, kept as written in the history. */
 const amount = (v: string) => {
-  const n = parseFloat(v.replace(/[^\d.]/g, ""));
-  return Number.isFinite(n) ? String(n) : null;
+  const s = v.replace(/[₹,\s]|rs\.?/gi, "");
+  return /^\d+(\.\d+)?$/.test(s) ? String(Number(s)) : null;
 };
-type Outcome = "No answer" | "Busy" | "Switched off" | "Call back later" | "Wrong number" | "Not eligible" | "Already installed" | "Not interested" | "Appointment booked";
-/** Common remark phrases → last outcome (spec 10). */
-function outcomeOf(rem: string): Outcome | null {
-  const s = rem.toLowerCase();
-  if (!s) return null;
-  if (/not\s*ans|no\s*ans|not\s*answ|call\s*cut|nr\b/.test(s)) return "No answer";
-  if (/busy/.test(s)) return "Busy";
-  if (/switch|out\s*of\s*(service|network|coverage)|not\s*reachable/.test(s)) return "Switched off";
-  if (/call\s*b?ac?k|cal\s*back|call\s*later|call\s*next|tomor|after/.test(s)) return "Call back later";
-  if (/wrong|invalid/.test(s)) return "Wrong number";
-  if (/eligib|elgib|eilgib|rented|rent\b|construction|bill.*low|low bill/.test(s)) return "Not eligible";
-  if (/install/.test(s)) return "Already installed";
-  if (/not\s*req|not\s*int|tata|waa?r|warri|adani|another|other company/.test(s)) return "Not interested";
-  return null;
-}
-const WD = ["sunday", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday"];
-/** A callback date written in the remarks ("After 1 month call back", "30-05-26 CALL BACK"). */
-function remarkDate(rem: string, base: string): string {
-  const s = rem.toLowerCase();
-  if (!s || !base) return "";
-  let m: RegExpMatchArray | null;
-  if ((m = s.match(/(\d{1,2})[-/.](\d{1,2})[-/.](\d{2,4})/))) { const d = pd(m[0]); if (d) return d; }
-  if ((m = s.match(/(\d+)\s*months?/))) return addMonths(base, +m[1]);
-  if (/\bmonth/.test(s)) return addMonths(base, 1);
-  if ((m = s.match(/(\d+)\s*weeks?/))) return addDays(base, 7 * +m[1]);
-  if (/next\s*week/.test(s)) return addDays(base, 7);
-  if ((m = s.match(/(\d+)\s*days?/))) return addDays(base, +m[1]);
-  if (/tom+[ao]r+ow/.test(s)) return addDays(base, 1);
-  for (let i = 0; i < 7; i++)
-    if (s.includes(WD[i])) {
-      let d = addDays(base, 1);
-      while (new Date(`${d}T00:00:00Z`).getUTCDay() !== i) d = addDays(d, 1);
-      return d;
-    }
-  return "";
-}
 
 type Status = "New" | "In progress" | "Callback scheduled" | "Appointment booked" | "Exported to SolarOps" | "Not interested" | "Already installed" | "Duplicate";
-const RANK: Record<Status, number> = { "Exported to SolarOps": 7, "Appointment booked": 6, "Callback scheduled": 5, "In progress": 4, New: 3, "Already installed": 2, "Not interested": 1, Duplicate: 0 };
+const STATUSES: Status[] = ["New", "In progress", "Callback scheduled", "Appointment booked", "Exported to SolarOps", "Not interested", "Already installed", "Duplicate"];
 const DOWNSTREAM = ["Vendor Briefed", "Survey Done", "Proposal Sent", "Sale Closed", "Installed"];
 const STAGE_TO_STATUS: Record<string, string> = {
   Assigned: "In progress / New", "": "New", "Interested - Call Later": "Callback scheduled", "Appointment Fixed": "Appointment booked / Exported",
@@ -193,7 +146,8 @@ type M = {
   consumerName: string | null; firstName: string | null; electricityConsumerNo: string | null;
   districtId: number | null; districtRaw: string | null; address: string | null; units: string | null; billAmount: string | null;
   leadSource: string | null; leadDate: string | null; waStatus: string | null; priority: string | null; segment: string | null;
-  status: Status; owner: string; nextCallAt: Date | null; attempts: number; lastOutcome: Outcome | null; lastCalledAt: Date | null;
+  status: Status; owner: string; nextCallAt: Date | null; attempts: number; lastOutcome: null; lastCalledAt: Date | null;
+  repeatOf: M | null; // the first row with the same number
   appt: { date: string; slot: string; address: string; segment: string; exported: boolean } | null;
   notes: Note[];
 };
@@ -260,206 +214,167 @@ async function main() {
   if (!admin) throw new Error("Create the admin user first (npm run db:seed).");
   const missingTc = [...new Set(Object.values(TC))].filter((n) => !tcIds.has(n));
   if (missingTc.length) throw new Error(`Create these telecaller accounts first: ${missingTc.join(", ")}`);
-  const [{ n: existing }] = await db.select({ n: sql<number>`count(*)`.mapWith(Number) }).from(leads);
 
-  const stats = { rows: rows.length, invalid: 0, recovered: 0, company: 0, merged: 0, cbFromRemarks: 0, cbSpread: 0, apptNoDate: 0, apptPast: 0, unknownStage: 0, callbackNoOwner: 0 };
-  const invalidRows: string[][] = [];
+  const stats = { rows: rows.length, blank: 0, noNumber: 0, cleaned: 0, company: 0, repeats: 0, apptNoDate: 0, apptPast: 0, unknownStage: 0, noTelecaller: 0 };
+  const problemRows: string[][] = [];
   const unmapped = new Map<string, number>();
   const stageRows = new Map<string, number>();
-  const byMobile = new Map<string, M>();
-  let spreadProg = 0, spreadCb = 0;
+  const list: M[] = [];
+  const firstWithNumber = new Map<string, M>();
 
   rows.forEach((r, i) => {
     const sheetRow = i + firstRow;
-    if (!r.some((c) => String(c ?? "").trim() !== "")) return; // blank row
+    if (!r.some((c) => String(c ?? "").trim() !== "")) return void stats.blank++;
     const stage = g(r, "stage");
     stageRows.set(stage, (stageRows.get(stage) ?? 0) + 1);
-    // Nothing is dropped: a number that can't be read is kept as "needs a valid number" (mobile null).
-    const m = readMobile(g(r, "mob"));
-    if (m.company) { stats.company++; invalidRows.push([String(sheetRow), g(r, "id"), g(r, "mob"), stage, "Company's own number: not a lead, skipped"]); return; }
-    const mob = m.mobile;
-    if (!mob) { stats.invalid++; invalidRows.push([String(sheetRow), g(r, "id"), g(r, "mob"), stage, `${m.problem}: kept, needs a valid number`]); }
-    else if (m.raw) { stats.recovered++; invalidRows.push([String(sheetRow), g(r, "id"), g(r, "mob"), stage, `Read as ${mob}${m.others.length ? ` (also ${m.others.join(", ")})` : ""}`]); }
-    const key = mob ?? `row ${sheetRow}`; // rows without a number are never merged
 
-    const owner = tcName(g(r, "tc"));
-    const calledDay = (() => { const c = pd(g(r, "called")); return c && c <= TODAY ? c : ""; })();
-    let leadDate = pd(g(r, "ldate"));
-    if (!leadDate || leadDate > TODAY) leadDate = calledDay || "";
-    const rem = g(r, "rem");
+    const m = readMobile(g(r, "mob"));
+    if (m.company) { stats.company++; problemRows.push([String(sheetRow), g(r, "id"), g(r, "mob"), stage, "Company's own number: not a lead, skipped"]); return; }
+    const mob = m.mobile;
+    if (!mob) { stats.noNumber++; problemRows.push([String(sheetRow), g(r, "id"), g(r, "mob"), stage, `${m.problem}: saved without a number`]); }
+    else if (m.raw) stats.cleaned++;
+
+    const tcRaw = g(r, "tc");
+    const owner = tcName(tcRaw);
+    if (tcRaw && !owner) stats.noTelecaller++;
+    const calledRaw = g(r, "called");
+    const calledDay = pd(calledRaw);
+    const leadDateRaw = g(r, "ldate");
+    const leadDate = pd(leadDateRaw);
     const rawDist = g(r, "dist");
     let districtId: number | null = null;
     if (rawDist && rawDist !== "-" && rawDist !== "—") {
       districtId = dByKey.get(districtKey(rawDist)) ?? null;
       if (!districtId) unmapped.set(rawDist, (unmapped.get(rawDist) ?? 0) + 1);
     }
-    const seg = g(r, "seg");
-    const L: M = {
-      row: sheetRow, no: g(r, "id"), stage, mobile: mob, key, mobileRaw: m.raw, otherMobiles: m.others.join(", ") || null,
-      consumerName: g(r, "name") || null, firstName: g(r, "first") || null, electricityConsumerNo: g(r, "cno") || null,
-      districtId, districtRaw: districtId ? null : rawDist || null, address: g(r, "addr") || null,
-      units: amount(g(r, "units")), billAmount: amount(g(r, "bill")), leadSource: g(r, "src") || null, leadDate: leadDate || null,
-      waStatus: wa(g(r, "wa")), priority: pri(g(r, "pri")),
-      segment: !seg ? null : /c&i|commercial|industrial/i.test(seg) ? "C&I" : /rwa|society/i.test(seg) ? "RWA" : "Residential",
-      status: "New", owner: "", nextCallAt: now, attempts: calledDay ? 1 : 0, lastOutcome: null,
-      lastCalledAt: calledDay ? at(calledDay, 12) : null, appt: null, notes: [],
-    };
-    const base = calledDay || leadDate || TODAY;
-    L.notes.push({
-      at: at(base, 12),
-      byOwner: true,
-      text: `From the Google Sheet: ${calledDay ? `called on ${dmy(calledDay)} · ` : ""}stage "${stage || "(blank)"}"${owner ? ` · ${owner}` : ""}${rem ? ` · remarks: "${rem}"` : ""}${g(r, "fe") ? ` · field expert ${g(r, "fe")}` : ""}`,
-    });
-    const later = laterNote(r);
-    if (later) L.notes.push({ at: at(base, 13), byOwner: false, text: later });
-    const sys = (text: string) => L.notes.push({ at: now, text: `Migration: ${text}`, byOwner: false });
+    const unitsRaw = g(r, "units"), billRaw = g(r, "bill");
+    const rem = g(r, "rem");
 
-    if (stage === "Assigned") {
-      if (calledDay) {
-        L.status = "In progress";
-        L.owner = owner;
-        L.lastOutcome = outcomeOf(rem);
-        const d = addWorkDays(TODAY, spreadProg++ % 10);
-        L.nextCallAt = at(d);
-        sys(`next call ${dmy(d)} (called-before leads spread over the first 10 working days)`);
-      } else {
-        sys("never called: sent to Unassigned for Assign today");
-      }
-    } else if (stage === "") {
-      sys("no stage in the sheet: sent to Unassigned");
-    } else if (stage === "Interested - Call Later") {
-      L.status = "Callback scheduled";
-      L.owner = owner;
-      L.lastOutcome = "Call back later";
-      const d = remarkDate(rem, base);
-      if (d && d >= TODAY) {
-        L.nextCallAt = at(d);
-        stats.cbFromRemarks++;
-        sys(`callback date ${dmy(d)} read from the remarks`);
-      } else {
-        const s = addWorkDays(TODAY, spreadCb++ % 5);
-        L.nextCallAt = at(s);
-        stats.cbSpread++;
-        sys(`callback set to ${dmy(s)} (${d ? `the remarks date ${dmy(d)} has passed` : "no date in the remarks"}; spread over the first 5 working days)`);
-      }
-      if (!owner) stats.callbackNoOwner++;
-    } else if (stage === "Appointment Fixed" || DOWNSTREAM.includes(stage)) {
+    const L: M = {
+      row: sheetRow, no: g(r, "id"), stage, mobile: mob, key: mob ?? `row ${sheetRow}`, mobileRaw: m.raw, otherMobiles: m.others.join(", ") || null,
+      consumerName: g(r, "name") || null, firstName: g(r, "first") || null, electricityConsumerNo: g(r, "cno") || null,
+      districtId, districtRaw: rawDist || null, address: g(r, "addr") || null,
+      units: amount(unitsRaw), billAmount: amount(billRaw), leadSource: g(r, "src") || null, leadDate: leadDate || null,
+      waStatus: g(r, "wa") || null, priority: g(r, "pri") || null, segment: g(r, "seg") || null,
+      status: "New", owner, nextCallAt: null, attempts: 0, lastOutcome: null,
+      lastCalledAt: calledDay ? at(calledDay, 12) : null, appt: null, notes: [], repeatOf: null,
+    };
+
+    // The sheet's own words, in the lead's history. Values the app can't hold exactly are kept here as written.
+    const parts = [
+      calledRaw && `called on ${calledDay ? dmy(calledDay) : `"${calledRaw}"`}`,
+      `stage "${stage || "(blank)"}"`,
+      tcRaw && `telecaller ${tcRaw}`,
+      rem && `remarks: "${rem}"`,
+      g(r, "fe") && `field expert ${g(r, "fe")}`,
+      leadDateRaw && !leadDate && `lead date "${leadDateRaw}"`,
+      unitsRaw && L.units == null && `units "${unitsRaw}"`,
+      billRaw && L.billAmount == null && `bill "${billRaw}"`,
+      g(r, "fu") && `follow-up "${g(r, "fu")}"`,
+    ].filter(Boolean);
+    L.notes.push({ at: calledDay ? at(calledDay, 12) : leadDate ? at(leadDate, 12) : now, byOwner: !!owner, text: `From the Google Sheet: ${parts.join(" · ")}` });
+    const later = laterNote(r);
+    if (later) L.notes.push({ at: calledDay ? at(calledDay, 13) : now, byOwner: false, text: later });
+
+    // Stage → app status (spec 10). No dates or outcomes are made up: open leads without a date in the
+    // sheet have no next call, and show on the Dashboard under "Sheet leads to sort out".
+    if (stage === "Assigned") L.status = calledDay ? "In progress" : "New";
+    else if (stage === "") L.status = "New";
+    else if (stage === "Interested - Call Later") L.status = "Callback scheduled";
+    else if (stage === "Appointment Fixed" || DOWNSTREAM.includes(stage)) {
       const ad = pd(g(r, "resched")) || pd(g(r, "survey"));
-      L.owner = owner;
-      L.lastOutcome = "Appointment booked";
-      L.nextCallAt = null;
-      const appt = (exported: boolean) => ({
-        date: ad, slot: g(r, "vtime") || "—", address: L.address ?? rawDist ?? "—", segment: L.segment ?? "Residential", exported,
-      });
+      const appt = (exported: boolean) => ({ date: ad, slot: g(r, "vtime"), address: L.address ?? "", segment: L.segment ?? "", exported });
       if (DOWNSTREAM.includes(stage)) {
         L.status = "Exported to SolarOps";
         if (ad) L.appt = appt(true);
-        sys(`sheet stage "${stage}": already with SolarOps (history only)`);
       } else if (!ad) {
-        // Booked without a date: put it back in the owner's list to confirm the date (an open lead needs a next call).
-        L.status = "Callback scheduled";
-        const s = addWorkDays(TODAY, spreadCb++ % 5);
-        L.nextCallAt = at(s);
+        L.status = "Appointment booked";
         stats.apptNoDate++;
-        sys(`appointment has no date in the sheet: call to confirm the date (callback ${dmy(s)})`);
       } else if (ad < TODAY) {
-        L.status = "Exported to SolarOps";
+        L.status = "Exported to SolarOps"; // spec 10: a visit date that has passed is already with SolarOps
         L.appt = appt(true);
         stats.apptPast++;
-        sys(`appointment ${dmy(ad)} has passed: treated as already in SolarOps`);
       } else {
         L.status = "Appointment booked";
         L.appt = appt(false);
       }
-    } else if (stage === "Lost / Not Interested") {
-      L.status = "Not interested";
-      L.lastOutcome = "Not interested";
-      L.owner = owner;
-      L.nextCallAt = null;
-    } else if (stage === "Already Installed") {
-      L.status = "Already installed";
-      L.lastOutcome = "Already installed";
-      L.owner = owner;
-      L.nextCallAt = null;
-    } else if (stage === "Duplicates") {
-      L.status = "Duplicate";
-      L.nextCallAt = null;
-    } else {
-      stats.unknownStage++;
-      sys(`unknown sheet stage "${stage}": sent to Unassigned`);
-    }
+    } else if (stage === "Lost / Not Interested") L.status = "Not interested";
+    else if (stage === "Already Installed") L.status = "Already installed";
+    else if (stage === "Duplicates") L.status = "Duplicate";
+    else stats.unknownStage++; // stays New; the stage is kept as written
 
-    if (!mob) {
-      sys(`mobile in the sheet could not be read (${m.problem}): "${m.raw ?? ""}". Fix it on the lead page.`);
-      // Nobody can call it yet: open leads wait under Unassigned → Needs a number, then join the unassigned leads.
-      if (["New", "In progress", "Callback scheduled"].includes(L.status)) {
-        if (L.owner) sys(`was with ${L.owner} in the sheet; kept unassigned until the number is fixed`);
-        L.status = "New";
-        L.owner = "";
-      }
+    // A number seen on an earlier row: this row is still its own lead, linked to the first one.
+    if (mob) {
+      const first = firstWithNumber.get(mob);
+      if (first) { L.repeatOf = first; L.key = `row ${sheetRow}`; stats.repeats++; }
+      else firstWithNumber.set(mob, L);
     }
-
-    // Same mobile twice: keep the most advanced status and every remark.
-    const ex = byMobile.get(key);
-    if (!ex) return void byMobile.set(key, L);
-    stats.merged++;
-    const keep = RANK[L.status] > RANK[ex.status] ? L : ex;
-    const drop = keep === L ? ex : L;
-    keep.notes.push(...drop.notes.filter((x) => x.byOwner), { at: now, byOwner: false, text: `Migration: merged duplicate sheet row ${drop.row}${drop.no ? ` (${drop.no})` : ""}, stage "${drop.stage || "blank"}"` });
-    byMobile.set(key, keep);
+    list.push(L);
   });
 
-  const list = [...byMobile.values()].sort((a, b) => a.row - b.row);
   const expected = new Map<string, number>();
   for (const L of list) expected.set(L.status, (expected.get(L.status) ?? 0) + 1);
 
   // ---------- write ----------
-  let result: { inserted: number; skipped: number; actual: Map<string, number>; sample: string[][]; mismatches: number } | null = null;
+  let result: { inserted: number; skipped: number; removed: number; actual: Map<string, number>; sample: string[][]; mismatches: number } | null = null;
   try {
     await db.transaction(async (tx) => {
+      // --replace: take out every lead an earlier sheet migration wrote (with its history), then write afresh.
+      let removed = 0;
+      if (REPLACE) {
+        const old = tx.select({ id: imports.id }).from(imports).where(eq(imports.source, "Sheet migration"));
+        const ids = (await tx.select({ id: leads.id }).from(leads).where(inArray(leads.importId, old))).map((x) => x.id);
+        for (let i = 0; i < ids.length; i += 5000) {
+          const part = ids.slice(i, i + 5000);
+          await tx.delete(leadEvents).where(inArray(leadEvents.leadId, part));
+          await tx.delete(calls).where(inArray(calls.leadId, part));
+          await tx.delete(appointments).where(inArray(appointments.leadId, part));
+        }
+        await tx.update(leads).set({ repeatOf: null }).where(inArray(leads.importId, old));
+        for (let i = 0; i < ids.length; i += 5000) await tx.delete(leads).where(inArray(leads.id, ids.slice(i, i + 5000)));
+        removed = ids.length;
+      }
+
+      // A rerun skips sheet rows already in the app, and numbers that came in another way.
+      const rowsIn = new Set((await tx.select({ r: leads.sheetRow }).from(leads).where(isNotNull(leads.sheetRow))).map((x) => x.r));
+      const firsts = list.filter((L) => L.mobile && !L.repeatOf).map((L) => L.mobile!);
+      const numbersIn = new Map<string, number>();
+      for (let i = 0; i < firsts.length; i += 5000) {
+        const got = await tx.select({ id: leads.id, mobile: leads.mobile }).from(leads).where(and(inArray(leads.mobile, firsts.slice(i, i + 5000)), isNull(leads.repeatOf)));
+        for (const x of got) numbersIn.set(x.mobile!, x.id);
+      }
+      const toWrite = list.filter((L) => !rowsIn.has(L.row) && !(L.mobile && !L.repeatOf && numbersIn.has(L.mobile)));
+
       const [imp] = await tx
         .insert(imports)
-        .values({ fileName: `Google Sheet "RS Maha Leads" (${path.basename(file!)})`, source: "Sheet migration", uploadedBy: admin.id, rowsTotal: rows.length, rowsInvalid: stats.company, rowsDuplicate: stats.merged })
+        .values({ fileName: `Google Sheet "RS Maha Leads" (${path.basename(file!)})`, source: "Sheet migration", uploadedBy: admin.id, rowsTotal: rows.length, rowsInvalid: stats.company, rowsDuplicate: stats.repeats })
         .returning({ id: imports.id });
 
-      // Rows without a number have nothing unique to match on: a rerun recognises them by sheet row.
-      const before = await tx
-        .select({ v: leadEvents.newValue })
-        .from(leadEvents)
-        .innerJoin(leads, eq(leads.id, leadEvents.leadId))
-        .where(and(isNull(leads.mobile), eq(leadEvents.type, "created"), like(leadEvents.newValue, 'Google Sheet "RS Maha Leads", row %')));
-      const rowsIn = new Set(before.map((b) => `row ${/row (\d+)/.exec(b.v ?? "")?.[1]}`));
-      const toWrite = list.filter((L) => L.mobile || !rowsIn.has(L.key));
-
-      const idByKey = new Map<string, number>();
+      const idOf = new Map<M, number>();
       const values = (L: M) => ({
-              mobile: L.mobile, mobileRaw: L.mobileRaw, otherMobiles: L.otherMobiles, consumerName: L.consumerName, firstName: L.firstName, electricityConsumerNo: L.electricityConsumerNo,
-              districtId: L.districtId, districtRaw: L.districtRaw, address: L.address, units: L.units, billAmount: L.billAmount,
-              leadSource: L.leadSource, leadDate: L.leadDate, waStatus: L.waStatus, priority: L.priority, segment: L.segment,
-              status: L.status, ownerId: L.owner ? tcIds.get(L.owner)! : null, assignedAt: L.owner ? now : null,
-              nextCallAt: L.nextCallAt, attempts: L.attempts, lastOutcome: L.lastOutcome, lastCalledAt: L.lastCalledAt, importId: imp.id,
-              // Called in the sheet on migration day: already handled, so not left "waiting for Mark as done".
-              ...(L.lastCalledAt && istDate(L.lastCalledAt) === TODAY && L.owner ? { doneOn: TODAY, doneBy: tcIds.get(L.owner)! } : {}),
+        mobile: L.mobile, mobileRaw: L.mobileRaw, otherMobiles: L.otherMobiles, consumerName: L.consumerName, firstName: L.firstName,
+        electricityConsumerNo: L.electricityConsumerNo, districtId: L.districtId, districtRaw: L.districtRaw, address: L.address, units: L.units,
+        billAmount: L.billAmount, leadSource: L.leadSource, leadDate: L.leadDate, waStatus: L.waStatus, priority: L.priority, segment: L.segment,
+        status: L.status, ownerId: L.owner ? tcIds.get(L.owner)! : null, assignedAt: L.owner ? now : null, nextCallAt: L.nextCallAt,
+        attempts: L.attempts, lastOutcome: L.lastOutcome, lastCalledAt: L.lastCalledAt, importId: imp.id, sheetRow: L.row, sheetStage: L.stage || null,
+        repeatOf: L.repeatOf ? (idOf.get(L.repeatOf) ?? numbersIn.get(L.repeatOf.mobile!) ?? null) : null,
+        // Called in the sheet on migration day: already handled, so not left "waiting for Mark as done".
+        ...(L.lastCalledAt && istDate(L.lastCalledAt) === TODAY && L.owner ? { doneOn: TODAY, doneBy: tcIds.get(L.owner)! } : {}),
       });
-      const withNumber = toWrite.filter((L) => L.mobile);
-      for (let i = 0; i < withNumber.length; i += 1000) {
-        const got = await tx
-          .insert(leads)
-          .values(withNumber.slice(i, i + 1000).map(values))
-          .onConflictDoNothing({ target: leads.mobile })
-          .returning({ id: leads.id, mobile: leads.mobile });
-        for (const x of got) idByKey.set(x.mobile!, x.id);
+      // First rows of each number before their repeats, so a repeat can point to its first lead.
+      const ordered = [...toWrite.filter((L) => !L.repeatOf), ...toWrite.filter((L) => L.repeatOf)];
+      for (let i = 0; i < ordered.length; i += 1000) {
+        const part = ordered.slice(i, i + 1000);
+        const got = await tx.insert(leads).values(part.map(values)).returning({ id: leads.id, row: leads.sheetRow });
+        const byRow = new Map(got.map((x) => [x.row, x.id]));
+        for (const L of part) idOf.set(L, byRow.get(L.row)!);
       }
-      for (const L of toWrite.filter((L) => !L.mobile)) {
-        const [x] = await tx.insert(leads).values(values(L)).returning({ id: leads.id });
-        idByKey.set(L.key, x.id);
-      }
-      const done = list.filter((L) => idByKey.has(L.key));
+      const done = ordered;
       await tx.update(imports).set({ rowsNew: done.length }).where(eq(imports.id, imp.id));
 
       const events: (typeof leadEvents.$inferInsert)[] = [];
       for (const L of done) {
-        const id = idByKey.get(L.key)!;
+        const id = idOf.get(L)!;
         const ownerId = L.owner ? tcIds.get(L.owner)! : null;
         events.push({ leadId: id, userId: admin.id, at: L.leadDate ? at(L.leadDate) : now, type: "created", newValue: `Google Sheet "RS Maha Leads", row ${L.row}${L.no ? ` (${L.no})` : ""}` });
         if (ownerId) events.push({ leadId: id, userId: null, at: now, type: "assigned", newValue: String(ownerId) });
@@ -468,7 +383,7 @@ async function main() {
       for (let i = 0; i < events.length; i += 2000) await tx.insert(leadEvents).values(events.slice(i, i + 2000));
 
       const appts = done.filter((L) => L.appt).map((L) => ({
-        leadId: idByKey.get(L.key)!, bookedBy: L.owner ? tcIds.get(L.owner)! : admin.id, apptDate: L.appt!.date, timeSlot: L.appt!.slot,
+        leadId: idOf.get(L)!, bookedBy: L.owner ? tcIds.get(L.owner)! : admin.id, apptDate: L.appt!.date, timeSlot: L.appt!.slot,
         address: L.appt!.address, segment: L.appt!.segment, status: (L.appt!.exported ? "exported" : "booked") as "exported" | "booked",
         exportedAt: L.appt!.exported ? now : null,
       }));
@@ -483,38 +398,39 @@ async function main() {
       const actual = new Map(counted.map((c) => [c.status as string, c.n]));
 
       // Check 2: 50 random sheet rows match the app field by field.
-      const mobOf = (r: Row) => readMobile(g(r, "mob")).mobile;
-      const pool = rows.map((r, i) => ({ r, row: i + firstRow })).filter(({ r }) => { const m = mobOf(r); return !!m && idByKey.has(m); });
-      const pick = pool.sort(() => Math.random() - 0.5).slice(0, 50);
+      const byRowIn = new Map(done.map((L) => [L.row, L]));
+      const pick = rows.map((r, i) => ({ r, row: i + firstRow })).filter(({ row }) => byRowIn.has(row)).sort(() => Math.random() - 0.5).slice(0, 50);
       const dbRows = await tx
-        .select({ mobile: leads.mobile, name: leads.consumerName, source: leads.leadSource, units: leads.units, bill: leads.billAmount, district: districts.name, districtRaw: leads.districtRaw, owner: users.name, status: leads.status })
+        .select({ row: leads.sheetRow, mobile: leads.mobile, raw: leads.mobileRaw, name: leads.consumerName, source: leads.leadSource, units: leads.units, bill: leads.billAmount, districtRaw: leads.districtRaw, owner: users.name, stage: leads.sheetStage, wa: leads.waStatus, pri: leads.priority, seg: leads.segment })
         .from(leads)
-        .leftJoin(districts, eq(districts.id, leads.districtId))
         .leftJoin(users, eq(users.id, leads.ownerId))
-        .where(inArray(leads.mobile, pick.map(({ r }) => mobOf(r)!)));
-      const byMob = new Map(dbRows.map((x) => [x.mobile, x]));
+        .where(inArray(leads.sheetRow, pick.map((p) => p.row)));
+      const byRow = new Map(dbRows.map((x) => [x.row, x]));
       let mismatches = 0;
       const sample = [["Sheet row", "Field", "Sheet", "App", "Match"]];
       for (const { r, row } of pick) {
-        const mob = mobOf(r)!;
-        const a = byMob.get(mob)!;
-        const merged = list.find((L) => L.mobile === mob)!.row !== row;
+        const a = byRow.get(row)!;
+        const same = (x: string, y: string | null) => (x || "") === (y ?? "");
+        const num = (x: string, y: string | null) => amount(x) === (y == null ? null : String(Number(y)));
         const checks: [string, string, string, boolean][] = [
-          ["Mobile", g(r, "mob"), a.mobile ?? "", true],
-          ["Name", g(r, "name"), a.name ?? "", (g(r, "name") || "") === (a.name ?? "") || merged],
-          ["Source", g(r, "src"), a.source ?? "", (g(r, "src") || "") === (a.source ?? "") || merged],
-          ["Units", g(r, "units"), a.units ?? "", amount(g(r, "units")) === (a.units == null ? null : String(Number(a.units))) || merged],
-          ["Bill", g(r, "bill"), a.bill ?? "", amount(g(r, "bill")) === (a.bill == null ? null : String(Number(a.bill))) || merged],
-          ["District", g(r, "dist"), a.district ?? `${a.districtRaw ?? ""} (unmapped)`, true],
-          ["Telecaller", g(r, "tc"), a.owner ?? "(unassigned)", !a.owner || a.owner === tcName(g(r, "tc")) || merged],
-          ["Stage → status", g(r, "stage"), a.status, true],
+          ["Mobile", g(r, "mob"), a.mobile ?? `(none) ${a.raw ?? ""}`, (a.raw ?? a.mobile ?? "") === (readMobile(g(r, "mob")).raw ?? a.mobile ?? "")],
+          ["Name", g(r, "name"), a.name ?? "", same(g(r, "name"), a.name)],
+          ["Source", g(r, "src"), a.source ?? "", same(g(r, "src"), a.source)],
+          ["Units", g(r, "units"), a.units ?? "", num(g(r, "units"), a.units)],
+          ["Bill", g(r, "bill"), a.bill ?? "", num(g(r, "bill"), a.bill)],
+          ["District", g(r, "dist"), a.districtRaw ?? "", same(g(r, "dist"), a.districtRaw)],
+          ["Telecaller", g(r, "tc"), a.owner ?? "(none)", (a.owner ?? "") === tcName(g(r, "tc"))],
+          ["Stage", g(r, "stage"), a.stage ?? "", same(g(r, "stage"), a.stage)],
+          ["WA status", g(r, "wa"), a.wa ?? "", same(g(r, "wa"), a.wa)],
+          ["Priority", g(r, "pri"), a.pri ?? "", same(g(r, "pri"), a.pri)],
+          ["Segment", g(r, "seg"), a.seg ?? "", same(g(r, "seg"), a.seg)],
         ];
         for (const [f, s, v, ok] of checks) {
           if (!ok) mismatches++;
-          sample.push([String(row), f, s, String(v), ok ? (merged ? "merged row" : "yes") : "NO"]);
+          sample.push([String(row), f, s, String(v), ok ? "yes" : "NO"]);
         }
       }
-      result = { inserted: done.length, skipped: list.length - done.length, actual, sample, mismatches };
+      result = { inserted: done.length, skipped: list.length - done.length, removed, actual, sample, mismatches };
       if (DRY) tx.rollback();
     });
   } catch (e) {
@@ -526,22 +442,22 @@ async function main() {
   mkdirSync(OUT, { recursive: true });
   const stamp = `${TODAY}${DRY ? "_dry-run" : ""}`;
   const csv = (name: string, data: string[][]) => writeFileSync(path.join(OUT, `${stamp}_${name}.csv`), "﻿" + Papa.unparse(data));
-  csv("mobile_problems", [["Sheet row", "Lead no.", "Mobile as written", "Stage", "What happened"], ...invalidRows]);
+  csv("mobile_problems", [["Sheet row", "Lead no.", "Mobile as written", "Stage", "What happened"], ...problemRows]);
   csv("unmapped_districts", [["Spelling in sheet", "Rows"], ...[...unmapped.entries()].sort((a, b) => b[1] - a[1]).map(([k, v]) => [k, String(v)])]);
   csv("sample_check", res.sample);
 
   const line = (s = "") => console.log(s);
   line(`${DRY ? "DRY RUN (rolled back)" : "MIGRATED"} · migration day ${TODAY} · ${file}`);
-  if (existing) line(`Note: the database already had ${existing} leads; numbers already there were skipped.`);
-  line(`Sheet rows ${stats.rows} · numbers fixed on reading ${stats.recovered} · kept without a valid number ${stats.invalid} · company numbers skipped ${stats.company} · merged duplicates ${stats.merged}`);
-  line(`Leads ${res.inserted} written${res.skipped ? ` · ${res.skipped} skipped (mobile already in the app)` : ""}`);
+  if (res.removed) line(`Removed ${res.removed} leads from the earlier sheet migration (--replace).`);
+  line(`Sheet rows ${stats.rows} · blank ${stats.blank} · leads ${list.length} (${stats.repeats} repeat an earlier row's number, kept as their own lead) · without a readable number ${stats.noNumber} · company numbers skipped ${stats.company}`);
+  line(`Leads ${res.inserted} written${res.skipped ? ` · ${res.skipped} skipped (already in the app)` : ""}`);
   line();
   line("Sheet stage → rows");
-  for (const [k, v] of [...stageRows.entries()].sort((a, b) => b[1] - a[1])) line(`  ${(k || "(blank)").padEnd(28)} ${String(v).padStart(6)}   → ${STAGE_TO_STATUS[k] ?? (DOWNSTREAM.includes(k) ? "Exported to SolarOps" : "New (unknown stage)")}`);
+  for (const [k, v] of [...stageRows.entries()].sort((a, b) => b[1] - a[1])) line(`  ${(k || "(blank)").padEnd(28)} ${String(v).padStart(6)}   → ${STAGE_TO_STATUS[k] ?? (DOWNSTREAM.includes(k) ? "Exported to SolarOps" : "New (stage kept as written)")}`);
   line();
   line("Check 1 · app status counts vs mapping");
   let bad = 0;
-  for (const s of Object.keys(RANK)) {
+  for (const s of STATUSES) {
     const e = expected.get(s) ?? 0, a = res.actual.get(s) ?? 0;
     if (!e && !a) continue;
     if (e !== a && !res.skipped) bad++;
@@ -549,10 +465,10 @@ async function main() {
   }
   line(`Check 2 · 50 random rows field by field: ${res.mismatches ? `${res.mismatches} mismatches` : "all match"} (see sample_check.csv)`);
   line();
-  line(`Callbacks: date from remarks ${stats.cbFromRemarks} · spread over 5 days ${stats.cbSpread} · without a telecaller ${stats.callbackNoOwner}`);
-  line(`Appointments: date passed → SolarOps ${stats.apptPast} · no date → callback to confirm ${stats.apptNoDate}`);
+  line(`Appointments: date passed → SolarOps ${stats.apptPast} · no date in the sheet ${stats.apptNoDate}`);
   line(`District spellings not matched: ${unmapped.size} (${[...unmapped.values()].reduce((a, b) => a + b, 0)} rows) → admin review list`);
-  if (stats.unknownStage) line(`Unknown sheet stages: ${stats.unknownStage} rows → Unassigned`);
+  if (stats.noTelecaller) line(`Telecaller names not recognised: ${stats.noTelecaller} rows (kept without an owner; the name is in the history)`);
+  if (stats.unknownStage) line(`Other sheet stages: ${stats.unknownStage} rows → New, stage kept as written`);
   line(`Report files: ${OUT}`);
   process.exitCode = bad || res.mismatches ? 1 : 0;
 }

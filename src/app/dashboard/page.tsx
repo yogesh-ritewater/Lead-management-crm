@@ -14,6 +14,7 @@ import {
   todayFigures,
 } from "@/lib/dashboard/service";
 import { formatDay, istDate } from "@/lib/day";
+import { groupCounts } from "@/lib/review/service";
 
 export const metadata: Metadata = { title: "Dashboard · Rite Solar Lead CRM" };
 
@@ -50,7 +51,7 @@ async function Body({ searchParams }: { searchParams: SP }) {
   const by = BY.find((b) => b.key === sp.by)?.key ?? "source";
   const qs = (extra: Record<string, string>) => `/dashboard?${new URLSearchParams({ from, to, by, ...extra })}`;
 
-  const [t, age, fun, tcs, hist, back, split] = await Promise.all([
+  const [t, age, fun, tcs, hist, back, split, sheet] = await Promise.all([
     todayFigures(today),
     ageing(today),
     funnel(from, to),
@@ -58,11 +59,34 @@ async function Body({ searchParams }: { searchParams: SP }) {
     targetHistory(today),
     backlog(today),
     breakdown(by, from, to),
+    groupCounts(),
   ]);
 
   return (
     <div className="space-y-6">
       <PageTitle title="Dashboard" sub={formatDay(today, true)} />
+
+      {sheet.some((g) => g.n > 0) && (
+        <section className="rounded-lg border border-amber-300 bg-amber-50/50 p-4 dark:border-amber-800 dark:bg-amber-950/20">
+          <div className="flex flex-wrap items-baseline justify-between gap-2">
+            <h2 className="font-semibold">Sheet leads to sort out</h2>
+            <Link href="/review" className="text-sm text-blue-700 underline dark:text-blue-400">
+              Open the list
+            </Link>
+          </div>
+          <p className="mt-1 text-sm text-zinc-600 dark:text-zinc-400">
+            Copied from the Google Sheet as written. Where the sheet left something out, the app left it blank, so these need a decision.
+          </p>
+          <div className="mt-3 grid grid-cols-2 gap-3 md:grid-cols-5">
+            {sheet.map((g) => (
+              <Link key={g.key} href={`/review?group=${g.key}`} className="rounded-lg border border-zinc-200 bg-white p-3 hover:border-amber-400 dark:border-zinc-800 dark:bg-zinc-950">
+                <div className="text-2xl font-semibold tabular-nums">{n(g.n)}</div>
+                <div className="text-xs text-zinc-500">{g.label}</div>
+              </Link>
+            ))}
+          </div>
+        </section>
+      )}
 
       {/* Today */}
       <div className="grid grid-cols-2 gap-3 md:grid-cols-5">

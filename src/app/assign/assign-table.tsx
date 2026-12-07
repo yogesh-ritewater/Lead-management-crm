@@ -13,7 +13,17 @@ import {
   type OverTarget,
 } from "./actions";
 
-export function AssignTable({ rows, unassigned }: { rows: PlanRow[]; unassigned: number }) {
+export function AssignTable({
+  rows,
+  unassigned,
+  districts,
+}: {
+  rows: PlanRow[];
+  unassigned: number;
+  districts: { id: number; name: string; n: number }[];
+}) {
+  // District each person gets leads from; not set = all districts, dealt in turn.
+  const [district, setDistrict] = useState<Record<number, number>>({});
   const suggested = () => Object.fromEntries(rows.map((r) => [r.id, r.toGive]));
   const [give, setGive] = useState<Record<number, number>>(suggested);
   // When the server sends fresh numbers (after assigning, leave, take-back…), reset the boxes but keep the message.
@@ -31,7 +41,7 @@ export function AssignTable({ rows, unassigned }: { rows: PlanRow[]; unassigned:
   const run = (mode: "check" | "cap" | "full") =>
     start(async () => {
       const res: AssignResult = await assignToday(
-        rows.map((r) => ({ userId: r.id, give: give[r.id] || 0 })),
+        rows.map((r) => ({ userId: r.id, give: give[r.id] || 0, districtId: district[r.id] || null })),
         mode,
       );
       if (res.kind === "confirm") return setOver(res.over);
@@ -49,7 +59,8 @@ export function AssignTable({ rows, unassigned }: { rows: PlanRow[]; unassigned:
     <div className="mt-6 space-y-4">
       {msg && <Alert tone={msg.tone}>{msg.text}</Alert>}
       <p className="text-sm text-zinc-500">
-        New leads to give = daily target − callbacks in list − left from yesterday (− calls already made today).
+        New leads to give = daily target − callbacks in list − left from yesterday (− calls already made today). Pick a
+        district to give someone leads from that district only; &quot;All districts&quot; deals a mix of the newest leads.
       </p>
 
       <div className={tableWrap}>
@@ -65,6 +76,7 @@ export function AssignTable({ rows, unassigned }: { rows: PlanRow[]; unassigned:
                 "Left from yesterday",
                 "Already in list",
                 "New leads to give",
+                "District",
                 "Calls made",
                 "Progress",
                 "",
@@ -133,6 +145,22 @@ export function AssignTable({ rows, unassigned }: { rows: PlanRow[]; unassigned:
                     {r.callbacks >= r.target && !r.onLeave && (
                       <span className="ml-2 text-xs text-zinc-500">callbacks fill {r.target}</span>
                     )}
+                  </td>
+                  <td className={td}>
+                    <select
+                      value={district[r.id] ?? ""}
+                      disabled={r.onLeave}
+                      aria-label={`District for ${r.name}`}
+                      onChange={(e) => setDistrict({ ...district, [r.id]: Number(e.target.value) })}
+                      className="max-w-48 rounded-md border border-zinc-300 px-2 py-1 disabled:bg-zinc-100 dark:border-zinc-700 dark:bg-zinc-900"
+                    >
+                      <option value="">All districts</option>
+                      {districts.map((d) => (
+                        <option key={d.id} value={d.id}>
+                          {d.name} ({n(d.n)})
+                        </option>
+                      ))}
+                    </select>
                   </td>
                   <td className={`${td} tabular-nums`}>{r.callsMade}</td>
                   <td className={td}>

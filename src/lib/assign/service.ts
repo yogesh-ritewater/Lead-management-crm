@@ -2,7 +2,7 @@
 // leave, take-back and sharing callbacks. All reads and writes for one IST day.
 import "server-only";
 import { and, asc, eq, gte, inArray, isNotNull, isNull, lt, sql } from "drizzle-orm";
-import { appointments, calls, dailyStats, db, leadEvents, leads, users } from "@/db";
+import { appointments, calls, dailyStats, db, districts, leadEvents, leads, users } from "@/db";
 import { addWorkDays, istDayEnd, istDayStart } from "@/lib/day";
 
 /** Open statuses that come back as callbacks on their next call date. */
@@ -122,33 +122,59 @@ export async function getPlan(day: string): Promise<{ rows: PlanRow[]; unassigne
 
 export async function countUnassigned() {
   // Leads without a valid number wait under Unassigned → Needs a number until someone fixes it.
-  return db.$count(leads, and(isNull(leads.ownerId), eq(leads.status, "New"), isNotNull(leads.mobile)));
+  return db.$count(leads, and(isNull(leads.ownerId), eq(leads.status, "New"), isNotNull(leads.mobile), isNull(leads.repeatOf)));
+}
+
+/** Unassigned leads waiting in each district, for the district choice on Assign today. */
+export async function unassignedByDistrict() {
+  return db
+    .select({ id: districts.id, name: districts.name, n: sql<number>`count(*)`.mapWith(Number) })
+    .from(leads)
+    .innerJoin(districts, eq(districts.id, leads.districtId))
+    .where(and(isNull(leads.ownerId), eq(leads.status, "New"), isNotNull(leads.mobile), isNull(leads.repeatOf)))
+    .groupBy(districts.id, districts.name)
+    .orderBy(asc(districts.name));
 }
 
 /**
- * Gives out unassigned leads, newest first, dealt one at a time in turn so everyone gets a fair mix.
+ * Gives out unassigned leads, newest first. A person with a district gets leads from that district only;
+ * everyone else is dealt one at a time in turn from all districts, so they get a fair mix.
  * Safe when two people assign at once: rows are locked with SKIP LOCKED and only updated while still unassigned.
  */
-export async function assignLeads(plan: { userId: number; count: number }[], actorId: number) {
+export async function assignLeads(plan: { userId: number; count: number; districtId?: number | null }[], actorId: number) {
   const wanted = plan.filter((p) => p.count > 0);
   const total = wanted.reduce((s, p) => s + p.count, 0);
   if (!total) return { given: new Map<number, number>(), short: 0 };
 
   return db.transaction(async (tx) => {
-    const pool = await tx.execute<{ id: number }>(sql`
-      select id from leads
-      where owner_id is null and status = 'New' and mobile is not null
-      order by lead_date desc nulls last, id desc
-      limit ${total}
-      for update skip locked`);
-    const ids = pool.rows.map((r) => r.id);
+    const take = async (limit: number, districtId: number | null, skip: number[]) =>
+      (
+        await tx.execute<{ id: number }>(sql`
+          select id from leads
+          where owner_id is null and status = 'New' and mobile is not null and repeat_of is null
+            ${districtId ? sql`and district_id = ${districtId}` : sql``}
+            ${skip.length ? sql`and id not in (${sql.join(skip.map((x) => sql`${x}`), sql`, `)})` : sql``}
+          order by lead_date desc nulls last, id desc
+          limit ${limit}
+          for update skip locked`)
+      ).rows.map((r) => r.id);
+
+    const byUser = new Map<number, number[]>();
+    const taken: number[] = [];
+    // District picks first, so the mixed deal doesn't use up a district someone asked for.
+    for (const p of wanted.filter((p) => p.districtId)) {
+      const got = await take(p.count, p.districtId!, taken);
+      byUser.set(p.userId, got);
+      taken.push(...got);
+    }
+    const mixed = wanted.filter((p) => !p.districtId);
+    const ids = await take(mixed.reduce((s, p) => s + p.count, 0) || 0, null, taken);
 
     // Deal in turn: round 1 gives one to each person, round 2 the next, …
-    const left = new Map(wanted.map((p) => [p.userId, p.count]));
-    const byUser = new Map<number, number[]>();
+    const left = new Map(mixed.map((p) => [p.userId, p.count]));
     for (let i = 0; i < ids.length;) {
       let dealt = false;
-      for (const p of wanted) {
+      for (const p of mixed) {
         if (i >= ids.length) break;
         if ((left.get(p.userId) ?? 0) > 0) {
           byUser.set(p.userId, [...(byUser.get(p.userId) ?? []), ids[i++]]);

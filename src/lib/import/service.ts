@@ -1,6 +1,6 @@
 // Lead import: check a file against the database (preview) and save only new leads (spec 4.1).
 import "server-only";
-import { and, eq, inArray, isNull } from "drizzle-orm";
+import { and, eq, inArray, isNull, sql } from "drizzle-orm";
 import { db, districts, imports, leadEvents, leads, users } from "@/db";
 import { districtKey, parseAmount, parseDate, readMobile, text } from "./normalize";
 import { readLeadFile, type FileKind } from "./read-file";
@@ -142,7 +142,7 @@ export async function analyzeFile(file: File, fallbackSource: string | null): Pr
       .select({ id: leads.id, mobile: leads.mobile, status: leads.status, owner: users.name })
       .from(leads)
       .leftJoin(users, eq(users.id, leads.ownerId))
-      .where(inArray(leads.mobile, mobiles.slice(i, i + 1000)));
+      .where(and(inArray(leads.mobile, mobiles.slice(i, i + 1000)), isNull(leads.repeatOf)));
     for (const f of found) if (f.mobile) existing.set(f.mobile, f);
   }
 
@@ -246,7 +246,7 @@ export async function commitFile(file: File, fallbackSource: string | null, user
         ...(await tx
           .insert(leads)
           .values(chunk)
-          .onConflictDoNothing({ target: leads.mobile })
+          .onConflictDoNothing({ target: leads.mobile, where: sql`${leads.repeatOf} IS NULL` })
           .returning({ id: leads.id })),
       );
     }

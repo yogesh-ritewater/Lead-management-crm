@@ -1,6 +1,6 @@
 // The telecaller's daily queue (spec v2 §4.3): today's calls in order, plus today's outcome tabs.
 import "server-only";
-import { and, asc, desc, eq, gte, inArray, isNull, lt, or, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gte, inArray, isNotNull, isNull, lt, or, sql } from "drizzle-orm";
 import { appointments, calls, dailyStats, db, districts, leads, users } from "@/db";
 import { addWorkDays, istDayEnd, istDayStart } from "@/lib/day";
 
@@ -53,7 +53,8 @@ export async function getQueue(userId: number, day: string) {
   const start = istDayStart(day);
   const end = istDayEnd(day);
   const tomorrow = addWorkDays(day, 1);
-  const mine = eq(leads.ownerId, userId);
+  // A lead without a number, or a repeated sheet row, waits on the Dashboard's "Sheet leads to sort out".
+  const mine = and(eq(leads.ownerId, userId), isNotNull(leads.mobile), isNull(leads.repeatOf));
   const callback = inArray(leads.status, ["In progress", "Callback scheduled"]);
   const notTouchedToday = or(sql`${leads.lastCalledAt} is null`, lt(leads.lastCalledAt, start));
 

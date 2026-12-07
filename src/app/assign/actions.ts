@@ -21,7 +21,10 @@ export type AssignResult =
  * mode "check": stop and ask if anyone would go over their target.
  * mode "cap": give only up to each person's target.  mode "full": give the numbers as typed.
  */
-export async function assignToday(entries: { userId: number; give: number }[], mode: "check" | "cap" | "full") {
+export async function assignToday(
+  entries: { userId: number; give: number; districtId?: number | null }[],
+  mode: "check" | "cap" | "full",
+) {
   const me = await requireUser("manager", "admin");
   const day = istDate();
   const { rows } = await getPlan(day);
@@ -47,6 +50,7 @@ export async function assignToday(entries: { userId: number; give: number }[], m
   const final = plan.map((p) => ({
     userId: p.row.id,
     count: mode === "cap" ? Math.min(p.asked, p.row.room) : p.asked,
+    districtId: Number(entries.find((e) => e.userId === p.row.id)?.districtId) || null,
   }));
   if (!final.some((f) => f.count > 0)) {
     revalidatePath("/assign");
@@ -64,7 +68,7 @@ export async function assignToday(entries: { userId: number; give: number }[], m
   const parts = rows.filter((r) => given.get(r.id)).map((r) => `${r.name} ${given.get(r.id)}`);
   let message = `Assigned ${total} leads${parts.length ? ": " + parts.join(", ") : ""}.`;
   if (short > 0)
-    message += ` ${short} could not be given: not enough unassigned leads, or another manager took them a moment ago.`;
+    message += ` ${short} could not be given: not enough unassigned leads${final.some((f) => f.districtId) ? " in the district chosen" : ""}, or another manager took them a moment ago.`;
   return { kind: "done", tone: short > 0 ? "amber" : "green", message } satisfies AssignResult;
 }
 

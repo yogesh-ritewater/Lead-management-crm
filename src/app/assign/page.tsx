@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { Suspense } from "react";
 import { AppHeader } from "@/components/app-header";
 import { PageTitle } from "@/components/ui";
-import { getPlan } from "@/lib/assign/service";
+import { getPlan, unassignedByDistrict } from "@/lib/assign/service";
 import { requireUser } from "@/lib/dal";
 import { formatDay, istDate } from "@/lib/day";
 import { AssignTable } from "./assign-table";
@@ -25,7 +25,7 @@ export default function AssignPage() {
 async function AssignBody() {
   await requireUser("manager", "admin");
   const day = istDate();
-  const { rows, unassigned } = await getPlan(day);
+  const [{ rows, unassigned }, byDistrict] = await Promise.all([getPlan(day), unassignedByDistrict()]);
   return (
     <>
       <PageTitle
@@ -36,7 +36,7 @@ async function AssignBody() {
           </>
         }
       />
-      <AssignTable rows={rows} unassigned={unassigned} />
+      <AssignTable rows={rows} unassigned={unassigned} districts={byDistrict} />
     </>
   );
 }

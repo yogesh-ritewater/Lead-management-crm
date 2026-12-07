@@ -2,6 +2,7 @@
 // Follows spec v2 section 6 (eleven tables) plus leads.done_on / done_by from section 4.4.
 import { sql } from "drizzle-orm";
 import {
+  type AnyPgColumn,
   boolean,
   check,
   date,
@@ -194,19 +195,28 @@ export const leads = pgTable(
     doneBy: integer("done_by").references(() => users.id),
     importId: integer("import_id").references(() => imports.id),
     batchId: integer("batch_id").references(() => batches.id),
+    // Google Sheet migration: copied as written, nothing invented.
+    sheetRow: integer("sheet_row"), // row number in "RS Maha Leads"
+    sheetStage: text("sheet_stage"), // the stage exactly as written in the sheet
+    // A later sheet row with the same number, kept as its own lead and linked to the first one.
+    repeatOf: integer("repeat_of").references((): AnyPgColumn => leads.id),
     ...timestamps,
   },
   (t) => [
-    uniqueIndex("leads_mobile_uq").on(t.mobile),
+    // One lead per number; repeated sheet rows (repeat_of set) are the only exception.
+    uniqueIndex("leads_mobile_uq").on(t.mobile).where(sql`${t.repeatOf} IS NULL`),
+    uniqueIndex("leads_sheet_row_uq").on(t.sheetRow),
     index("leads_queue_idx").on(t.ownerId, t.status, t.nextCallAt),
     index("leads_status_date_idx").on(t.status, t.leadDate),
     index("leads_district_idx").on(t.districtId),
     index("leads_source_idx").on(t.leadSource),
     check("leads_mobile_10_digits", sql`${t.mobile} IS NULL OR ${t.mobile} ~ '^[6-9][0-9]{9}$'`),
     // Every open lead must have a next call date (the core fix for missed callbacks).
+    // Only leads copied from the Google Sheet may lack one: the sheet had no date, and they are
+    // listed on the Dashboard under "Sheet leads to sort out" until the admin gives them one.
     check(
       "leads_open_needs_next_call",
-      sql`${t.status} NOT IN ('New', 'In progress', 'Callback scheduled') OR ${t.nextCallAt} IS NOT NULL`,
+      sql`${t.status} NOT IN ('New', 'In progress', 'Callback scheduled') OR ${t.nextCallAt} IS NOT NULL OR ${t.sheetRow} IS NOT NULL`,
     ),
   ],
 );

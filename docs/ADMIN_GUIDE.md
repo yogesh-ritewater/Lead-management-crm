@@ -80,7 +80,22 @@ Run this once, on go-live day:
 
 Running it a second time adds nothing: numbers already in the app are skipped.
 
-No sheet row is dropped. A number written oddly ("p:+1 98…", "+91 0 98…", two numbers in one cell) is read and cleaned. When no number can be read (blank, rounded by Excel to 9.88E+09, too few digits), the lead is still saved. It waits under **Unassigned → Needs a number** until it is fixed. Only the company's own numbers are skipped.
+Every sheet row becomes a lead, copied as written: nothing is made up. A cell the sheet leaves blank stays blank, and each lead keeps its sheet row number and stage. Specifically:
+
+- A number written oddly ("p:+1 98…", "+91 0 98…") is cleaned, and what was written is shown on the lead. When no number can be read, the lead is saved without one.
+- A number that appears on an earlier row is still its own lead, linked to the first one.
+- Open leads with no date in the sheet get no next-call date.
+- Only the company's own numbers are skipped.
+
+These leads are counted on the **Dashboard** under **Sheet leads to sort out**. Click a count to open the list:
+
+- **No next-call date**: pick a telecaller, a first call date and how many per working day, then click **Give them dates**. Callbacks go first.
+- **Appointment without a date**: open the lead and log the call that fixes the visit date.
+- **No valid number**: open the lead and type the number under **Fix the number**.
+- **Same number as an earlier row**: compare the two leads, then click **Mark as duplicate** on the extra one.
+- **District not recognised**: the spelling as written, for review.
+
+To redo the move (for example on go-live day with a fresh download), add `--replace`. It first removes every lead the earlier migration wrote, with its history.
 
 ## Leads that need a number
 

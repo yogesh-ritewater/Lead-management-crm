@@ -37,7 +37,7 @@ async function Body({ searchParams }: { searchParams: SP }) {
   const districtId = Number(sp.district) || null;
 
   // Leads whose number could not be read are kept apart until someone types the right number.
-  const unassigned = and(isNull(leads.ownerId), eq(leads.status, "New"), isNotNull(leads.mobile));
+  const unassigned = and(isNull(leads.ownerId), eq(leads.status, "New"), isNotNull(leads.mobile), isNull(leads.repeatOf));
   const noNumber = isNull(leads.mobile);
   const base = tab === "nonum" ? noNumber : unassigned;
   const filters: SQL[] = [];
