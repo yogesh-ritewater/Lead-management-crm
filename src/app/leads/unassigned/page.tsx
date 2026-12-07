@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
 import { and, asc, desc, eq, inArray, isNotNull, isNull, type SQL } from "drizzle-orm";
-import { db, districts, leads } from "@/db";
+import { db, districts, imports, leads } from "@/db";
 import { AppHeader } from "@/components/app-header";
 import { PageTitle, n, tableWrap, tbodyCls, td, th, theadCls } from "@/components/ui";
 import { requireUser } from "@/lib/dal";
@@ -13,7 +13,7 @@ export const metadata: Metadata = { title: "Unassigned leads · Rite Solar Lead 
 const PAGE = 100;
 const LAST = 1000;
 
-type SP = Promise<{ tab?: string; source?: string; district?: string; page?: string }>;
+type SP = Promise<{ tab?: string; source?: string; district?: string; batch?: string; page?: string }>;
 
 export default function UnassignedPage({ searchParams }: { searchParams: SP }) {
   return (
@@ -35,6 +35,7 @@ async function Body({ searchParams }: { searchParams: SP }) {
   const tab = sp.tab === "all" || sp.tab === "nonum" ? sp.tab : "last";
   const page = Math.max(1, Number(sp.page) || 1);
   const districtId = Number(sp.district) || null;
+  const batchId = Number(sp.batch) || null;
 
   // Leads whose number could not be read are kept apart until someone types the right number.
   const unassigned = and(isNull(leads.ownerId), eq(leads.status, "New"), isNotNull(leads.mobile), isNull(leads.repeatOf));
@@ -43,6 +44,7 @@ async function Body({ searchParams }: { searchParams: SP }) {
   const filters: SQL[] = [];
   if (sp.source) filters.push(eq(leads.leadSource, sp.source));
   if (districtId) filters.push(eq(leads.districtId, districtId));
+  if (batchId) filters.push(eq(leads.importId, batchId));
   const order = [desc(leads.leadDate), desc(leads.id)];
 
   // "Last 1,000" = the newest 1,000 unassigned leads; filters then work inside that set.
@@ -60,7 +62,7 @@ async function Body({ searchParams }: { searchParams: SP }) {
       : base;
   const where = and(scope, ...filters);
 
-  const [allCount, noNumberCount, total, rows, sources, dists] = await Promise.all([
+  const [allCount, noNumberCount, total, rows, sources, dists, batchList] = await Promise.all([
     db.$count(leads, unassigned),
     db.$count(leads, noNumber),
     db.$count(leads, where),
@@ -86,11 +88,12 @@ async function Body({ searchParams }: { searchParams: SP }) {
       .offset((page - 1) * PAGE),
     db.selectDistinct({ s: leads.leadSource }).from(leads).where(base).orderBy(asc(leads.leadSource)),
     db.select({ id: districts.id, name: districts.name }).from(districts).orderBy(asc(districts.name)),
+    db.select({ id: imports.id, no: imports.batchNo }).from(imports).orderBy(desc(imports.id)).limit(200),
   ]);
 
   const qs = (o: Record<string, string | number | undefined>) => {
     const p = new URLSearchParams();
-    const merged = { tab, source: sp.source, district: sp.district, ...o };
+    const merged = { tab, source: sp.source, district: sp.district, batch: sp.batch, ...o };
     for (const [k, v] of Object.entries(merged)) if (v !== undefined && v !== "" && v !== null) p.set(k, String(v));
     return `?${p}`;
   };
@@ -140,8 +143,20 @@ async function Body({ searchParams }: { searchParams: SP }) {
               </option>
             ))}
           </select>
+          <select
+            name="batch"
+            defaultValue={sp.batch ?? ""}
+            className="rounded-md border border-zinc-300 px-2 py-1.5 dark:border-zinc-700 dark:bg-zinc-900"
+          >
+            <option value="">All batches</option>
+            {batchList.map((b) => (
+              <option key={b.id} value={b.id}>
+                {b.no}
+              </option>
+            ))}
+          </select>
           <button className="rounded-md border border-zinc-300 px-3 py-1.5 dark:border-zinc-700">Filter</button>
-          {(sp.source || sp.district) && (
+          {(sp.source || sp.district || sp.batch) && (
             <Link href={`?tab=${tab}`} className="text-zinc-500 hover:underline">
               ✕ Clear
             </Link>

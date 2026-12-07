@@ -73,6 +73,7 @@ async function Body({ params, searchParams }: { params: Params; searchParams: SP
     ["Units / Bill", `${L.units ?? "—"} units · ₹${L.billAmount ? n(Number(L.billAmount)) : "—"}`],
     ["Source", L.leadSource ?? "—"],
     ["Lead date", L.leadDate ? formatDay(L.leadDate) : "—"],
+    ["Batch", d.batch ? `${d.batch.no} · ${formatDay(d.batch.date)}` : "—"],
     ["Segment", L.segment ?? "—"],
     ["WA status", L.waStatus ?? "—"],
     ["Consumer no.", L.electricityConsumerNo ?? "—"],

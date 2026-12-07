@@ -2,6 +2,7 @@
 import "server-only";
 import { and, eq, inArray, isNull, sql } from "drizzle-orm";
 import { db, districts, imports, leadEvents, leads, users } from "@/db";
+import { nextBatch } from "./batch";
 import { districtKey, parseAmount, parseDate, readMobile, text } from "./normalize";
 import { readLeadFile, type FileKind } from "./read-file";
 
@@ -190,6 +191,7 @@ export async function analyzeFile(file: File, fallbackSource: string | null): Pr
 
 export type CommitResult = {
   importId: number;
+  batchNo: string;
   saved: number;
   needsNumber: number; // saved without a valid number, listed under Unassigned → Needs a number
   duplicates: number;
@@ -206,6 +208,7 @@ export async function commitFile(file: File, fallbackSource: string | null, user
     const [imp] = await tx
       .insert(imports)
       .values({
+        ...(await nextBatch(tx)),
         fileName: a.fileName,
         source:
           a.kind === "missed"
@@ -215,7 +218,7 @@ export async function commitFile(file: File, fallbackSource: string | null, user
         rowsTotal: a.totalRows,
         rowsInvalid: a.invalid.filter((x) => !x.kept).length,
       })
-      .returning({ id: imports.id });
+      .returning({ id: imports.id, batchNo: imports.batchNo });
 
     // Insert new leads. ON CONFLICT skips any number another import saved a moment ago,
     // so the same file imported twice creates zero new leads the second time.
@@ -308,6 +311,7 @@ export async function commitFile(file: File, fallbackSource: string | null, user
 
     return {
       importId: imp.id,
+      batchNo: imp.batchNo,
       saved: inserted.length,
       duplicates: duplicatesTotal,
       reopened,

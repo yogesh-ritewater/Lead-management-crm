@@ -90,7 +90,8 @@ export function ImportForm() {
       {saved && !saved.ok && <Alert tone="red">{saved.error}</Alert>}
       {saved?.ok && (
         <Alert tone="green">
-          Saved <b>{saved.result.saved.toLocaleString("en-IN")}</b> new leads to Unassigned.{" "}
+          Batch <b>{saved.result.batchNo}</b>: saved <b>{saved.result.saved.toLocaleString("en-IN")}</b> new leads to
+          Unassigned.{" "}
           {saved.result.duplicates.toLocaleString("en-IN")} duplicates skipped
           {saved.result.reopened ? `, ${saved.result.reopened} closed leads reopened` : ""},{" "}
           {saved.result.needsNumber

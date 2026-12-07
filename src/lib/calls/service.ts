@@ -1,7 +1,7 @@
 // Lead page data and the actions on it: log a call, Mark as done, reassign, reopen (spec §4.4, §5).
 import "server-only";
 import { and, asc, desc, eq, gte, inArray, sql } from "drizzle-orm";
-import { appointments, calls, dailyStats, db, districts, leadEvents, leads, lookupValues, users } from "@/db";
+import { appointments, calls, dailyStats, db, districts, imports, leadEvents, leads, lookupValues, users } from "@/db";
 import type { CurrentUser } from "@/lib/dal";
 import { readMobile } from "@/lib/import/normalize";
 import { addWorkDays, istDate, istDayStart } from "@/lib/day";
@@ -20,8 +20,11 @@ export async function getLeadDetail(id: number, me: CurrentUser) {
       lead: leads,
       district: districts.name,
       owner: users.name,
+      batchNo: imports.batchNo,
+      batchDate: imports.batchDate,
     })
     .from(leads)
+    .leftJoin(imports, eq(imports.id, leads.importId))
     .leftJoin(districts, eq(districts.id, leads.districtId))
     .leftJoin(users, eq(users.id, leads.ownerId))
     .where(eq(leads.id, id));
@@ -75,6 +78,7 @@ export async function getLeadDetail(id: number, me: CurrentUser) {
     lead: L,
     district: lead.district,
     owner: lead.owner,
+    batch: lead.batchNo ? { no: lead.batchNo, date: lead.batchDate! } : null,
     appointment: appt ?? null,
     confirmMode: APPT_STATUSES.includes(L.status) && !!appt,
     closed: CLOSED.includes(L.status),

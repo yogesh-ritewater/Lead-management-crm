@@ -112,6 +112,9 @@ export const districts = pgTable("districts", {
 
 export const imports = pgTable("imports", {
   id: serial("id").primaryKey(),
+  // Every import is one batch: number made by the app, e.g. "B-07122026-01" = first import on 07/12/2026.
+  batchNo: text("batch_no").notNull().unique(),
+  batchDate: date("batch_date").notNull(), // IST day of the import
   fileName: text("file_name").notNull(),
   source: text("source"),
   uploadedBy: integer("uploaded_by").references(() => users.id),

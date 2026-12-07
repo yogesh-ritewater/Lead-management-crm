@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { Suspense } from "react";
 import { desc, eq } from "drizzle-orm";
 import { db, imports, users } from "@/db";
@@ -40,6 +41,8 @@ async function RecentImports() {
   const rows = await db
     .select({
       id: imports.id,
+      batchNo: imports.batchNo,
+      batchDate: imports.batchDate,
       fileName: imports.fileName,
       source: imports.source,
       by: users.name,
@@ -54,7 +57,7 @@ async function RecentImports() {
     .orderBy(desc(imports.id))
     .limit(20);
 
-  const fmt = new Intl.DateTimeFormat("en-IN", { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Kolkata" });
+  const fmt = new Intl.DateTimeFormat("en-IN", { timeStyle: "short", timeZone: "Asia/Kolkata" });
 
   return (
     <section>
@@ -66,7 +69,7 @@ async function RecentImports() {
           <table className="w-full text-sm">
             <thead className="bg-zinc-50 text-left text-xs uppercase tracking-wide text-zinc-500 dark:bg-zinc-900">
               <tr>
-                {["When", "File", "Source", "By", "Rows", "New", "Duplicates", "Rejected"].map((h) => (
+                {["Batch no.", "Date", "Time", "File", "Source", "By", "Rows", "New", "Duplicates", "Rejected"].map((h) => (
                   <th key={h} className="px-3 py-2 font-medium">
                     {h}
                   </th>
@@ -76,6 +79,12 @@ async function RecentImports() {
             <tbody className="divide-y divide-zinc-100 dark:divide-zinc-800">
               {rows.map((r) => (
                 <tr key={r.id}>
+                  <td className="whitespace-nowrap px-3 py-2 font-medium">
+                    <Link href={`/leads/unassigned?tab=all&batch=${r.id}`} className="text-blue-700 hover:underline dark:text-blue-400">
+                      {r.batchNo}
+                    </Link>
+                  </td>
+                  <td className="whitespace-nowrap px-3 py-2">{r.batchDate.split("-").reverse().join("/")}</td>
                   <td className="whitespace-nowrap px-3 py-2">{fmt.format(r.at)}</td>
                   <td className="px-3 py-2">{r.fileName}</td>
                   <td className="px-3 py-2">{r.source ?? "—"}</td>

@@ -24,6 +24,7 @@ import Papa from "papaparse";
 import { and, eq, inArray, isNotNull, isNull, like, sql } from "drizzle-orm";
 import { appointments, calls, db, districts, imports, leadEvents, leads, users } from "@/db";
 import { istDate, istDayStart } from "@/lib/day";
+import { nextBatch } from "@/lib/import/batch";
 import { districtKey, readMobile } from "@/lib/import/normalize";
 
 // ---------- arguments ----------
@@ -347,7 +348,7 @@ async function main() {
 
       const [imp] = await tx
         .insert(imports)
-        .values({ fileName: `Google Sheet "RS Maha Leads" (${path.basename(file!)})`, source: "Sheet migration", uploadedBy: admin.id, rowsTotal: rows.length, rowsInvalid: stats.company, rowsDuplicate: stats.repeats })
+        .values({ ...(await nextBatch(tx)), fileName: `Google Sheet "RS Maha Leads" (${path.basename(file!)})`, source: "Sheet migration", uploadedBy: admin.id, rowsTotal: rows.length, rowsInvalid: stats.company, rowsDuplicate: stats.repeats })
         .returning({ id: imports.id });
 
       const idOf = new Map<M, number>();
