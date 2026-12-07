@@ -61,6 +61,19 @@ Assignment is safe when two people click at once: leads are picked with `FOR UPD
 - Mark as done stays disabled until the call is saved, then opens the next lead in the queue.
 - Managers and admins can change a lead's owner and reopen a closed lead (it goes back to Unassigned).
 
+## Appointments and batches (week 5)
+
+- **Appointments** (manager and admin) has four tabs: To export, Upcoming, Changed after export and Export files.
+- **Export for SolarOps** puts every booked appointment not yet exported into one CSV (spec §7D), marks them Exported, and moves their leads to "Exported to SolarOps". Each appointment goes into exactly one export, even when two people click at once. Check it with `npx tsx --conditions=react-server scripts/dev/export-race-test.ts`.
+- **Export files** lets you download any earlier export again (the re-export for corrections).
+- The day-before confirmation call still works after export. A reschedule or cancellation after export shows under **Changed after export** until someone clicks "Updated in SolarOps".
+- **Batches** records each calling batch: platform, district, date sent and the batch file (spec §7B). Its numbers are stored in `batch_contacts`.
+  - Leads whose mobile is in a batch are linked to it, both when the batch is saved and when leads are imported later.
+  - Each batch shows its leads, conversion % and appointments.
+  - A batch's page records the platform reports received for it.
+- **Contacts by district** shows contacts used so far. The admin enters each district's master contacts, and the remaining count follows.
+- Missed-caller lists are imported on **Import leads** (source "Missed inbound call"; they go to Unassigned).
+
 ## Nightly job
 
 `npm run job:nightly` (optionally `-- YYYY-MM-DD`; the default is yesterday):
@@ -77,7 +90,7 @@ The same job runs at `GET /api/cron/nightly` with the header `Authorization: Bea
 - `src/db/index.ts` is the shared Drizzle client. It is server-only, so import it only from server components and actions.
 - `drizzle/` holds generated SQL migrations. Commit them.
 - `scripts/seed.ts` loads development seed data.
-- `src/lib/calls/rules.ts` holds the outcome rules; `src/lib/calls/service.ts` saves calls; `src/lib/jobs/nightly.ts` is the nightly job.
+- `src/lib/calls/rules.ts` holds the outcome rules; `src/lib/calls/service.ts` saves calls; `src/lib/jobs/nightly.ts` is the nightly job; `src/lib/appointments/service.ts` and `src/lib/batches/service.ts` hold week 5.
 
 ## Still to decide (spec §12)
 - Whether to add company Microsoft/Google login (an Auth.js provider can be added later)

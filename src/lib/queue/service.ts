@@ -1,6 +1,6 @@
 // The telecaller's daily queue (spec v2 §4.3): today's calls in order, plus today's outcome tabs.
 import "server-only";
-import { and, asc, desc, eq, gte, inArray, lt, or, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gte, inArray, isNull, lt, or, sql } from "drizzle-orm";
 import { appointments, calls, dailyStats, db, districts, leads, users } from "@/db";
 import { addWorkDays, istDayEnd, istDayStart } from "@/lib/day";
 
@@ -71,7 +71,7 @@ export async function getQueue(userId: number, day: string) {
       .from(appointments)
       .innerJoin(leads, eq(leads.id, appointments.leadId))
       .leftJoin(districts, eq(districts.id, leads.districtId))
-      .where(and(mine, eq(appointments.apptDate, tomorrow), eq(appointments.status, "booked"), notTouchedToday)),
+      .where(and(mine, eq(appointments.apptDate, tomorrow), inArray(appointments.status, ["booked", "rescheduled", "exported"]), isNull(appointments.confirmedAt), notTouchedToday)),
     // New leads: left from earlier days first, then today's; newest lead date first within each.
     base()
       .where(and(mine, eq(leads.status, "New")))

@@ -9,7 +9,9 @@ import { CLOSED, UNANSWERED, atIst, autoNextCall, ruleFor, type Outcome } from "
 
 export class CallError extends Error {}
 
-const ACTIVE_APPT = ["booked", "confirmed", "rescheduled"] as const;
+const ACTIVE_APPT = ["booked", "confirmed", "rescheduled", "exported"] as const;
+/** Lead statuses on which the "confirm tomorrow's appointment" call happens. */
+const APPT_STATUSES: string[] = ["Appointment booked", "Exported to SolarOps"];
 
 export async function getLeadDetail(id: number, me: CurrentUser) {
   const [lead] = await db
@@ -73,7 +75,7 @@ export async function getLeadDetail(id: number, me: CurrentUser) {
     district: lead.district,
     owner: lead.owner,
     appointment: appt ?? null,
-    confirmMode: L.status === "Appointment booked" && !!appt,
+    confirmMode: APPT_STATUSES.includes(L.status) && !!appt,
     closed: CLOSED.includes(L.status),
     calledToday: !!L.lastCalledAt && L.lastCalledAt >= istDayStart(today),
     doneToday: L.doneOn === today,
@@ -111,8 +113,7 @@ export async function saveCall(input: CallInput, me: CurrentUser) {
     const [L] = await tx.select().from(leads).where(eq(leads.id, input.leadId)).for("update");
     if (!L) throw new CallError("Lead not found.");
     if (me.role === "telecaller" && L.ownerId !== me.id) throw new CallError("This lead is not in your list.");
-    if (CLOSED.includes(L.status) || L.status === "Exported to SolarOps")
-      throw new CallError("This lead is closed. Only a manager can reopen it.");
+    if (CLOSED.includes(L.status)) throw new CallError("This lead is closed. Only a manager can reopen it.");
 
     const [appt] = await tx
       .select()
@@ -120,7 +121,8 @@ export async function saveCall(input: CallInput, me: CurrentUser) {
       .where(and(eq(appointments.leadId, L.id), inArray(appointments.status, [...ACTIVE_APPT])))
       .orderBy(desc(appointments.id))
       .limit(1);
-    const confirm = L.status === "Appointment booked" && !!appt;
+    const confirm = APPT_STATUSES.includes(L.status) && !!appt;
+    if (L.status === "Exported to SolarOps" && !confirm) throw new CallError("This lead was handed over to SolarOps.");
     const rule = ruleFor(input.outcome, confirm);
     if (!rule) throw new CallError("Pick an outcome.");
 
@@ -162,13 +164,28 @@ export async function saveCall(input: CallInput, me: CurrentUser) {
         segment: input.segment!,
       });
     } else if (confirm && appt) {
-      if (input.outcome === "Confirmed") await tx.update(appointments).set({ status: "confirmed" }).where(eq(appointments.id, appt.id));
+      // After export the change is flagged so the coordinator updates SolarOps (spec 4.5).
+      const flag = appt.exportedAt ? { changedAfterExport: new Date() } : {};
+      if (input.outcome === "Confirmed")
+        await tx
+          .update(appointments)
+          .set({ confirmedAt: new Date(), ...(appt.exportedAt ? {} : { status: "confirmed" as const }) })
+          .where(eq(appointments.id, appt.id));
       if (input.outcome === "Rescheduled")
         await tx
           .update(appointments)
-          .set({ status: "rescheduled", apptDate: input.apptDate!, timeSlot: input.slot!, address: input.address!.trim(), segment: input.segment! })
+          .set({
+            status: "rescheduled",
+            confirmedAt: null,
+            apptDate: input.apptDate!,
+            timeSlot: input.slot!,
+            address: input.address!.trim(),
+            segment: input.segment!,
+            ...flag,
+          })
           .where(eq(appointments.id, appt.id));
-      if (input.outcome === "Cancelled") await tx.update(appointments).set({ status: "cancelled" }).where(eq(appointments.id, appt.id));
+      if (input.outcome === "Cancelled")
+        await tx.update(appointments).set({ status: "cancelled", ...flag }).where(eq(appointments.id, appt.id));
     }
 
     const now = new Date();

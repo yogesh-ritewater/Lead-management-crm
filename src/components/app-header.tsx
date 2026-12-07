@@ -14,6 +14,8 @@ export async function AppHeader() {
           { href: "/assign", label: "Assign today" },
           { href: "/leads/unassigned", label: "Unassigned leads" },
           { href: "/import", label: "Import leads" },
+          { href: "/appointments", label: "Appointments" },
+          { href: "/batches", label: "Batches" },
         ];
 
   return (

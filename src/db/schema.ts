@@ -106,6 +106,7 @@ export const districts = pgTable("districts", {
     .array()
     .notNull()
     .default(sql`'{}'::text[]`),
+  masterContacts: integer("master_contacts"), // contacts in the master consumer data, entered by admin (spec 4.6)
 });
 
 export const imports = pgTable("imports", {
@@ -129,6 +130,23 @@ export const batches = pgTable("batches", {
   sentOn: date("sent_on"),
   fileName: text("file_name"),
   notes: text("notes"),
+  createdBy: integer("created_by").references(() => users.id),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+/** A report received from the platform (Raya / VL / Interakt) for one batch (spec 4.6). */
+export const batchReports = pgTable("batch_reports", {
+  id: serial("id").primaryKey(),
+  batchId: integer("batch_id")
+    .notNull()
+    .references(() => batches.id, { onDelete: "cascade" }),
+  receivedOn: date("received_on").notNull(),
+  fileName: text("file_name"),
+  reached: integer("reached"), // contacts the platform reached
+  leadsReported: integer("leads_reported"), // leads the platform says it produced
+  notes: text("notes"),
+  addedBy: integer("added_by").references(() => users.id),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });
 
 export const batchContacts = pgTable(
@@ -213,6 +231,16 @@ export const calls = pgTable(
   ],
 );
 
+/** One "Export for SolarOps" file. Downloading it again (re-export) gives the same rows. */
+export const solaropsExports = pgTable("solarops_exports", {
+  id: serial("id").primaryKey(),
+  exportedBy: integer("exported_by")
+    .notNull()
+    .references(() => users.id),
+  exportedAt: timestamp("exported_at", { withTimezone: true }).notNull().defaultNow(),
+  rows: integer("rows").notNull().default(0),
+});
+
 export const appointments = pgTable(
   "appointments",
   {
@@ -228,8 +256,11 @@ export const appointments = pgTable(
     address: text("address").notNull(),
     segment: text("segment").notNull(),
     status: appointmentStatusEnum("status").notNull().default("booked"),
+    confirmedAt: timestamp("confirmed_at", { withTimezone: true }), // "Confirmed" on the day-before call
     exportedAt: timestamp("exported_at", { withTimezone: true }),
-    exportId: text("export_id"),
+    exportId: integer("export_id").references(() => solaropsExports.id),
+    // Rescheduled or cancelled after it was sent to SolarOps: the coordinator must update SolarOps (spec 4.5).
+    changedAfterExport: timestamp("changed_after_export", { withTimezone: true }),
     ...timestamps,
   },
   (t) => [index("appointments_date_status_idx").on(t.apptDate, t.status)],

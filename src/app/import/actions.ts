@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { linkLeadsToBatches } from "@/lib/batches/service";
 import { requireUser } from "@/lib/dal";
 import { ImportFileError } from "@/lib/import/read-file";
 import { analyzeFile, commitFile, type Analysis, type CommitResult } from "@/lib/import/service";
@@ -48,6 +49,7 @@ export async function saveImport(form: FormData): Promise<CommitState> {
   try {
     const { file, source } = readForm(form);
     const result = await commitFile(file, source, me.id);
+    await linkLeadsToBatches(); // new leads whose numbers were in a calling batch
     revalidatePath("/import");
     return { ok: true, result };
   } catch (e) {

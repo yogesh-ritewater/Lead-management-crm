@@ -18,7 +18,8 @@ export type Field =
   | "address"
   | "units"
   | "billAmount"
-  | "lastAttempt";
+  | "lastAttempt"
+  | "tier"; // batch files only
 
 /** File header (lower case, letters and digits only) → field. */
 const HEADERS: Record<string, Field> = {
@@ -42,6 +43,7 @@ const HEADERS: Record<string, Field> = {
   billamt: "billAmount",
   billamount: "billAmount",
   lastattempt: "lastAttempt",
+  tier: "tier",
 };
 
 const headerKey = (v: unknown) =>

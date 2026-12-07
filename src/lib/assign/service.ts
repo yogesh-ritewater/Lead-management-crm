@@ -64,7 +64,7 @@ export async function getPlan(day: string): Promise<{ rows: PlanRow[]; unassigne
     .select({ owner: leads.ownerId, n: sql<number>`count(*)`.mapWith(Number) })
     .from(appointments)
     .innerJoin(leads, eq(leads.id, appointments.leadId))
-    .where(and(inArray(leads.ownerId, ids), eq(appointments.apptDate, tomorrow), eq(appointments.status, "booked")))
+    .where(and(inArray(leads.ownerId, ids), eq(appointments.apptDate, tomorrow), inArray(appointments.status, ["booked", "rescheduled", "exported"]), isNull(appointments.confirmedAt)))
     .groupBy(leads.ownerId);
 
   const callCounts = await db

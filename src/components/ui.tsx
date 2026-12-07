@@ -30,3 +30,6 @@ export function PageTitle({ title, sub }: { title: string; sub?: ReactNode }) {
 }
 
 export const n = (v: number) => v.toLocaleString("en-IN");
+
+/** Share as a percentage: "4.5%", or "0.35%" below 10%. */
+export const pct = (a: number, b: number) => (b ? `${((a / b) * 100).toFixed(a / b < 0.1 ? 2 : 1)}%` : "—");
