@@ -1,12 +1,14 @@
 // One-time move of the Google Sheet tab "RS Maha Leads" into the app (spec section 10).
 //
 // Input is a downloaded copy of the tab, never the live sheet:
-//   - .xlsx or .csv download of the tab (columns A:W, header row found by its "MOBILE" column), or
-//   - .json: an array of rows (columns A:W) taken from row 4 down.
+//   - .xlsx or .csv download of the tab (columns A:AK, header row found by its "MOBILE" column), or
+//   - .json: an array of rows (columns A:AK) taken from row 4 down.
 //
 // Run:  npm run migrate:sheet -- <file> [--dry-run] [--today YYYY-MM-DD]
-//   --dry-run  does everything in a transaction, runs the checks, then rolls back.
-//   --today    migration day (default: today in IST); next-call dates are spread from it.
+//   --dry-run     does everything in a transaction, runs the checks, then rolls back.
+//   --today       migration day (default: today in IST); next-call dates are spread from it.
+//   --notes-only  for leads already migrated: only adds the field expert / SolarOps columns (X:AK)
+//                 as a history note, once per sheet row. Running it again adds nothing.
 //
 // Writes a report to migration-output/ (gitignored: it holds customer data).
 import "dotenv/config";
@@ -14,7 +16,7 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import ExcelJS from "exceljs";
 import Papa from "papaparse";
-import { eq, inArray, sql } from "drizzle-orm";
+import { and, eq, inArray, like, sql } from "drizzle-orm";
 import { appointments, db, districts, imports, leadEvents, leads, users } from "@/db";
 import { addWorkDays, istDate, istDayStart } from "@/lib/day";
 import { COMPANY_NUMBERS, districtKey, normalizeMobile } from "@/lib/import/normalize";
@@ -23,6 +25,7 @@ import { COMPANY_NUMBERS, districtKey, normalizeMobile } from "@/lib/import/norm
 const args = process.argv.slice(2);
 const file = args.find((a) => !a.startsWith("--"));
 const DRY = args.includes("--dry-run");
+const NOTES_ONLY = args.includes("--notes-only");
 const todayArg = args[args.indexOf("--today") + 1];
 const TODAY = args.includes("--today") && /^\d{4}-\d{2}-\d{2}$/.test(todayArg) ? todayArg : istDate();
 if (!file) {
@@ -34,6 +37,14 @@ const OUT = path.resolve("migration-output");
 // Sheet columns A:W (spec 7A plus the tracker's own columns).
 const C = { id: 0, ldate: 1, src: 2, pri: 3, wa: 4, name: 5, cno: 6, first: 7, mob: 8, dist: 9, addr: 10, units: 11, bill: 12, called: 13, tc: 14, stage: 15, seg: 16, survey: 17, resched: 18, vtime: 19, fu: 20, rem: 21, fe: 22 } as const;
 type Row = unknown[];
+/** Columns X:AK: field expert and project co-ordinator inputs. Kept as a history note (SolarOps owns these stages). */
+const LATER: [number, string, "date" | "text"][] = [
+  [23, "Survey done", "date"], [24, "System size (kW)", "text"], [25, "Financing", "text"], [26, "Subsidy status", "text"],
+  [27, "Field expert remarks", "text"], [28, "Proposal sent", "date"], [29, "Portal registry", "date"], [30, "Vendor selection", "date"],
+  [31, "Agreement uploaded", "date"], [32, "Installation", "date"], [33, "Commissioning", "date"], [34, "Subsidy request", "date"],
+  [35, "Subsidy deposit", "date"], [36, "Remarks", "text"],
+];
+const LATER_PREFIX = "Field expert / SolarOps details from the sheet: ";
 const g = (r: Row, k: keyof typeof C) => {
   const v = r[C[k]];
   if (v instanceof Date) return v.toISOString().slice(0, 10);
@@ -187,8 +198,51 @@ type M = {
   notes: Note[];
 };
 
+/** "Survey done 12-05-2026 · System size (kW) 3 · …" from columns X:AK, or null when they are empty. */
+function laterNote(r: Row): string | null {
+  const parts: string[] = [];
+  for (const [i, label, kind] of LATER) {
+    const v = r[i] instanceof Date ? (r[i] as Date).toISOString().slice(0, 10) : String(r[i] ?? "").trim();
+    if (!v || v === "-" || v === "—") continue;
+    const d = kind === "date" ? pd(v) : "";
+    parts.push(/remarks$/i.test(label) ? `${label}: "${v}"` : `${label} ${d ? dmy(d) : v}`);
+  }
+  return parts.length ? LATER_PREFIX + parts.join(" · ") : null;
+}
+
+/** --notes-only: adds the X:AK note to leads that are already in the app. */
+async function addLaterNotes(rows: Row[]) {
+  const now = new Date();
+  const wanted = new Map<string, string[]>();
+  for (const r of rows) {
+    const note = laterNote(r);
+    const mob = normalizeMobile(g(r, "mob"));
+    if (note && /^[6-9]\d{9}$/.test(mob)) wanted.set(mob, [...(wanted.get(mob) ?? []), note]);
+  }
+  const found = wanted.size
+    ? await db.select({ id: leads.id, mobile: leads.mobile }).from(leads).where(inArray(leads.mobile, [...wanted.keys()]))
+    : [];
+  const ids = found.map((f) => f.id);
+  const have = ids.length
+    ? await db
+        .select({ leadId: leadEvents.leadId, v: leadEvents.newValue })
+        .from(leadEvents)
+        .where(and(inArray(leadEvents.leadId, ids), like(leadEvents.newValue, `${LATER_PREFIX}%`)))
+    : [];
+  const seen = new Set(have.map((h) => `${h.leadId}|${h.v}`));
+  const add: (typeof leadEvents.$inferInsert)[] = [];
+  for (const f of found)
+    for (const note of new Set(wanted.get(f.mobile)))
+      if (!seen.has(`${f.id}|${note}`)) add.push({ leadId: f.id, userId: null, at: now, type: "edited", newValue: note });
+  if (!DRY && add.length) await db.insert(leadEvents).values(add);
+  console.log(`${DRY ? "DRY RUN · " : ""}Sheet rows with X:AK details: ${[...wanted.values()].flat().length} · leads found: ${found.length} · notes added: ${DRY ? 0 : add.length}${DRY ? ` (would add ${add.length})` : ""} · already there: ${[...wanted.values()].flat().length - add.length - (wanted.size - found.length)}`);
+  const missing = [...wanted.keys()].filter((m) => !found.some((f) => f.mobile === m));
+  if (missing.length) console.log(`Not in the app (invalid or never migrated): ${missing.length}`);
+}
+
 async function main() {
   const { rows, firstRow } = await readRows(file!);
+  if (NOTES_ONLY) return addLaterNotes(rows);
   const now = new Date();
 
   // Reference data from the database
@@ -252,6 +306,8 @@ async function main() {
       byOwner: true,
       text: `From the Google Sheet: ${calledDay ? `called on ${dmy(calledDay)} · ` : ""}stage "${stage || "(blank)"}"${owner ? ` · ${owner}` : ""}${rem ? ` · remarks: "${rem}"` : ""}${g(r, "fe") ? ` · field expert ${g(r, "fe")}` : ""}`,
     });
+    const later = laterNote(r);
+    if (later) L.notes.push({ at: at(base, 13), byOwner: false, text: later });
     const sys = (text: string) => L.notes.push({ at: now, text: `Migration: ${text}`, byOwner: false });
 
     if (stage === "Assigned") {
