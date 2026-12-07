@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
-import { and, asc, desc, eq, inArray, isNull, type SQL } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNotNull, isNull, type SQL } from "drizzle-orm";
 import { db, districts, leads } from "@/db";
 import { AppHeader } from "@/components/app-header";
 import { PageTitle, n, tableWrap, tbodyCls, td, th, theadCls } from "@/components/ui";
@@ -32,11 +32,14 @@ export default function UnassignedPage({ searchParams }: { searchParams: SP }) {
 async function Body({ searchParams }: { searchParams: SP }) {
   await requireUser("manager", "admin");
   const sp = await searchParams;
-  const tab = sp.tab === "all" ? "all" : "last";
+  const tab = sp.tab === "all" || sp.tab === "nonum" ? sp.tab : "last";
   const page = Math.max(1, Number(sp.page) || 1);
   const districtId = Number(sp.district) || null;
 
-  const base = and(isNull(leads.ownerId), eq(leads.status, "New"));
+  // Leads whose number could not be read are kept apart until someone types the right number.
+  const unassigned = and(isNull(leads.ownerId), eq(leads.status, "New"), isNotNull(leads.mobile));
+  const noNumber = isNull(leads.mobile);
+  const base = tab === "nonum" ? noNumber : unassigned;
   const filters: SQL[] = [];
   if (sp.source) filters.push(eq(leads.leadSource, sp.source));
   if (districtId) filters.push(eq(leads.districtId, districtId));
@@ -57,8 +60,9 @@ async function Body({ searchParams }: { searchParams: SP }) {
       : base;
   const where = and(scope, ...filters);
 
-  const [allCount, total, rows, sources, dists] = await Promise.all([
-    db.$count(leads, base),
+  const [allCount, noNumberCount, total, rows, sources, dists] = await Promise.all([
+    db.$count(leads, unassigned),
+    db.$count(leads, noNumber),
     db.$count(leads, where),
     db
       .select({
@@ -66,6 +70,7 @@ async function Body({ searchParams }: { searchParams: SP }) {
         name: leads.consumerName,
         first: leads.firstName,
         mobile: leads.mobile,
+        mobileRaw: leads.mobileRaw,
         district: districts.name,
         districtRaw: leads.districtRaw,
         source: leads.leadSource,
@@ -98,6 +103,7 @@ async function Body({ searchParams }: { searchParams: SP }) {
           {[
             { k: "last", l: `Last ${n(LAST)} leads` },
             { k: "all", l: `All leads (${n(allCount)})` },
+            { k: "nonum", l: `Needs a number (${n(noNumberCount)})` },
           ].map((t) => (
             <Link
               key={t.k}
@@ -143,19 +149,26 @@ async function Body({ searchParams }: { searchParams: SP }) {
         </form>
       </div>
 
-      <p className="text-sm text-zinc-500">
-        {n(total)} leads · newest first. Leads are given out from{" "}
-        <Link href="/assign" className="underline">
-          Assign today
-        </Link>
-        .
-      </p>
+      {tab === "nonum" ? (
+        <p className="text-sm text-zinc-500">
+          {n(total)} leads whose mobile number in the file could not be read. Nothing was thrown away: open a lead, check
+          what was written, and type the right number under <b>Fix the number</b>. It then joins the unassigned leads.
+        </p>
+      ) : (
+        <p className="text-sm text-zinc-500">
+          {n(total)} leads · newest first. Leads are given out from{" "}
+          <Link href="/assign" className="underline">
+            Assign today
+          </Link>
+          .
+        </p>
+      )}
 
       <div className={tableWrap}>
         <table className="w-full text-sm">
           <thead className={theadCls}>
             <tr>
-              {["Lead ID", "Lead date", "Name", "Mobile", "District", "Source", "Units", "Bill ₹"].map((h) => (
+              {["Lead ID", "Lead date", "Name", tab === "nonum" ? "Written in the file" : "Mobile", "District", "Source", "Units", "Bill ₹"].map((h) => (
                 <th key={h} className={th}>
                   {h}
                 </th>
@@ -172,7 +185,9 @@ async function Body({ searchParams }: { searchParams: SP }) {
                     {r.name ?? r.first ?? "Unnamed lead"}
                   </Link>
                 </td>
-                <td className={`${td} tabular-nums`}>{r.mobile}</td>
+                <td className={`${td} tabular-nums`}>
+                  {r.mobile ?? <span className="text-amber-700 dark:text-amber-400">{r.mobileRaw ?? "(blank)"}</span>}
+                </td>
                 <td className={td}>
                   {r.district ?? (r.districtRaw ? <span className="text-amber-600">{r.districtRaw} ?</span> : "—")}
                 </td>

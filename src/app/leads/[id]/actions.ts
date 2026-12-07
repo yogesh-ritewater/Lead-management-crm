@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { requireUser } from "@/lib/dal";
-import { CallError, markDone, reassign, reopen, saveCall, type CallInput } from "@/lib/calls/service";
+import { CallError, markDone, reassign, reopen, saveCall, setMobile, type CallInput } from "@/lib/calls/service";
 
 export type SaveState = { ok: true; message: string } | { ok: false; error: string };
 
@@ -45,4 +45,17 @@ export async function reopenAction(leadId: number) {
   const me = await requireUser("manager", "admin");
   await reopen(leadId, me);
   revalidatePath(`/leads/${leadId}`);
+}
+
+export async function setMobileAction(leadId: number, mobile: string): Promise<SaveState> {
+  const me = await requireUser("manager", "admin");
+  try {
+    await setMobile(leadId, mobile, me);
+  } catch (e) {
+    if (e instanceof CallError) return { ok: false, error: e.message };
+    throw e;
+  }
+  revalidatePath(`/leads/${leadId}`);
+  revalidatePath("/leads/unassigned");
+  return { ok: true, message: "Number saved." };
 }

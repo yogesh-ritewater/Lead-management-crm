@@ -7,7 +7,7 @@ import { Alert, n } from "@/components/ui";
 import { getLeadDetail } from "@/lib/calls/service";
 import { requireUser } from "@/lib/dal";
 import { addWorkDays, formatDay, istDate } from "@/lib/day";
-import { CallForm, ManagerTools, MarkDone } from "./call-form";
+import { CallForm, FixNumber, ManagerTools, MarkDone } from "./call-form";
 
 export const metadata: Metadata = { title: "Lead · Rite Solar Lead CRM" };
 
@@ -40,7 +40,18 @@ async function Body({ params, searchParams }: { params: Params; searchParams: SP
   const today = istDate();
 
   const facts: [string, React.ReactNode][] = [
-    ["Mobile", <a key="m" href={`tel:+91${L.mobile}`} className="font-medium text-blue-600 underline">{L.mobile}</a>],
+    [
+      "Mobile",
+      L.mobile ? (
+        <a key="m" href={`tel:+91${L.mobile}`} className="font-medium text-blue-600 underline">
+          {L.mobile}
+        </a>
+      ) : (
+        <span key="m" className="font-medium text-amber-700 dark:text-amber-400">Needs a valid number</span>
+      ),
+    ],
+    ...(L.mobileRaw ? [["In the file", L.mobileRaw] as [string, React.ReactNode]] : []),
+    ...(L.otherMobiles ? [["Other numbers", L.otherMobiles] as [string, React.ReactNode]] : []),
     ["Status", L.status],
     ["Owner", d.owner ?? "Unassigned"],
     ["Next call", L.nextCallAt ? when.format(L.nextCallAt) : "—"],
@@ -135,6 +146,7 @@ async function Body({ params, searchParams }: { params: Params; searchParams: SP
               defaultDates={{ 1: addWorkDays(today, 1), 2: addWorkDays(today, 2) }}
             />
           </div>
+          {me.role !== "telecaller" && <FixNumber leadId={L.id} missing={!L.mobile} />}
           {me.role !== "telecaller" && (
             <ManagerTools leadId={L.id} ownerId={L.ownerId} telecallers={d.telecallers} closed={d.closed} />
           )}

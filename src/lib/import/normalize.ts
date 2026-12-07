@@ -16,6 +16,54 @@ export function normalizeMobile(raw: unknown): string {
   return s;
 }
 
+/** One candidate number → a clean 10-digit mobile, or null. Fixes the shapes seen in lead files. */
+function cleanOne(digits: string): string | null {
+  let d = digits;
+  if (d.length === 12 && d.startsWith("91")) d = d.slice(2); // 91 98xxxxxxxx
+  else if (d.length === 11 && d.startsWith("0")) d = d.slice(1); // 0 98xxxxxxxx
+  else if (d.length === 11 && d.startsWith("1")) d = d.slice(1); // Meta forms: "p:+1 98xxxxxxxx" (wrong country code)
+  else if (d.length === 14 && d.startsWith("9191")) d = d.slice(4); // country code typed twice
+  else if (d.length === 13 && d.startsWith("910")) d = d.slice(3); // +91 0 98xxxxxxxx
+  return MOBILE_RE.test(d) ? d : null;
+}
+
+export type MobileRead = {
+  mobile: string | null; // the lead's number, or null when none could be read
+  others: string[]; // more valid numbers in the same cell
+  raw: string | null; // the cell as written, kept when it was not already a clean 10-digit number
+  problem: string | null; // why there is no usable number
+  company: boolean; // the company's own number: never a lead
+};
+
+/**
+ * Reads a mobile cell without losing anything: fixes common shapes ("p:+1…", "+91…", two numbers in one cell)
+ * and, when no number can be read, says why so the lead can be kept with "number needs fixing".
+ */
+export function readMobile(raw: unknown): MobileRead {
+  const text = raw == null ? "" : typeof raw === "number" ? raw.toFixed(0) : String(raw).trim();
+  if (!text) return { mobile: null, others: [], raw: null, problem: "No mobile number", company: false };
+  if (/^\d(\.\d+)?e\+?\d+$/i.test(text))
+    return { mobile: null, others: [], raw: text, problem: "Number was rounded by Excel (e.g. 9.88E+09)", company: false };
+
+  const parts = text.split(/[/,;&|]|\s{2,}|\bor\b/i).map((p) => p.replace(/\D/g, "")).filter(Boolean);
+  const digits = text.replace(/\D/g, "");
+  // Two numbers written next to each other ("9876543210 9123456789") read as 20 digits.
+  const all = parts.length > 1 ? parts : digits.length === 20 ? [digits.slice(0, 10), digits.slice(10)] : [digits];
+  const found = [...new Set(all.map(cleanOne).filter((m): m is string => !!m))];
+  const company = found.length > 0 && found.every((m) => COMPANY_NUMBERS.has(m));
+  const usable = found.filter((m) => !COMPANY_NUMBERS.has(m));
+  const clean = usable.length === 1 && usable[0] === text;
+  if (!usable.length)
+    return {
+      mobile: null,
+      others: [],
+      raw: text,
+      problem: company ? "Company's own number" : "Not a valid 10-digit mobile",
+      company,
+    };
+  return { mobile: usable[0], others: usable.slice(1), raw: clean ? null : text, problem: null, company: false };
+}
+
 /** Why a mobile can't be imported, or null if it's fine. */
 export function mobileProblem(mobile: string): string | null {
   if (!mobile) return "No mobile number";

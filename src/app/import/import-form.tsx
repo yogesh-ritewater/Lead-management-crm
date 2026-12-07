@@ -42,6 +42,7 @@ export function ImportForm() {
   const crmDupes = p?.duplicates.filter((d) => d.where === "crm").length ?? 0;
   const fileDupes = p?.duplicates.filter((d) => d.where === "file").length ?? 0;
   const reopen = p?.duplicates.filter((d) => d.willReopen).length ?? 0;
+  const kept = p?.invalid.filter((x) => x.kept).length ?? 0;
 
   return (
     <div className="space-y-6">
@@ -92,7 +93,10 @@ export function ImportForm() {
           Saved <b>{saved.result.saved.toLocaleString("en-IN")}</b> new leads to Unassigned.{" "}
           {saved.result.duplicates.toLocaleString("en-IN")} duplicates skipped
           {saved.result.reopened ? `, ${saved.result.reopened} closed leads reopened` : ""},{" "}
-          {saved.result.invalid.toLocaleString("en-IN")} invalid rows rejected.
+          {saved.result.needsNumber
+            ? `${saved.result.needsNumber.toLocaleString("en-IN")} of them need a valid number (Unassigned → Needs a number), `
+            : ""}
+          {saved.result.invalid.toLocaleString("en-IN")} company numbers rejected.
         </Alert>
       )}
 
@@ -110,7 +114,7 @@ export function ImportForm() {
             <Stat label="New" value={p.freshCount} tone="green" />
             <Stat label="Already in CRM" value={crmDupes} />
             <Stat label="Repeated in file" value={fileDupes} />
-            <Stat label="Invalid number" value={p.invalid.length} tone={p.invalid.length ? "red" : undefined} />
+            <Stat label="Number needs fixing" value={kept} tone={kept ? "amber" : undefined} />
           </div>
 
           {reopen > 0 && (
@@ -138,7 +142,7 @@ export function ImportForm() {
                 Duplicates ({p.duplicates.length})
               </TabBtn>
               <TabBtn on={tab === "invalid"} onClick={() => setTab("invalid")}>
-                Invalid ({p.invalid.length})
+                Number problems ({p.invalid.length})
               </TabBtn>
             </div>
             <button
@@ -155,7 +159,7 @@ export function ImportForm() {
               head={["Row", "Mobile", "Name", "District", "Source", "Lead date", "Units", "Bill ₹"]}
               rows={p.fresh.map((r) => [
                 r.rowNumber,
-                r.mobile,
+                r.mobile ?? <span className="text-amber-600">needs a number</span>,
                 r.consumerName ?? r.firstName,
                 r.districtName ?? (r.districtRaw ? <span className="text-amber-600">{r.districtRaw} ?</span> : "—"),
                 r.leadSource ?? "—",
@@ -182,8 +186,14 @@ export function ImportForm() {
           )}
           {tab === "invalid" && (
             <Table
-              head={["Row", "Mobile in file", "Name", "Reason"]}
-              rows={p.invalid.map((r) => [r.rowNumber, r.mobile || "—", r.name, r.reason])}
+              head={["Row", "Mobile in file", "Name", "Problem", "On save"]}
+              rows={p.invalid.map((r) => [
+                r.rowNumber,
+                r.mobile || "—",
+                r.name,
+                r.reason,
+                r.kept ? "Saved: needs a valid number" : "Not saved",
+              ])}
             />
           )}
         </section>
@@ -192,8 +202,8 @@ export function ImportForm() {
   );
 }
 
-function Stat({ label, value, tone }: { label: string; value: number; tone?: "green" | "red" }) {
-  const color = tone === "green" ? "text-green-700" : tone === "red" ? "text-red-600" : "";
+function Stat({ label, value, tone }: { label: string; value: number; tone?: "green" | "red" | "amber" }) {
+  const color = tone === "green" ? "text-green-700" : tone === "red" ? "text-red-600" : tone === "amber" ? "text-amber-600" : "";
   return (
     <div className="rounded-lg border border-zinc-200 p-3 dark:border-zinc-800">
       <div className="text-xs uppercase tracking-wide text-zinc-500">{label}</div>

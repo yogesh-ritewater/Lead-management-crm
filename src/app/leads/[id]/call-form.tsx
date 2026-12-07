@@ -3,7 +3,7 @@
 import { useState, useTransition } from "react";
 import { Alert } from "@/components/ui";
 import { CALL_OUTCOMES, CONFIRM_OUTCOMES, type Outcome } from "@/lib/calls/rules";
-import { markDoneAction, reassignAction, reopenAction, saveCallAction, type SaveState } from "./actions";
+import { markDoneAction, reassignAction, reopenAction, saveCallAction, setMobileAction, type SaveState } from "./actions";
 
 const input =
   "mt-1 w-full rounded-md border border-zinc-300 px-3 py-2 text-sm dark:border-zinc-700 dark:bg-zinc-900";
@@ -227,5 +227,34 @@ export function ManagerTools({
         </button>
       )}
     </div>
+  );
+}
+
+/** Manager/admin: type the right number for a lead whose number could not be read, or correct a wrong one. */
+export function FixNumber({ leadId, missing }: { leadId: number; missing: boolean }) {
+  const [state, setState] = useState<SaveState | null>(null);
+  const [busy, start] = useTransition();
+  const [open, setOpen] = useState(missing);
+  if (!open)
+    return (
+      <button onClick={() => setOpen(true)} className="text-sm text-zinc-500 underline">
+        Change the mobile number
+      </button>
+    );
+  return (
+    <form
+      action={(f) => start(async () => setState(await setMobileAction(leadId, String(f.get("mobile") ?? ""))))}
+      className="space-y-2 rounded-lg border border-amber-300 bg-amber-50/50 p-4 text-sm dark:border-amber-800 dark:bg-amber-950/20"
+    >
+      <label className="block font-medium">
+        {missing ? "Fix the number" : "Change the mobile number"}
+        <input name="mobile" inputMode="numeric" required placeholder="10-digit mobile" className={input} />
+      </label>
+      <button disabled={busy} className="w-full rounded-md bg-zinc-900 px-3 py-2 text-white disabled:opacity-50 dark:bg-white dark:text-zinc-900">
+        {busy ? "Saving…" : "Save number"}
+      </button>
+      {state && !state.ok && <Alert tone="red">{state.error}</Alert>}
+      {state?.ok && <Alert tone="green">{state.message}</Alert>}
+    </form>
   );
 }

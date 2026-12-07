@@ -3,6 +3,7 @@ import "server-only";
 import { and, asc, desc, eq, gte, inArray, sql } from "drizzle-orm";
 import { appointments, calls, dailyStats, db, districts, leadEvents, leads, lookupValues, users } from "@/db";
 import type { CurrentUser } from "@/lib/dal";
+import { readMobile } from "@/lib/import/normalize";
 import { addWorkDays, istDate, istDayStart } from "@/lib/day";
 import { getQueue } from "@/lib/queue/service";
 import { CLOSED, UNANSWERED, atIst, autoNextCall, ruleFor, type Outcome } from "./rules";
@@ -269,6 +270,34 @@ export async function reassign(leadId: number, ownerId: number | null, me: Curre
     type: "assigned",
     oldValue: L.ownerId ? String(L.ownerId) : null,
     newValue: ownerId ? String(ownerId) : "Unassigned",
+  });
+}
+
+/**
+ * Manager or admin types the right number for a lead: one whose number in the file could not be read,
+ * or one with a wrong number. Blocked when another lead already has that number.
+ */
+export async function setMobile(leadId: number, typed: string, me: CurrentUser) {
+  const m = readMobile(typed);
+  if (m.company) throw new CallError("That is the company's own number.");
+  if (!m.mobile || m.others.length) throw new CallError("Type one 10-digit mobile number starting with 6, 7, 8 or 9.");
+  const [L] = await db.select({ mobile: leads.mobile, raw: leads.mobileRaw }).from(leads).where(eq(leads.id, leadId));
+  if (!L) throw new CallError("Lead not found.");
+  if (L.mobile === m.mobile) return;
+  const [other] = await db.select({ id: leads.id }).from(leads).where(eq(leads.mobile, m.mobile));
+  if (other) throw new CallError(`Lead ${other.id} already has ${m.mobile}. Open that lead instead; this one may be a duplicate.`);
+  const was = L.mobile ?? (L.raw ? `"${L.raw}"` : "no number");
+  await db
+    .update(leads)
+    // keep what the file said, so it can always be checked
+    .set({ mobile: m.mobile, mobileRaw: L.raw ?? L.mobile })
+    .where(eq(leads.id, leadId));
+  await db.insert(leadEvents).values({
+    leadId,
+    userId: me.id,
+    type: "edited",
+    oldValue: L.mobile,
+    newValue: `Mobile number changed from ${was} to ${m.mobile}`,
   });
 }
 

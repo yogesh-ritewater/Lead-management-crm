@@ -16,10 +16,10 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import ExcelJS from "exceljs";
 import Papa from "papaparse";
-import { and, eq, inArray, like, sql } from "drizzle-orm";
+import { and, eq, inArray, isNull, like, sql } from "drizzle-orm";
 import { appointments, db, districts, imports, leadEvents, leads, users } from "@/db";
 import { addWorkDays, istDate, istDayStart } from "@/lib/day";
-import { COMPANY_NUMBERS, districtKey, normalizeMobile } from "@/lib/import/normalize";
+import { districtKey, readMobile } from "@/lib/import/normalize";
 
 // ---------- arguments ----------
 const args = process.argv.slice(2);
@@ -189,7 +189,7 @@ const STAGE_TO_STATUS: Record<string, string> = {
 
 type Note = { at: Date; text: string; byOwner: boolean };
 type M = {
-  row: number; no: string; stage: string; mobile: string;
+  row: number; no: string; stage: string; mobile: string | null; key: string; mobileRaw: string | null; otherMobiles: string | null;
   consumerName: string | null; firstName: string | null; electricityConsumerNo: string | null;
   districtId: number | null; districtRaw: string | null; address: string | null; units: string | null; billAmount: string | null;
   leadSource: string | null; leadDate: string | null; waStatus: string | null; priority: string | null; segment: string | null;
@@ -216,8 +216,8 @@ async function addLaterNotes(rows: Row[]) {
   const wanted = new Map<string, string[]>();
   for (const r of rows) {
     const note = laterNote(r);
-    const mob = normalizeMobile(g(r, "mob"));
-    if (note && /^[6-9]\d{9}$/.test(mob)) wanted.set(mob, [...(wanted.get(mob) ?? []), note]);
+    const mob = readMobile(g(r, "mob")).mobile;
+    if (note && mob) wanted.set(mob, [...(wanted.get(mob) ?? []), note]);
   }
   const found = wanted.size
     ? await db.select({ id: leads.id, mobile: leads.mobile }).from(leads).where(inArray(leads.mobile, [...wanted.keys()]))
@@ -232,7 +232,7 @@ async function addLaterNotes(rows: Row[]) {
   const seen = new Set(have.map((h) => `${h.leadId}|${h.v}`));
   const add: (typeof leadEvents.$inferInsert)[] = [];
   for (const f of found)
-    for (const note of new Set(wanted.get(f.mobile)))
+    for (const note of new Set(wanted.get(f.mobile!)))
       if (!seen.has(`${f.id}|${note}`)) add.push({ leadId: f.id, userId: null, at: now, type: "edited", newValue: note });
   if (!DRY && add.length) await db.insert(leadEvents).values(add);
   console.log(`${DRY ? "DRY RUN · " : ""}Sheet rows with X:AK details: ${[...wanted.values()].flat().length} · leads found: ${found.length} · notes added: ${DRY ? 0 : add.length}${DRY ? ` (would add ${add.length})` : ""} · already there: ${[...wanted.values()].flat().length - add.length - (wanted.size - found.length)}`);
@@ -262,7 +262,7 @@ async function main() {
   if (missingTc.length) throw new Error(`Create these telecaller accounts first: ${missingTc.join(", ")}`);
   const [{ n: existing }] = await db.select({ n: sql<number>`count(*)`.mapWith(Number) }).from(leads);
 
-  const stats = { rows: rows.length, invalid: 0, company: 0, merged: 0, cbFromRemarks: 0, cbSpread: 0, apptNoDate: 0, apptPast: 0, unknownStage: 0, callbackNoOwner: 0 };
+  const stats = { rows: rows.length, invalid: 0, recovered: 0, company: 0, merged: 0, cbFromRemarks: 0, cbSpread: 0, apptNoDate: 0, apptPast: 0, unknownStage: 0, callbackNoOwner: 0 };
   const invalidRows: string[][] = [];
   const unmapped = new Map<string, number>();
   const stageRows = new Map<string, number>();
@@ -274,9 +274,13 @@ async function main() {
     if (!r.some((c) => String(c ?? "").trim() !== "")) return; // blank row
     const stage = g(r, "stage");
     stageRows.set(stage, (stageRows.get(stage) ?? 0) + 1);
-    const mob = normalizeMobile(g(r, "mob"));
-    if (!/^[6-9]\d{9}$/.test(mob)) { stats.invalid++; invalidRows.push([String(sheetRow), g(r, "id"), g(r, "mob"), stage]); return; }
-    if (COMPANY_NUMBERS.has(mob)) { stats.company++; return; }
+    // Nothing is dropped: a number that can't be read is kept as "needs a valid number" (mobile null).
+    const m = readMobile(g(r, "mob"));
+    if (m.company) { stats.company++; invalidRows.push([String(sheetRow), g(r, "id"), g(r, "mob"), stage, "Company's own number: not a lead, skipped"]); return; }
+    const mob = m.mobile;
+    if (!mob) { stats.invalid++; invalidRows.push([String(sheetRow), g(r, "id"), g(r, "mob"), stage, `${m.problem}: kept, needs a valid number`]); }
+    else if (m.raw) { stats.recovered++; invalidRows.push([String(sheetRow), g(r, "id"), g(r, "mob"), stage, `Read as ${mob}${m.others.length ? ` (also ${m.others.join(", ")})` : ""}`]); }
+    const key = mob ?? `row ${sheetRow}`; // rows without a number are never merged
 
     const owner = tcName(g(r, "tc"));
     const calledDay = (() => { const c = pd(g(r, "called")); return c && c <= TODAY ? c : ""; })();
@@ -291,7 +295,7 @@ async function main() {
     }
     const seg = g(r, "seg");
     const L: M = {
-      row: sheetRow, no: g(r, "id"), stage, mobile: mob,
+      row: sheetRow, no: g(r, "id"), stage, mobile: mob, key, mobileRaw: m.raw, otherMobiles: m.others.join(", ") || null,
       consumerName: g(r, "name") || null, firstName: g(r, "first") || null, electricityConsumerNo: g(r, "cno") || null,
       districtId, districtRaw: districtId ? null : rawDist || null, address: g(r, "addr") || null,
       units: amount(g(r, "units")), billAmount: amount(g(r, "bill")), leadSource: g(r, "src") || null, leadDate: leadDate || null,
@@ -385,14 +389,24 @@ async function main() {
       sys(`unknown sheet stage "${stage}": sent to Unassigned`);
     }
 
+    if (!mob) {
+      sys(`mobile in the sheet could not be read (${m.problem}): "${m.raw ?? ""}". Fix it on the lead page.`);
+      // Nobody can call it yet: open leads wait under Unassigned → Needs a number, then join the unassigned leads.
+      if (["New", "In progress", "Callback scheduled"].includes(L.status)) {
+        if (L.owner) sys(`was with ${L.owner} in the sheet; kept unassigned until the number is fixed`);
+        L.status = "New";
+        L.owner = "";
+      }
+    }
+
     // Same mobile twice: keep the most advanced status and every remark.
-    const ex = byMobile.get(mob);
-    if (!ex) return void byMobile.set(mob, L);
+    const ex = byMobile.get(key);
+    if (!ex) return void byMobile.set(key, L);
     stats.merged++;
     const keep = RANK[L.status] > RANK[ex.status] ? L : ex;
     const drop = keep === L ? ex : L;
     keep.notes.push(...drop.notes.filter((x) => x.byOwner), { at: now, byOwner: false, text: `Migration: merged duplicate sheet row ${drop.row}${drop.no ? ` (${drop.no})` : ""}, stage "${drop.stage || "blank"}"` });
-    byMobile.set(mob, keep);
+    byMobile.set(key, keep);
   });
 
   const list = [...byMobile.values()].sort((a, b) => a.row - b.row);
@@ -405,34 +419,47 @@ async function main() {
     await db.transaction(async (tx) => {
       const [imp] = await tx
         .insert(imports)
-        .values({ fileName: `Google Sheet "RS Maha Leads" (${path.basename(file!)})`, source: "Sheet migration", uploadedBy: admin.id, rowsTotal: rows.length, rowsInvalid: stats.invalid + stats.company, rowsDuplicate: stats.merged })
+        .values({ fileName: `Google Sheet "RS Maha Leads" (${path.basename(file!)})`, source: "Sheet migration", uploadedBy: admin.id, rowsTotal: rows.length, rowsInvalid: stats.company, rowsDuplicate: stats.merged })
         .returning({ id: imports.id });
 
-      const idByMobile = new Map<string, number>();
-      for (let i = 0; i < list.length; i += 1000) {
-        const got = await tx
-          .insert(leads)
-          .values(
-            list.slice(i, i + 1000).map((L) => ({
-              mobile: L.mobile, consumerName: L.consumerName, firstName: L.firstName, electricityConsumerNo: L.electricityConsumerNo,
+      // Rows without a number have nothing unique to match on: a rerun recognises them by sheet row.
+      const before = await tx
+        .select({ v: leadEvents.newValue })
+        .from(leadEvents)
+        .innerJoin(leads, eq(leads.id, leadEvents.leadId))
+        .where(and(isNull(leads.mobile), eq(leadEvents.type, "created"), like(leadEvents.newValue, 'Google Sheet "RS Maha Leads", row %')));
+      const rowsIn = new Set(before.map((b) => `row ${/row (\d+)/.exec(b.v ?? "")?.[1]}`));
+      const toWrite = list.filter((L) => L.mobile || !rowsIn.has(L.key));
+
+      const idByKey = new Map<string, number>();
+      const values = (L: M) => ({
+              mobile: L.mobile, mobileRaw: L.mobileRaw, otherMobiles: L.otherMobiles, consumerName: L.consumerName, firstName: L.firstName, electricityConsumerNo: L.electricityConsumerNo,
               districtId: L.districtId, districtRaw: L.districtRaw, address: L.address, units: L.units, billAmount: L.billAmount,
               leadSource: L.leadSource, leadDate: L.leadDate, waStatus: L.waStatus, priority: L.priority, segment: L.segment,
               status: L.status, ownerId: L.owner ? tcIds.get(L.owner)! : null, assignedAt: L.owner ? now : null,
               nextCallAt: L.nextCallAt, attempts: L.attempts, lastOutcome: L.lastOutcome, lastCalledAt: L.lastCalledAt, importId: imp.id,
               // Called in the sheet on migration day: already handled, so not left "waiting for Mark as done".
               ...(L.lastCalledAt && istDate(L.lastCalledAt) === TODAY && L.owner ? { doneOn: TODAY, doneBy: tcIds.get(L.owner)! } : {}),
-            })),
-          )
+      });
+      const withNumber = toWrite.filter((L) => L.mobile);
+      for (let i = 0; i < withNumber.length; i += 1000) {
+        const got = await tx
+          .insert(leads)
+          .values(withNumber.slice(i, i + 1000).map(values))
           .onConflictDoNothing({ target: leads.mobile })
           .returning({ id: leads.id, mobile: leads.mobile });
-        for (const x of got) idByMobile.set(x.mobile, x.id);
+        for (const x of got) idByKey.set(x.mobile!, x.id);
       }
-      const done = list.filter((L) => idByMobile.has(L.mobile));
+      for (const L of toWrite.filter((L) => !L.mobile)) {
+        const [x] = await tx.insert(leads).values(values(L)).returning({ id: leads.id });
+        idByKey.set(L.key, x.id);
+      }
+      const done = list.filter((L) => idByKey.has(L.key));
       await tx.update(imports).set({ rowsNew: done.length }).where(eq(imports.id, imp.id));
 
       const events: (typeof leadEvents.$inferInsert)[] = [];
       for (const L of done) {
-        const id = idByMobile.get(L.mobile)!;
+        const id = idByKey.get(L.key)!;
         const ownerId = L.owner ? tcIds.get(L.owner)! : null;
         events.push({ leadId: id, userId: admin.id, at: L.leadDate ? at(L.leadDate) : now, type: "created", newValue: `Google Sheet "RS Maha Leads", row ${L.row}${L.no ? ` (${L.no})` : ""}` });
         if (ownerId) events.push({ leadId: id, userId: null, at: now, type: "assigned", newValue: String(ownerId) });
@@ -441,7 +468,7 @@ async function main() {
       for (let i = 0; i < events.length; i += 2000) await tx.insert(leadEvents).values(events.slice(i, i + 2000));
 
       const appts = done.filter((L) => L.appt).map((L) => ({
-        leadId: idByMobile.get(L.mobile)!, bookedBy: L.owner ? tcIds.get(L.owner)! : admin.id, apptDate: L.appt!.date, timeSlot: L.appt!.slot,
+        leadId: idByKey.get(L.key)!, bookedBy: L.owner ? tcIds.get(L.owner)! : admin.id, apptDate: L.appt!.date, timeSlot: L.appt!.slot,
         address: L.appt!.address, segment: L.appt!.segment, status: (L.appt!.exported ? "exported" : "booked") as "exported" | "booked",
         exportedAt: L.appt!.exported ? now : null,
       }));
@@ -456,23 +483,24 @@ async function main() {
       const actual = new Map(counted.map((c) => [c.status as string, c.n]));
 
       // Check 2: 50 random sheet rows match the app field by field.
-      const pool = rows.map((r, i) => ({ r, row: i + firstRow })).filter(({ r }) => idByMobile.has(normalizeMobile(g(r, "mob"))));
+      const mobOf = (r: Row) => readMobile(g(r, "mob")).mobile;
+      const pool = rows.map((r, i) => ({ r, row: i + firstRow })).filter(({ r }) => { const m = mobOf(r); return !!m && idByKey.has(m); });
       const pick = pool.sort(() => Math.random() - 0.5).slice(0, 50);
       const dbRows = await tx
         .select({ mobile: leads.mobile, name: leads.consumerName, source: leads.leadSource, units: leads.units, bill: leads.billAmount, district: districts.name, districtRaw: leads.districtRaw, owner: users.name, status: leads.status })
         .from(leads)
         .leftJoin(districts, eq(districts.id, leads.districtId))
         .leftJoin(users, eq(users.id, leads.ownerId))
-        .where(inArray(leads.mobile, pick.map(({ r }) => normalizeMobile(g(r, "mob")))));
+        .where(inArray(leads.mobile, pick.map(({ r }) => mobOf(r)!)));
       const byMob = new Map(dbRows.map((x) => [x.mobile, x]));
       let mismatches = 0;
       const sample = [["Sheet row", "Field", "Sheet", "App", "Match"]];
       for (const { r, row } of pick) {
-        const mob = normalizeMobile(g(r, "mob"));
+        const mob = mobOf(r)!;
         const a = byMob.get(mob)!;
         const merged = list.find((L) => L.mobile === mob)!.row !== row;
         const checks: [string, string, string, boolean][] = [
-          ["Mobile", g(r, "mob"), a.mobile, true],
+          ["Mobile", g(r, "mob"), a.mobile ?? "", true],
           ["Name", g(r, "name"), a.name ?? "", (g(r, "name") || "") === (a.name ?? "") || merged],
           ["Source", g(r, "src"), a.source ?? "", (g(r, "src") || "") === (a.source ?? "") || merged],
           ["Units", g(r, "units"), a.units ?? "", amount(g(r, "units")) === (a.units == null ? null : String(Number(a.units))) || merged],
@@ -498,14 +526,14 @@ async function main() {
   mkdirSync(OUT, { recursive: true });
   const stamp = `${TODAY}${DRY ? "_dry-run" : ""}`;
   const csv = (name: string, data: string[][]) => writeFileSync(path.join(OUT, `${stamp}_${name}.csv`), "﻿" + Papa.unparse(data));
-  csv("invalid_rows", [["Sheet row", "Lead no.", "Mobile as written", "Stage"], ...invalidRows]);
+  csv("mobile_problems", [["Sheet row", "Lead no.", "Mobile as written", "Stage", "What happened"], ...invalidRows]);
   csv("unmapped_districts", [["Spelling in sheet", "Rows"], ...[...unmapped.entries()].sort((a, b) => b[1] - a[1]).map(([k, v]) => [k, String(v)])]);
   csv("sample_check", res.sample);
 
   const line = (s = "") => console.log(s);
   line(`${DRY ? "DRY RUN (rolled back)" : "MIGRATED"} · migration day ${TODAY} · ${file}`);
   if (existing) line(`Note: the database already had ${existing} leads; numbers already there were skipped.`);
-  line(`Sheet rows ${stats.rows} · invalid mobile ${stats.invalid} · company numbers ${stats.company} · merged duplicates ${stats.merged}`);
+  line(`Sheet rows ${stats.rows} · numbers fixed on reading ${stats.recovered} · kept without a valid number ${stats.invalid} · company numbers skipped ${stats.company} · merged duplicates ${stats.merged}`);
   line(`Leads ${res.inserted} written${res.skipped ? ` · ${res.skipped} skipped (mobile already in the app)` : ""}`);
   line();
   line("Sheet stage → rows");

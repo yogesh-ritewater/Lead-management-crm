@@ -7,7 +7,7 @@ import { addWorkDays, istDayEnd, istDayStart } from "@/lib/day";
 export type QueueLead = {
   id: number;
   name: string | null;
-  mobile: string;
+  mobile: string | null;
   district: string | null;
   source: string | null;
   bill: string | null;

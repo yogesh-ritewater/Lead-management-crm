@@ -167,7 +167,9 @@ export const leads = pgTable(
   "leads",
   {
     id: serial("id").primaryKey(), // shown as Lead ID
-    mobile: text("mobile").notNull(), // 10 digits, unique
+    mobile: text("mobile"), // 10 digits, unique; null = the number in the file could not be read (needs fixing)
+    mobileRaw: text("mobile_raw"), // the number as written in the file, when it was not a clean 10-digit mobile
+    otherMobiles: text("other_mobiles"), // more numbers found in the same cell, e.g. "98xxxxxxxx / 97xxxxxxxx"
     consumerName: text("consumer_name"),
     firstName: text("first_name"),
     electricityConsumerNo: text("electricity_consumer_no"),
@@ -200,7 +202,7 @@ export const leads = pgTable(
     index("leads_status_date_idx").on(t.status, t.leadDate),
     index("leads_district_idx").on(t.districtId),
     index("leads_source_idx").on(t.leadSource),
-    check("leads_mobile_10_digits", sql`${t.mobile} ~ '^[6-9][0-9]{9}$'`),
+    check("leads_mobile_10_digits", sql`${t.mobile} IS NULL OR ${t.mobile} ~ '^[6-9][0-9]{9}$'`),
     // Every open lead must have a next call date (the core fix for missed callbacks).
     check(
       "leads_open_needs_next_call",

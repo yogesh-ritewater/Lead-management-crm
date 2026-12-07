@@ -1,8 +1,8 @@
 // Lead import: check a file against the database (preview) and save only new leads (spec 4.1).
 import "server-only";
-import { and, eq, inArray } from "drizzle-orm";
+import { and, eq, inArray, isNull } from "drizzle-orm";
 import { db, districts, imports, leadEvents, leads, users } from "@/db";
-import { districtKey, mobileProblem, normalizeMobile, parseAmount, parseDate, text } from "./normalize";
+import { districtKey, parseAmount, parseDate, readMobile, text } from "./normalize";
 import { readLeadFile, type FileKind } from "./read-file";
 
 /** Closed statuses that reopen when the number comes in again (spec 4.1: closed as "No answer" or lost). */
@@ -10,7 +10,10 @@ const REOPEN_STATUSES = ["Unreachable", "Not interested"] as const;
 
 export type CleanLead = {
   rowNumber: number;
-  mobile: string;
+  mobile: string | null; // null = no readable number: kept as "number needs fixing"
+  mobileRaw: string | null;
+  otherMobiles: string | null;
+  problem: string | null;
   consumerName: string | null;
   firstName: string | null;
   electricityConsumerNo: string | null;
@@ -37,13 +40,14 @@ export type DuplicateRow = {
   willReopen?: boolean;
 };
 
-export type InvalidRow = { rowNumber: number; mobile: string; name: string | null; reason: string };
+/** Rows without a usable number. Company numbers are dropped; every other one is kept as a lead to fix. */
+export type InvalidRow = { rowNumber: number; mobile: string; name: string | null; reason: string; kept: boolean };
 
 export type Analysis = {
   fileName: string;
   kind: FileKind;
   totalRows: number;
-  fresh: CleanLead[];
+  fresh: CleanLead[]; // includes the leads kept without a valid number (mobile null)
   duplicates: DuplicateRow[];
   invalid: InvalidRow[];
   unknownDistricts: { spelling: string; count: number }[];
@@ -71,19 +75,28 @@ export async function analyzeFile(file: File, fallbackSource: string | null): Pr
   const unknown = new Map<string, number>();
   const seen = new Set<string>();
 
+  const noNumberKey = (raw: string | null, name: string | null) => `${raw ?? ""}|${(name ?? "").toLowerCase()}`;
+  const seenNoNumber = new Set<string>();
+
   for (const { rowNumber, values: v } of rows) {
-    const mobile = normalizeMobile(v.mobile);
+    const m = readMobile(v.mobile);
     const name = text(v.consumerName) ?? text(v.firstName);
-    const problem = mobileProblem(mobile);
-    if (problem) {
-      invalid.push({ rowNumber, mobile: text(v.mobile) ?? "", name, reason: problem });
+    if (m.company) {
+      invalid.push({ rowNumber, mobile: text(v.mobile) ?? "", name, reason: "Company's own number", kept: false });
       continue;
     }
-    if (seen.has(mobile)) {
-      duplicates.push({ rowNumber, mobile, name, where: "file" });
-      continue;
+    if (m.mobile) {
+      if (seen.has(m.mobile)) {
+        duplicates.push({ rowNumber, mobile: m.mobile, name, where: "file" });
+        continue;
+      }
+      seen.add(m.mobile);
+    } else {
+      const key = noNumberKey(m.raw, name);
+      if (seenNoNumber.has(key)) continue; // same unreadable row twice in one file
+      seenNoNumber.add(key);
+      invalid.push({ rowNumber, mobile: m.raw ?? "", name, reason: m.problem ?? "No number", kept: true });
     }
-    seen.add(mobile);
 
     const rawDistrict = text(v.district);
     const match = rawDistrict ? districtMap.get(districtKey(rawDistrict)) : undefined;
@@ -91,7 +104,10 @@ export async function analyzeFile(file: File, fallbackSource: string | null): Pr
 
     fresh.push({
       rowNumber,
-      mobile,
+      mobile: m.mobile,
+      mobileRaw: m.raw,
+      otherMobiles: m.others.length ? m.others.join(", ") : null,
+      problem: m.problem,
       consumerName: text(v.consumerName),
       firstName: text(v.firstName),
       electricityConsumerNo: text(v.electricityConsumerNo),
@@ -108,20 +124,41 @@ export async function analyzeFile(file: File, fallbackSource: string | null): Pr
     });
   }
 
+  // Rows without a number already in the CRM (same text and name): not added again.
+  const noNumberInCrm = new Set(
+    (
+      await db
+        .select({ raw: leads.mobileRaw, name: leads.consumerName, first: leads.firstName })
+        .from(leads)
+        .where(isNull(leads.mobile))
+    ).map((l) => noNumberKey(l.raw, l.name ?? l.first)),
+  );
+
   // Check every remaining number against all leads already in the CRM.
   const existing = new Map<string, { id: number; status: string; owner: string | null }>();
-  const mobiles = fresh.map((r) => r.mobile);
+  const mobiles = fresh.map((r) => r.mobile).filter((m): m is string => !!m);
   for (let i = 0; i < mobiles.length; i += 1000) {
     const found = await db
       .select({ id: leads.id, mobile: leads.mobile, status: leads.status, owner: users.name })
       .from(leads)
       .leftJoin(users, eq(users.id, leads.ownerId))
       .where(inArray(leads.mobile, mobiles.slice(i, i + 1000)));
-    for (const f of found) existing.set(f.mobile, f);
+    for (const f of found) if (f.mobile) existing.set(f.mobile, f);
   }
 
   const reallyNew: CleanLead[] = [];
   for (const r of fresh) {
+    if (!r.mobile) {
+      const key = noNumberKey(r.mobileRaw, r.consumerName ?? r.firstName);
+      if (noNumberInCrm.has(key)) {
+        const row = invalid.find((x) => x.rowNumber === r.rowNumber);
+        if (row) {
+          row.reason += " · already in the CRM";
+          row.kept = false;
+        }
+      } else reallyNew.push(r);
+      continue;
+    }
     const e = existing.get(r.mobile);
     if (!e) {
       reallyNew.push(r);
@@ -154,6 +191,7 @@ export async function analyzeFile(file: File, fallbackSource: string | null): Pr
 export type CommitResult = {
   importId: number;
   saved: number;
+  needsNumber: number; // saved without a valid number, listed under Unassigned → Needs a number
   duplicates: number;
   reopened: number;
   invalid: number;
@@ -175,7 +213,7 @@ export async function commitFile(file: File, fallbackSource: string | null, user
             : (mostCommon(a.fresh.map((r) => r.leadSource)) ?? fallbackSource),
         uploadedBy: userId,
         rowsTotal: a.totalRows,
-        rowsInvalid: a.invalid.length,
+        rowsInvalid: a.invalid.filter((x) => !x.kept).length,
       })
       .returning({ id: imports.id });
 
@@ -186,6 +224,8 @@ export async function commitFile(file: File, fallbackSource: string | null, user
     for (let i = 0; i < a.fresh.length; i += 1000) {
       const chunk = a.fresh.slice(i, i + 1000).map((r) => ({
         mobile: r.mobile,
+        mobileRaw: r.mobileRaw,
+        otherMobiles: r.otherMobiles,
         consumerName: r.consumerName,
         firstName: r.firstName,
         electricityConsumerNo: r.electricityConsumerNo,
@@ -271,7 +311,8 @@ export async function commitFile(file: File, fallbackSource: string | null, user
       saved: inserted.length,
       duplicates: duplicatesTotal,
       reopened,
-      invalid: a.invalid.length,
+      needsNumber: a.fresh.filter((r) => !r.mobile).length,
+      invalid: a.invalid.filter((x) => !x.kept).length,
     };
   });
 }

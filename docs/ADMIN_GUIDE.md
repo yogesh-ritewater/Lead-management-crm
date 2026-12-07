@@ -74,8 +74,14 @@ Run this once, on go-live day:
    - the status counts in the app equal the mapping;
    - 50 random rows match the sheet.
 
-   Also look through the files in `migration-output/`: the invalid rows, the unmatched district spellings for review, and the 50-row comparison.
+   Also look through the files in `migration-output/`: the mobile problems, the unmatched district spellings for review, and the 50-row comparison.
 5. Run it again without `--dry-run`.
 6. Make the sheet read-only.
 
 Running it a second time adds nothing: numbers already in the app are skipped.
+
+No sheet row is dropped. A number written oddly ("p:+1 98…", "+91 0 98…", two numbers in one cell) is read and cleaned. When no number can be read (blank, rounded by Excel to 9.88E+09, too few digits), the lead is still saved. It waits under **Unassigned → Needs a number** until it is fixed. Only the company's own numbers are skipped.
+
+## Leads that need a number
+
+Daily imports work the same way: a lead whose number can't be read is saved, not rejected. **Unassigned → Needs a number** lists these leads with what was written in the file. Open one, type the right number under **Fix the number**, and click **Save number**. The lead then joins the unassigned leads for **Assign today**. If another lead already has that number, the app says which one. The manager or admin can also correct a wrong number on any lead with **Change the mobile number**. The lead's history keeps the old value.

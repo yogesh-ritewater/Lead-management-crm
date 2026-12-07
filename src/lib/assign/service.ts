@@ -1,7 +1,7 @@
 // Daily assignment (spec v2 §4.2 and §4.8): the "Assign today" numbers, the assignment itself,
 // leave, take-back and sharing callbacks. All reads and writes for one IST day.
 import "server-only";
-import { and, asc, eq, gte, inArray, isNull, lt, sql } from "drizzle-orm";
+import { and, asc, eq, gte, inArray, isNotNull, isNull, lt, sql } from "drizzle-orm";
 import { appointments, calls, dailyStats, db, leadEvents, leads, users } from "@/db";
 import { addWorkDays, istDayEnd, istDayStart } from "@/lib/day";
 
@@ -121,7 +121,8 @@ export async function getPlan(day: string): Promise<{ rows: PlanRow[]; unassigne
 }
 
 export async function countUnassigned() {
-  return db.$count(leads, and(isNull(leads.ownerId), eq(leads.status, "New")));
+  // Leads without a valid number wait under Unassigned → Needs a number until someone fixes it.
+  return db.$count(leads, and(isNull(leads.ownerId), eq(leads.status, "New"), isNotNull(leads.mobile)));
 }
 
 /**
@@ -136,7 +137,7 @@ export async function assignLeads(plan: { userId: number; count: number }[], act
   return db.transaction(async (tx) => {
     const pool = await tx.execute<{ id: number }>(sql`
       select id from leads
-      where owner_id is null and status = 'New'
+      where owner_id is null and status = 'New' and mobile is not null
       order by lead_date desc nulls last, id desc
       limit ${total}
       for update skip locked`);
