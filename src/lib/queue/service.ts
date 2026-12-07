@@ -81,7 +81,7 @@ export async function getQueue(userId: number, day: string) {
       .where(and(mine, gte(leads.lastCalledAt, start), lt(leads.lastCalledAt, end)))
       .orderBy(desc(leads.lastCalledAt)),
     db
-      .select({ name: users.name, target: users.dailyTarget, dayTarget: dailyStats.target })
+      .select({ name: users.name, target: users.dailyTarget, dayTarget: dailyStats.target, reason: dailyStats.shortfallReason })
       .from(users)
       .leftJoin(dailyStats, and(eq(dailyStats.userId, users.id), eq(dailyStats.date, day)))
       .where(eq(users.id, userId)),
@@ -106,6 +106,7 @@ export async function getQueue(userId: number, day: string) {
   return {
     target,
     callsMade: made,
+    shortfallReason: me[0]?.reason ?? null,
     sections: { savedNotDone, overdue, dueToday, confirm, fresh },
     counts: { callbacks, left, newToday: fresh.length - left },
     todaysCalls: savedNotDone.length + callbacks + fresh.length,
@@ -113,4 +114,13 @@ export async function getQueue(userId: number, day: string) {
     done,
     dayStart: start,
   };
+}
+
+/** The telecaller's reason for ending the day short of target (shown on the dashboard, spec 4.7). */
+export async function setShortfallReason(userId: number, day: string, reason: string | null) {
+  const [u] = await db.select({ target: users.dailyTarget }).from(users).where(eq(users.id, userId));
+  await db
+    .insert(dailyStats)
+    .values({ userId, date: day, target: u?.target ?? 150, shortfallReason: reason })
+    .onConflictDoUpdate({ target: [dailyStats.userId, dailyStats.date], set: { shortfallReason: reason } });
 }

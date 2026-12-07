@@ -6,6 +6,7 @@ import { n, tableWrap, tbodyCls, td, th, theadCls } from "@/components/ui";
 import { requireUser } from "@/lib/dal";
 import { formatDay, istDate } from "@/lib/day";
 import { getQueue, type QueueLead } from "@/lib/queue/service";
+import { Shortfall } from "./shortfall";
 
 export const metadata: Metadata = { title: "My queue · Rite Solar Lead CRM" };
 
@@ -64,6 +65,8 @@ async function Body({ searchParams }: { searchParams: SP }) {
           </div>
         </div>
       </div>
+
+      {q.callsMade < q.target && <Shortfall reason={q.shortfallReason} />}
 
       {/* Counter tiles */}
       <div className="grid grid-cols-2 gap-3 md:grid-cols-4">

@@ -13,7 +13,8 @@
     "db:seed": "tsx scripts/seed.ts",
     "db:up": "docker compose up -d",
     "db:seed:demo": "tsx scripts/seed-demo.ts",
-    "job:nightly": "tsx --conditions=react-server scripts/nightly.ts"
+    "job:nightly": "tsx --conditions=react-server scripts/nightly.ts",
+    "migrate:sheet": "tsx --conditions=react-server scripts/migrate-sheet.ts"
   },
   "dependencies": {
     "bcryptjs": "^3.0.3",

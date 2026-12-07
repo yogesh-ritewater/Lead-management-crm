@@ -11,11 +11,18 @@ export async function AppHeader() {
     me.role === "telecaller"
       ? [{ href: "/queue", label: "My queue" }]
       : [
+          { href: "/dashboard", label: "Dashboard" },
           { href: "/assign", label: "Assign today" },
           { href: "/leads/unassigned", label: "Unassigned leads" },
           { href: "/import", label: "Import leads" },
           { href: "/appointments", label: "Appointments" },
           { href: "/batches", label: "Batches" },
+          ...(me.role === "admin"
+            ? [
+                { href: "/admin/users", label: "Users" },
+                { href: "/admin/lists", label: "Lists" },
+              ]
+            : []),
         ];
 
   return (

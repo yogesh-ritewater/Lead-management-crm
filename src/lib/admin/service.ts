@@ -1,0 +1,107 @@
+// Admin: user accounts and the dropdown lists (spec section 3 and the hand-over admin guide).
+import "server-only";
+import bcrypt from "bcryptjs";
+import { asc, eq, sql } from "drizzle-orm";
+import { db, lookupValues, users } from "@/db";
+
+export class AdminError extends Error {}
+
+const ROLES = ["admin", "manager", "telecaller"] as const;
+type Role = (typeof ROLES)[number];
+
+export async function listUsers() {
+  return db
+    .select({
+      id: users.id,
+      name: users.name,
+      email: users.email,
+      role: users.role,
+      phone: users.phone,
+      isActive: users.isActive,
+      dailyTarget: users.dailyTarget,
+      canLogIn: sql<boolean>`${users.passwordHash} is not null`,
+      openLeads: sql<number>`(select count(*) from leads l where l.owner_id = "users"."id"
+        and l.status in ('New', 'In progress', 'Callback scheduled', 'Appointment booked'))`.mapWith(Number),
+    })
+    .from(users)
+    .orderBy(asc(users.role), asc(users.name));
+}
+
+function checkPassword(p: string) {
+  if (p.length < 8) throw new AdminError("The password must be at least 8 characters.");
+}
+
+export async function addUser(input: { name: string; email: string; role: string; phone: string | null; password: string }) {
+  const name = input.name.trim();
+  const email = input.email.trim().toLowerCase();
+  if (!name) throw new AdminError("Enter the name.");
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new AdminError("Enter a valid email.");
+  if (!ROLES.includes(input.role as Role)) throw new AdminError("Choose a role.");
+  checkPassword(input.password);
+  const [dup] = await db.select({ id: users.id }).from(users).where(eq(users.email, email));
+  if (dup) throw new AdminError("A user with this email already exists.");
+  await db.insert(users).values({
+    name,
+    email,
+    role: input.role as Role,
+    phone: input.phone,
+    passwordHash: await bcrypt.hash(input.password, 10),
+  });
+}
+
+export async function setActive(userId: number, isActive: boolean, meId: number) {
+  if (userId === meId && !isActive) throw new AdminError("You can't switch off your own account.");
+  await db.update(users).set({ isActive }).where(eq(users.id, userId));
+}
+
+export async function setRole(userId: number, role: string, meId: number) {
+  if (!ROLES.includes(role as Role)) throw new AdminError("Choose a role.");
+  if (userId === meId) throw new AdminError("You can't change your own role.");
+  await db.update(users).set({ role: role as Role }).where(eq(users.id, userId));
+}
+
+export async function resetPassword(userId: number, password: string) {
+  checkPassword(password);
+  await db.update(users).set({ passwordHash: await bcrypt.hash(password, 10) }).where(eq(users.id, userId));
+}
+
+/** Names shown for the lists the app uses. */
+export const LIST_LABELS: Record<string, string> = {
+  lead_source: "Lead source",
+  segment: "Segment",
+  time_slot: "Appointment time slot",
+  outcome_reason_not_interested: "Reason: not interested",
+  outcome_reason_not_eligible: "Reason: not eligible",
+};
+
+export async function listLookups() {
+  const rows = await db
+    .select()
+    .from(lookupValues)
+    .orderBy(asc(lookupValues.list), asc(lookupValues.sortOrder), asc(lookupValues.value));
+  const lists = new Map<string, typeof rows>();
+  for (const k of Object.keys(LIST_LABELS)) lists.set(k, []);
+  for (const r of rows) (lists.get(r.list) ?? lists.set(r.list, []).get(r.list)!).push(r);
+  return [...lists.entries()].map(([list, values]) => ({ list, label: LIST_LABELS[list] ?? list, values }));
+}
+
+export async function addLookup(list: string, value: string) {
+  const v = value.trim();
+  if (!v) throw new AdminError("Enter a value.");
+  if (!/^[a-z_]+$/.test(list)) throw new AdminError("Unknown list.");
+  const [max] = await db
+    .select({ n: sql<number>`coalesce(max(${lookupValues.sortOrder}), 0)`.mapWith(Number) })
+    .from(lookupValues)
+    .where(eq(lookupValues.list, list));
+  const added = await db
+    .insert(lookupValues)
+    .values({ list, value: v, sortOrder: max.n + 1 })
+    .onConflictDoNothing()
+    .returning({ id: lookupValues.id });
+  if (!added.length) throw new AdminError(`"${v}" is already in this list. Switch it back on instead.`);
+}
+
+/** Values are switched off rather than deleted, so old calls keep their wording. */
+export async function setLookupActive(id: number, isActive: boolean) {
+  await db.update(lookupValues).set({ isActive }).where(eq(lookupValues.id, id));
+}

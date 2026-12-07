@@ -74,6 +74,22 @@ Assignment is safe when two people click at once: leads are picked with `FOR UPD
 - **Contacts by district** shows contacts used so far. The admin enters each district's master contacts, and the remaining count follows.
 - Missed-caller lists are imported on **Import leads** (source "Missed inbound call"; they go to Unassigned).
 
+## Dashboard, admin and migration (week 6)
+
+- **Dashboard** (manager and admin) covers spec §4.7. Every number comes straight from the database:
+  - today's figures;
+  - overdue callbacks by age;
+  - the backlog and how long it will take;
+  - the funnel;
+  - the telecaller table;
+  - calls against target for the last 5 working days, with the reason each telecaller gave;
+  - a breakdown by source, district or batch.
+- Telecallers who are below target can type a reason on **My queue**.
+- **Users** and **Lists** (admin only): add users, switch accounts off, set passwords, and edit the dropdown lists. A switched-off account is stopped at once, even mid-session.
+- **Sheet migration**: `npm run migrate:sheet -- <download.xlsx|.csv|.json> [--dry-run] [--today YYYY-MM-DD]` (spec §10). It prints the two switch-over checks and writes reports to `migration-output/`, which is gitignored because it holds customer data.
+- Guides: [docs/ADMIN_GUIDE.md](docs/ADMIN_GUIDE.md) and [docs/TELECALLER_GUIDE.md](docs/TELECALLER_GUIDE.md).
+- Dev check: `npx tsx --conditions=react-server scripts/dev/queue-speed.ts` times each telecaller's queue.
+
 ## Nightly job
 
 `npm run job:nightly` (optionally `-- YYYY-MM-DD`; the default is yesterday):
