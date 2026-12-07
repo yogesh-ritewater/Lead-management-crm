@@ -60,7 +60,7 @@ export async function getQueue(userId: number, day: string) {
 
   const base = () => db.select(cols).from(leads).leftJoin(districts, eq(districts.id, leads.districtId));
 
-  const [overdue, dueToday, confirm, fresh, touched, me, made] = await Promise.all([
+  const [overdue, dueToday, confirm, fresh, touched, me, appMade, sheetMade] = await Promise.all([
     base()
       .where(and(mine, callback, lt(leads.nextCallAt, start), notTouchedToday))
       .orderBy(asc(leads.nextCallAt)),
@@ -87,6 +87,8 @@ export async function getQueue(userId: number, day: string) {
       .leftJoin(dailyStats, and(eq(dailyStats.userId, users.id), eq(dailyStats.date, day)))
       .where(eq(users.id, userId)),
     db.$count(calls, and(eq(calls.userId, userId), gte(calls.calledAt, start), lt(calls.calledAt, end))),
+    // Calls recorded in the Google Sheet for this day count too (one per lead), as on the dashboard.
+    db.$count(leads, and(eq(leads.sheetCallerId, userId), eq(leads.sheetCalledOn, day))),
   ]);
 
   const done = touched.filter((l) => l.doneOn === day);
@@ -106,7 +108,7 @@ export async function getQueue(userId: number, day: string) {
 
   return {
     target,
-    callsMade: made,
+    callsMade: appMade + sheetMade,
     shortfallReason: me[0]?.reason ?? null,
     sections: { savedNotDone, overdue, dueToday, confirm, fresh },
     counts: { callbacks, left, newToday: fresh.length - left },

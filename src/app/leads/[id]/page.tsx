@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { BackLink, LeadPager } from "@/components/back-link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { AppHeader } from "@/components/app-header";
@@ -7,7 +8,8 @@ import { Alert, n } from "@/components/ui";
 import { getLeadDetail } from "@/lib/calls/service";
 import { requireUser } from "@/lib/dal";
 import { addWorkDays, formatDay, istDate } from "@/lib/day";
-import { CallForm, FixNumber, ManagerTools, MarkDone } from "./call-form";
+import { CallForm, FixNumber, ManagerTools } from "./call-form";
+import { Presence } from "./presence";
 
 export const metadata: Metadata = { title: "Lead · Rite Solar Lead CRM" };
 
@@ -27,6 +29,21 @@ export default function LeadPage({ params, searchParams }: { params: Params; sea
   );
 }
 
+/**
+ * The note the sheet migration wrote: "From the Google Sheet: called on … · stage "…" · telecaller … · remarks: "…" · …".
+ * Splits out the remarks so they read like a call's remarks.
+ */
+function sheetNote(v: string | null) {
+  const PREFIX = "From the Google Sheet: ";
+  if (!v?.startsWith(PREFIX)) return null;
+  const body = v.slice(PREFIX.length);
+  // Remarks run until the next part the migration writes after them, or the end.
+  const m = /(?:^| · )remarks: "([\s\S]*?)"(?= · (?:field expert |lead date "|units "|bill "|follow-up ")|$)/.exec(body);
+  const remarks = m?.[1].trim() || null;
+  const rest = m ? (body.slice(0, m.index) + body.slice(m.index + m[0].length)).replace(/^ · /, "") : body;
+  return { rest, remarks };
+}
+
 const when = new Intl.DateTimeFormat("en-IN", { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Kolkata" });
 
 async function Body({ params, searchParams }: { params: Params; searchParams: SP }) {
@@ -38,6 +55,22 @@ async function Body({ params, searchParams }: { params: Params; searchParams: SP
   if (!d) notFound();
   const L = d.lead;
   const today = istDate();
+
+  const sheetRemarks = d.history
+    .map((h) => (h.kind === "event" ? sheetNote(h.newValue)?.remarks : null))
+    .find(Boolean);
+  // The call form starts from the lead's latest saved result: the last CRM call, or the Google Sheet's if newer.
+  const lastSheet = d.history.findIndex((h) => h.kind === "event" && sheetNote(h.newValue));
+  const lastCallAt = d.history.findIndex((h) => h.kind === "call");
+  const lastCall = lastCallAt >= 0 ? d.history[lastCallAt] : null;
+  const prefill =
+    lastSheet >= 0 && (lastCallAt < 0 || lastSheet < lastCallAt) && (L.lastOutcome || sheetRemarks)
+      ? { outcome: L.lastOutcome, remarks: sheetRemarks ?? null, reason: null, from: `the Google Sheet${L.sheetCalledOn ? ` (called ${formatDay(L.sheetCalledOn)})` : ""}` }
+      : lastCall?.kind === "call"
+        ? { outcome: lastCall.outcome, remarks: lastCall.remarks, reason: lastCall.reason, from: `the last call (${when.format(lastCall.at)}${lastCall.by ? ` by ${lastCall.by}` : ""})` }
+        : L.lastOutcome
+          ? { outcome: L.lastOutcome, remarks: sheetRemarks ?? null, reason: null, from: "the lead's last result" }
+          : undefined;
 
   const facts: [string, React.ReactNode][] = [
     [
@@ -77,15 +110,16 @@ async function Body({ params, searchParams }: { params: Params; searchParams: SP
     ["Segment", L.segment ?? "—"],
     ["WA status", L.waStatus ?? "—"],
     ["Consumer no.", L.electricityConsumerNo ?? "—"],
+    ...(sheetRemarks ? [["Sheet remarks", sheetRemarks] as [string, React.ReactNode]] : []),
   ];
 
   return (
     <div className="mt-4 space-y-4">
+      {me.role === "telecaller" && L.ownerId === me.id && <Presence leadId={L.id} />}
       <div className="flex items-center gap-3 text-sm">
-        <Link href={me.role === "telecaller" ? "/queue" : "/leads/unassigned"} className="text-zinc-500 hover:underline">
-          ← Back
-        </Link>
-        {from === "done" && <span className="text-green-700">Previous lead marked as done. Next lead opened.</span>}
+        <BackLink fallback={me.role === "telecaller" ? "/queue" : "/leads/unassigned"} />
+        {from === "done" && <span className="text-green-700">Call saved. Next lead opened.</span>}
+        <LeadPager leadId={L.id} />
       </div>
 
       <div className="grid gap-6 lg:grid-cols-[1fr_380px]">
@@ -107,7 +141,7 @@ async function Body({ params, searchParams }: { params: Params; searchParams: SP
             </Alert>
           )}
 
-          <dl className="grid grid-cols-1 gap-x-6 gap-y-3 rounded-lg border border-zinc-200 p-4 text-sm sm:grid-cols-2 dark:border-zinc-800">
+          <dl className="grid grid-cols-1 gap-x-6 gap-y-3 rounded-xl border border-zinc-200 bg-white shadow-sm p-4 text-sm sm:grid-cols-2 dark:border-zinc-800">
             {facts.map(([k, v]) => (
               <div key={k} className="flex gap-3">
                 <dt className="w-28 shrink-0 text-zinc-500">{k}</dt>
@@ -132,6 +166,13 @@ async function Body({ params, searchParams }: { params: Params; searchParams: SP
                         {h.next && <span className="text-zinc-500"> · next call {when.format(h.next)}</span>}
                         {h.remarks && <div className="mt-1 text-zinc-600 dark:text-zinc-400">“{h.remarks}”</div>}
                       </>
+                    ) : sheetNote(h.newValue) ? (
+                      <>
+                        <b>Google Sheet</b> · {sheetNote(h.newValue)!.rest}
+                        {sheetNote(h.newValue)!.remarks && (
+                          <div className="mt-1 text-zinc-600">“{sheetNote(h.newValue)!.remarks}”</div>
+                        )}
+                      </>
                     ) : (
                       d.eventLabel(h.type, h.oldValue, h.newValue)
                     )}
@@ -143,10 +184,7 @@ async function Body({ params, searchParams }: { params: Params; searchParams: SP
         </div>
 
         <aside className="space-y-4">
-          {(me.role === "telecaller" || L.ownerId === me.id) && (
-            <MarkDone leadId={L.id} enabled={d.calledToday} done={d.doneToday} />
-          )}
-          <div className="rounded-lg border border-zinc-200 p-4 dark:border-zinc-800">
+          <div className="rounded-xl border border-zinc-200 bg-white shadow-sm p-4 dark:border-zinc-800">
             <CallForm
               leadId={L.id}
               confirmMode={d.confirmMode}
@@ -156,6 +194,7 @@ async function Body({ params, searchParams }: { params: Params; searchParams: SP
               lists={d.lists}
               today={today}
               defaultDates={{ 1: addWorkDays(today, 1), 2: addWorkDays(today, 2) }}
+              prefill={prefill}
             />
           </div>
           {me.role !== "telecaller" && <FixNumber leadId={L.id} missing={!L.mobile} />}

@@ -123,6 +123,10 @@ export const imports = pgTable("imports", {
   rowsNew: integer("rows_new").notNull().default(0),
   rowsDuplicate: integer("rows_duplicate").notNull().default(0),
   rowsInvalid: integer("rows_invalid").notNull().default(0),
+  // Google Sheet sync: the batch's new leads appended to "RS Maha Leads" (spec: the sheet keeps every lead).
+  sheetSyncStartedAt: timestamp("sheet_sync_started_at", { withTimezone: true }), // claimed by a running sync
+  sheetSyncedAt: timestamp("sheet_synced_at", { withTimezone: true }), // done; null = not in the sheet yet
+  sheetRows: text("sheet_rows"), // e.g. "22301–22532", or why it failed
 });
 
 export const batches = pgTable("batches", {
@@ -203,6 +207,10 @@ export const leads = pgTable(
     sheetStage: text("sheet_stage"), // the stage exactly as written in the sheet
     // A later sheet row with the same number, kept as its own lead and linked to the first one.
     repeatOf: integer("repeat_of").references((): AnyPgColumn => leads.id),
+    // The call recorded in the sheet ("Called on" date and telecaller). The sheet keeps one call per lead.
+    // Stored apart from last_called_at so calls made later in the app don't hide it from the dashboard.
+    sheetCalledOn: date("sheet_called_on"),
+    sheetCallerId: integer("sheet_caller_id").references(() => users.id),
     ...timestamps,
   },
   (t) => [
@@ -213,6 +221,10 @@ export const leads = pgTable(
     index("leads_status_date_idx").on(t.status, t.leadDate),
     index("leads_district_idx").on(t.districtId),
     index("leads_source_idx").on(t.leadSource),
+    index("leads_batch_idx").on(t.batchId),
+    index("leads_repeat_of_idx").on(t.repeatOf),
+    index("leads_sheet_called_idx").on(t.sheetCalledOn, t.sheetCallerId),
+    index("leads_created_idx").on(t.createdAt),
     check("leads_mobile_10_digits", sql`${t.mobile} IS NULL OR ${t.mobile} ~ '^[6-9][0-9]{9}$'`),
     // Every open lead must have a next call date (the core fix for missed callbacks).
     // Only leads copied from the Google Sheet may lack one: the sheet had no date, and they are
@@ -278,7 +290,7 @@ export const appointments = pgTable(
     changedAfterExport: timestamp("changed_after_export", { withTimezone: true }),
     ...timestamps,
   },
-  (t) => [index("appointments_date_status_idx").on(t.apptDate, t.status)],
+  (t) => [index("appointments_date_status_idx").on(t.apptDate, t.status), index("appointments_lead_idx").on(t.leadId)],
 );
 
 export const leadEvents = pgTable(
@@ -294,7 +306,7 @@ export const leadEvents = pgTable(
     oldValue: text("old_value"),
     newValue: text("new_value"),
   },
-  (t) => [index("lead_events_lead_idx").on(t.leadId, t.at)],
+  (t) => [index("lead_events_lead_idx").on(t.leadId, t.at), index("lead_events_type_at_idx").on(t.type, t.at)],
 );
 
 export const lookupValues = pgTable(
@@ -325,3 +337,16 @@ export const dailyStats = pgTable(
   },
   (t) => [primaryKey({ columns: [t.userId, t.date] })],
 );
+
+/**
+ * The lead each telecaller has open on her lead page right now (one row per telecaller).
+ * Her page reports it every 30 seconds; Assign today shows it. lead_id null = no lead open.
+ */
+export const callerPresence = pgTable("caller_presence", {
+  userId: integer("user_id")
+    .primaryKey()
+    .references(() => users.id),
+  leadId: integer("lead_id").references(() => leads.id),
+  since: timestamp("since", { withTimezone: true }).notNull().defaultNow(), // when she opened this lead
+  seenAt: timestamp("seen_at", { withTimezone: true }).notNull().defaultNow(), // last report from her page
+});

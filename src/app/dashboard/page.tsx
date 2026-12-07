@@ -35,7 +35,7 @@ export default function DashboardPage({ searchParams }: { searchParams: SP }) {
 
 const isDay = (s?: string) => !!s && /^\d{4}-\d{2}-\d{2}$/.test(s);
 const minusDays = (day: string, k: number) => new Date(Date.parse(`${day}T00:00:00Z`) - k * 86400000).toISOString().slice(0, 10);
-const card = "rounded-lg border border-zinc-200 p-4 dark:border-zinc-800";
+const card = "rounded-xl border border-zinc-200 bg-white shadow-sm p-4 dark:border-zinc-800";
 const BY = [
   { key: "source", label: "Lead source" },
   { key: "district", label: "District" },
@@ -59,7 +59,7 @@ async function Body({ searchParams }: { searchParams: SP }) {
     targetHistory(today),
     backlog(today),
     breakdown(by, from, to),
-    groupCounts(),
+    groupCounts().then((c) => c.filter((g) => g.key !== "all")),
   ]);
 
   return (
@@ -79,7 +79,7 @@ async function Body({ searchParams }: { searchParams: SP }) {
           </p>
           <div className="mt-3 grid grid-cols-2 gap-3 md:grid-cols-5">
             {sheet.map((g) => (
-              <Link key={g.key} href={`/review?group=${g.key}`} className="rounded-lg border border-zinc-200 bg-white p-3 hover:border-amber-400 dark:border-zinc-800 dark:bg-zinc-950">
+              <Link key={g.key} href={`/review?group=${g.key}`} className="rounded-xl border border-zinc-200 bg-white shadow-sm p-3 hover:border-amber-400 dark:border-zinc-800 dark:bg-zinc-950">
                 <div className="text-2xl font-semibold tabular-nums">{n(g.n)}</div>
                 <div className="text-xs text-zinc-500">{g.label}</div>
               </Link>
@@ -129,7 +129,7 @@ async function Body({ searchParams }: { searchParams: SP }) {
           To
           <input name="to" type="date" defaultValue={to} max={today} className="ml-2 rounded-md border border-zinc-300 px-2 py-1 dark:border-zinc-700 dark:bg-zinc-900" />
         </label>
-        <button className="rounded-md border border-zinc-300 px-3 py-1 hover:bg-zinc-100 dark:border-zinc-700 dark:hover:bg-zinc-800">Show</button>
+        <button className="btn-ghost btn-sm">Show</button>
         <span className="text-zinc-500">
           {formatDay(from)} – {formatDay(to)}
         </span>
@@ -212,12 +212,12 @@ async function Body({ searchParams }: { searchParams: SP }) {
 
       <section>
         <h2 className="mb-2 font-semibold">Breakdown (leads dated in this range)</h2>
-        <div className="mb-3 flex flex-wrap gap-1 rounded-lg bg-zinc-100 p-1 text-sm dark:bg-zinc-900">
+        <div className="mb-3 tabs">
           {BY.map((b) => (
             <Link
               key={b.key}
               href={qs({ by: b.key })}
-              className={`rounded-md px-3 py-1.5 ${by === b.key ? "bg-white font-medium shadow-sm dark:bg-zinc-700" : "text-zinc-600 dark:text-zinc-400"}`}
+              className={`tab ${by === b.key ? "tab-on" : ""}`}
             >
               {b.label}
             </Link>
@@ -228,6 +228,12 @@ async function Body({ searchParams }: { searchParams: SP }) {
           rows={split.map((r) => [r.key, n(r.leads), n(r.contacted), n(r.booked), pct(r.booked, r.leads)])}
         />
       </section>
+
+      <div className="flex justify-end">
+        <Link href="/assign/assigned" className="btn-ghost">
+          See who got which leads →
+        </Link>
+      </div>
     </div>
   );
 }

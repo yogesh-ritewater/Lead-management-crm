@@ -13,7 +13,7 @@ import {
 } from "./actions";
 
 const input = "mt-1 w-full rounded-md border border-zinc-300 px-3 py-2 text-sm dark:border-zinc-700 dark:bg-zinc-900";
-const small = "rounded-md border border-zinc-300 px-2 py-1 text-xs hover:bg-zinc-100 disabled:opacity-50 dark:border-zinc-700 dark:hover:bg-zinc-800";
+const small = "btn-ghost btn-sm";
 
 function Result({ state }: { state: AdminState }) {
   if (!state) return null;
@@ -49,7 +49,7 @@ export function AddUserForm() {
         <input name="password" type="password" required minLength={8} autoComplete="new-password" className={input} />
       </label>
       <div className="flex items-end lg:col-span-6">
-        <button disabled={busy} className="rounded-md bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700 disabled:opacity-50">
+        <button disabled={busy} className="btn">
           {busy ? "Adding…" : "Add user"}
         </button>
       </div>

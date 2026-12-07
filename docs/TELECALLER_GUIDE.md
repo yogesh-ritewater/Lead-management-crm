@@ -30,7 +30,7 @@ The red dashed line marks the target. Leads below it move to tomorrow if you don
 | Already installed | Installer (optional) | Lead is closed |
 | Wrong number | — | Lead is closed |
 
-3. Click **Mark as done**. It only works after you click **Save**, and it opens your next lead.
+3. Click **Save & next lead**. It saves the call, marks the lead as done and opens your next lead.
 
 The day before a visit, the lead shows under **Appointments to confirm**. Call the customer and pick **Confirmed**, **Rescheduled** (new date and slot) or **Cancelled** (with a callback date).
 

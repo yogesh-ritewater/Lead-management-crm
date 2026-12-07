@@ -1,6 +1,7 @@
 "use client";
 
 import { useRef, useState, useTransition } from "react";
+import { SheetSyncNote } from "@/components/sheet-sync-note";
 import { previewImport, saveImport, type CommitState, type PreviewState } from "./actions";
 
 const SOURCES = ["Raya", "VL", "Inbound", "Interakt", "Whatsapp", "MetaAdvt", "Website", "CP", "FE", "Employee"];
@@ -52,7 +53,7 @@ export function ImportForm() {
           e.preventDefault();
           check();
         }}
-        className="flex flex-wrap items-end gap-4 rounded-lg border border-zinc-200 p-4 dark:border-zinc-800"
+        className="flex flex-wrap items-end gap-4 rounded-xl border border-zinc-200 bg-white shadow-sm p-4 dark:border-zinc-800"
       >
         <label className="block">
           <span className="text-sm font-medium">Lead file (.xlsx or .csv)</span>
@@ -62,7 +63,7 @@ export function ImportForm() {
             accept=".xlsx,.csv"
             required
             onChange={reset}
-            className="mt-1 block text-sm file:mr-3 file:rounded-md file:border-0 file:bg-zinc-100 file:px-3 file:py-2 dark:file:bg-zinc-800"
+            className="mt-1 block text-sm file:mr-3 file:rounded-md file:border-0 file:bg-blue-50 file:text-blue-700 file:font-medium file:px-3 file:py-2 dark:file:bg-zinc-800"
           />
         </label>
         <label className="block">
@@ -80,7 +81,7 @@ export function ImportForm() {
         </label>
         <button
           disabled={checking}
-          className="rounded-md bg-zinc-900 px-4 py-2 text-sm font-medium text-white disabled:opacity-60 dark:bg-zinc-100 dark:text-zinc-900"
+          className="btn"
         >
           {checking ? "Checking…" : "Check file"}
         </button>
@@ -100,6 +101,8 @@ export function ImportForm() {
           {saved.result.invalid.toLocaleString("en-IN")} company numbers rejected.
         </Alert>
       )}
+
+      {saved?.ok && <SheetSyncNote sheet={saved.sheet} />}
 
       {p && (
         <section className="space-y-4">
@@ -135,7 +138,7 @@ export function ImportForm() {
           )}
 
           <div className="flex items-center justify-between gap-4">
-            <div className="flex gap-1 rounded-lg bg-zinc-100 p-1 text-sm dark:bg-zinc-900">
+            <div className="tabs">
               <TabBtn on={tab === "new"} onClick={() => setTab("new")}>
                 New ({p.freshCount})
               </TabBtn>
@@ -149,7 +152,7 @@ export function ImportForm() {
             <button
               onClick={save}
               disabled={saving || p.freshCount + reopen === 0}
-              className="rounded-md bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700 disabled:opacity-50"
+              className="btn"
             >
               {saving ? "Saving…" : `Save ${p.freshCount.toLocaleString("en-IN")} new leads`}
             </button>
@@ -206,7 +209,7 @@ export function ImportForm() {
 function Stat({ label, value, tone }: { label: string; value: number; tone?: "green" | "red" | "amber" }) {
   const color = tone === "green" ? "text-green-700" : tone === "red" ? "text-red-600" : tone === "amber" ? "text-amber-600" : "";
   return (
-    <div className="rounded-lg border border-zinc-200 p-3 dark:border-zinc-800">
+    <div className="rounded-xl border border-zinc-200 bg-white shadow-sm p-3 dark:border-zinc-800">
       <div className="text-xs uppercase tracking-wide text-zinc-500">{label}</div>
       <div className={`mt-1 text-2xl font-semibold tabular-nums ${color}`}>{value.toLocaleString("en-IN")}</div>
     </div>
@@ -231,7 +234,7 @@ function TabBtn({ on, onClick, children }: { on: boolean; onClick: () => void; c
     <button
       type="button"
       onClick={onClick}
-      className={`rounded-md px-3 py-1.5 ${on ? "bg-white font-medium shadow-sm dark:bg-zinc-700" : "text-zinc-600 dark:text-zinc-400"}`}
+      className={`tab ${on ? "tab-on" : ""}`}
     >
       {children}
     </button>
@@ -241,9 +244,9 @@ function TabBtn({ on, onClick, children }: { on: boolean; onClick: () => void; c
 function Table({ head, rows, more = 0 }: { head: string[]; rows: React.ReactNode[][]; more?: number }) {
   if (!rows.length) return <p className="text-sm text-zinc-500">None.</p>;
   return (
-    <div className="overflow-x-auto rounded-lg border border-zinc-200 dark:border-zinc-800">
+    <div className="overflow-x-auto rounded-xl border border-zinc-200 bg-white shadow-sm dark:border-zinc-800">
       <table className="w-full text-sm">
-        <thead className="bg-zinc-50 text-left text-xs uppercase tracking-wide text-zinc-500 dark:bg-zinc-900">
+        <thead className="bg-blue-50/70 text-left text-xs uppercase tracking-wide text-blue-900/70">
           <tr>
             {head.map((h) => (
               <th key={h} className="px-3 py-2 font-medium">

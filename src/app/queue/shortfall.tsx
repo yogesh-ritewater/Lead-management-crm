@@ -29,7 +29,7 @@ export function Shortfall({ reason }: { reason: string | null }) {
         placeholder="e.g. network down 11–1"
         className="min-w-64 flex-1 rounded-md border border-zinc-300 px-2 py-1 dark:border-zinc-700 dark:bg-zinc-900"
       />
-      <button disabled={busy} className="rounded-md border border-zinc-300 px-3 py-1 hover:bg-zinc-100 disabled:opacity-50 dark:border-zinc-700 dark:hover:bg-zinc-800">
+      <button disabled={busy} className="btn-ghost btn-sm">
         {busy ? "Saving…" : "Save"}
       </button>
       {saved && <span className="text-green-700">Saved</span>}

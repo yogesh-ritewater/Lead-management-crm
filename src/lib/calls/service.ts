@@ -1,7 +1,7 @@
 // Lead page data and the actions on it: log a call, Mark as done, reassign, reopen (spec §4.4, §5).
 import "server-only";
 import { and, asc, desc, eq, gte, inArray, sql } from "drizzle-orm";
-import { appointments, calls, dailyStats, db, districts, imports, leadEvents, leads, lookupValues, users } from "@/db";
+import { appointments, callerPresence, calls, dailyStats, db, districts, imports, leadEvents, leads, lookupValues, users } from "@/db";
 import type { CurrentUser } from "@/lib/dal";
 import { readMobile } from "@/lib/import/normalize";
 import { addWorkDays, istDate, istDayStart } from "@/lib/day";
@@ -238,7 +238,11 @@ export async function saveCall(input: CallInput, me: CurrentUser) {
   });
 }
 
-/** Mark as done: only after a call was saved today. Returns the next lead to open, if any. */
+/**
+ * Mark as done: runs right after a call is saved (Save also finishes the lead).
+ * Saving the same lead twice in a day is fine: it is only marked and logged once.
+ * Returns the telecaller's next lead to open, if any.
+ */
 export async function markDone(leadId: number, me: CurrentUser): Promise<number | null> {
   const today = istDate();
   const done = await db
@@ -249,12 +253,10 @@ export async function markDone(leadId: number, me: CurrentUser): Promise<number 
         eq(leads.id, leadId),
         gte(leads.lastCalledAt, istDayStart(today)),
         sql`${leads.doneOn} is distinct from ${today}`,
-        me.role === "telecaller" ? eq(leads.ownerId, me.id) : undefined,
       ),
     )
     .returning({ id: leads.id });
-  if (!done.length) throw new CallError("Save the call outcome first.");
-  await db.insert(leadEvents).values({ leadId, userId: me.id, type: "marked_done" });
+  if (done.length) await db.insert(leadEvents).values({ leadId, userId: me.id, type: "marked_done" });
 
   if (me.role !== "telecaller") return null;
   const q = await getQueue(me.id, today);
@@ -317,3 +319,27 @@ export async function reopen(leadId: number, me: CurrentUser) {
 }
 
 export const nextWorkDay = () => addWorkDays(istDate(), 1);
+
+/** Records that a telecaller has this lead open (called by her lead page every 30 seconds). */
+export async function notePresence(userId: number, leadId: number) {
+  await db
+    .insert(callerPresence)
+    .values({ userId, leadId })
+    .onConflictDoUpdate({
+      target: callerPresence.userId,
+      // "since" restarts only when she moves to another lead.
+      set: {
+        leadId,
+        seenAt: sql`now()`,
+        since: sql`case when ${callerPresence.leadId} = ${leadId} then ${callerPresence.since} else now() end`,
+      },
+    });
+}
+
+/** She left the lead page: no lead open, unless she has already opened another one. */
+export async function clearPresence(userId: number, leadId: number) {
+  await db
+    .update(callerPresence)
+    .set({ leadId: null, seenAt: sql`now()` })
+    .where(and(eq(callerPresence.userId, userId), eq(callerPresence.leadId, leadId)));
+}

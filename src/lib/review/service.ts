@@ -14,6 +14,11 @@ const ACTIVE_APPT = sql`exists (select 1 from appointments a where a.lead_id = "
   and a.status in ('booked', 'confirmed', 'rescheduled', 'exported'))`;
 
 export const GROUPS = {
+  all: {
+    label: "All leads",
+    help: "Every lead in the app, in sheet row order. The other tabs show only the ones that need a decision.",
+    where: undefined,
+  },
   nodate: {
     label: "No next-call date",
     help: "Callbacks and called leads the sheet gave no date. They are not in anyone's calls until they get one. Give them dates below.",
@@ -49,7 +54,32 @@ export async function groupCounts() {
   return keys.map((k, i) => ({ key: k, label: GROUPS[k].label, n: counts[i] }));
 }
 
-export async function groupList(g: Group, page: number, size = 100) {
+/**
+ * Search box on the "All leads" tab: name, mobile (as read or as written), district, telecaller, sheet stage,
+ * or a number that is a Lead ID or sheet row.
+ */
+export function leadSearch(q: string | undefined): SQL | undefined {
+  const s = (q ?? "").trim().replace(/\s+/g, " ").slice(0, 100);
+  if (!s) return undefined;
+  const like = `%${s.replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
+  const digits = s.replace(/\D/g, "");
+  const parts: SQL[] = [
+    sql`coalesce(${leads.consumerName}, ${leads.firstName}, '') ilike ${like}`,
+    sql`coalesce(${leads.districtRaw}, '') ilike ${like}`,
+    sql`coalesce(${leads.sheetStage}, '') ilike ${like}`,
+    sql`exists (select 1 from districts d where d.id = "leads"."district_id" and d.name ilike ${like})`,
+    sql`exists (select 1 from users u where u.id = "leads"."owner_id" and u.name ilike ${like})`,
+  ];
+  if (digits.length >= 4) parts.push(sql`(${leads.mobile} like ${`%${digits}%`} or ${leads.mobileRaw} like ${`%${digits}%`})`);
+  if (/^\d{1,7}$/.test(s)) parts.push(sql`(${leads.id} = ${Number(s)} or ${leads.sheetRow} = ${Number(s)})`);
+  return sql`(${sql.join(parts, sql` or `)})`;
+}
+
+export async function groupTotal(g: Group, q?: string) {
+  return db.$count(leads, and(GROUPS[g].where, leadSearch(q)));
+}
+
+export async function groupList(g: Group, page: number, size = 100, q?: string) {
   return db
     .select({
       id: leads.id,
@@ -62,13 +92,14 @@ export async function groupList(g: Group, page: number, size = 100) {
       owner: users.name,
       lastCalledAt: leads.lastCalledAt,
       districtRaw: leads.districtRaw,
+      district: sql<string | null>`coalesce((select d.name from districts d where d.id = "leads"."district_id"), "leads"."district_raw")`,
       firstId: leads.repeatOf,
       firstRow: sql<number | null>`(select f.sheet_row from leads f where f.id = "leads"."repeat_of")`,
       firstStatus: sql<string | null>`(select f.status from leads f where f.id = "leads"."repeat_of")`,
     })
     .from(leads)
     .leftJoin(users, eq(users.id, leads.ownerId))
-    .where(GROUPS[g].where)
+    .where(and(GROUPS[g].where, leadSearch(q)))
     .orderBy(asc(leads.sheetRow), asc(leads.id))
     .limit(size)
     .offset((page - 1) * size);

@@ -9,6 +9,26 @@ const unanswered = sql.join(UNANSWERED.map((o) => sql`${o}`), sql`, `);
 const CALLBACK = sql`('In progress', 'Callback scheduled')`;
 const OPEN = sql`('New', 'In progress', 'Callback scheduled', 'Appointment booked')`;
 
+/**
+ * Every call: the ones logged in the app plus the one call per lead recorded in the Google Sheet
+ * ("Called on" date and telecaller, counted at 12:00 IST). The sheet has no outcome per call, so its stage stands in:
+ * an appointment, not interested, interested or already installed means the call connected; "Assigned" or blank
+ * leaves the outcome unknown, so the call counts as made but not as connected.
+ */
+const ALL_CALLS = sql`(
+  select lead_id, user_id, called_at, outcome::text as outcome from calls
+  union all
+  select l.id, l.sheet_caller_id, (l.sheet_called_on::timestamp at time zone 'Asia/Kolkata') + interval '12 hours',
+    case
+      when l.sheet_stage in ('Appointment Fixed', 'Vendor Briefed', 'Survey Done', 'Proposal Sent', 'Sale Closed', 'Installed') then 'Appointment booked'
+      when l.sheet_stage = 'Lost / Not Interested' then 'Not interested'
+      when l.sheet_stage = 'Interested - Call Later' then 'Call back later'
+      when l.sheet_stage = 'Already Installed' then 'Already installed'
+    end
+  from leads l where l.sheet_called_on is not null
+)`;
+const CONNECTED = sql`(c.outcome is not null and c.outcome not in (${unanswered}))`;
+
 async function rows<T>(q: ReturnType<typeof sql>): Promise<T[]> {
   return (await db.execute(q)).rows as T[];
 }
@@ -23,8 +43,8 @@ export async function todayFigures(day: string) {
       (select count(*) from leads where created_at >= ${from} and created_at < ${to}) as new_leads,
       (select count(*) from leads where status in ${CALLBACK} and next_call_at >= ${from} and next_call_at < ${to}) as due_today,
       (select count(*) from leads where status in ${CALLBACK} and next_call_at < ${from}) as overdue,
-      (select count(*) from calls where called_at >= ${from} and called_at < ${to}) as calls_made,
-      (select count(*) from calls where called_at >= ${from} and called_at < ${to} and outcome = 'Appointment booked') as appointments`);
+      (select count(*) from ${ALL_CALLS} c where c.called_at >= ${from} and c.called_at < ${to}) as calls_made,
+      (select count(*) from ${ALL_CALLS} c where c.called_at >= ${from} and c.called_at < ${to} and c.outcome = 'Appointment booked') as appointments`);
   return {
     newLeads: num(r.new_leads),
     dueToday: num(r.due_today),
@@ -117,13 +137,19 @@ export async function telecallerTable(from: string, to: string, today: string): 
   const r = await rows<Record<string, string>>(sql`
     select u.id, u.name,
       (select count(*) from leads l where l.owner_id = u.id and l.status in ${OPEN}) as assigned,
-      (select count(*) from calls c where c.user_id = u.id and c.called_at >= ${start} and c.called_at < ${end}) as calls,
-      (select count(*) from calls c where c.user_id = u.id and c.called_at >= ${start} and c.called_at < ${end}
-         and c.outcome not in (${unanswered})) as connected,
-      (select count(*) from calls c where c.user_id = u.id and c.called_at >= ${start} and c.called_at < ${end}
-         and c.outcome = 'Appointment booked') as appointments,
+      coalesce(ac.calls, 0) as calls,
+      coalesce(ac.connected, 0) as connected,
+      coalesce(ac.appointments, 0) as appointments,
       (select count(*) from leads l where l.owner_id = u.id and l.status in ${CALLBACK} and l.next_call_at < ${istDayStart(today)}) as overdue
-    from users u where u.role = 'telecaller' and u.is_active order by u.name`);
+    from users u
+    left join (
+      select c.user_id, count(*) as calls,
+        count(*) filter (where ${CONNECTED}) as connected,
+        count(*) filter (where c.outcome = 'Appointment booked') as appointments
+      from ${ALL_CALLS} c where c.called_at >= ${start} and c.called_at < ${end}
+      group by c.user_id
+    ) ac on ac.user_id = u.id
+    where u.role = 'telecaller' and u.is_active order by u.name`);
   return r.map((x) => ({
     id: num(x.id),
     name: x.name,
@@ -145,7 +171,7 @@ export async function targetHistory(today: string): Promise<{ days: string[]; ro
       coalesce(s.target, u.daily_target) as target,
       coalesce(s.on_leave, false) as on_leave,
       s.shortfall_reason as reason,
-      (select count(*) from calls c where c.user_id = u.id
+      (select count(*) from ${ALL_CALLS} c where c.user_id = u.id
          and c.called_at >= (d.day::timestamp at time zone 'Asia/Kolkata')
          and c.called_at < ((d.day + 1)::timestamp at time zone 'Asia/Kolkata')) as calls
     from users u
@@ -169,7 +195,7 @@ export async function backlog(today: string) {
   const [r] = await rows<Record<string, string>>(sql`
     select
       (select count(*) from leads where owner_id is null and status = 'New' and attempts = 0) as waiting,
-      (select count(*) from (select lead_id, min(called_at) m from calls group by lead_id) f
+      (select count(*) from (select c.lead_id, min(c.called_at) m from ${ALL_CALLS} c group by c.lead_id) f
          where f.m >= ${since} and f.m < ${until}) as first_calls`);
   const waiting = num(r.waiting);
   const perDay = num(r.first_calls) / 5;

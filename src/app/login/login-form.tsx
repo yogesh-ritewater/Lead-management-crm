@@ -15,7 +15,7 @@ export function LoginForm() {
           type="email"
           required
           autoComplete="username"
-          className="mt-1 w-full rounded-md border border-zinc-300 px-3 py-2 dark:border-zinc-700 dark:bg-zinc-900"
+          className="mt-1 w-full rounded-md border border-zinc-300 px-3 py-2"
         />
       </label>
       <label className="block">
@@ -25,7 +25,7 @@ export function LoginForm() {
           type="password"
           required
           autoComplete="current-password"
-          className="mt-1 w-full rounded-md border border-zinc-300 px-3 py-2 dark:border-zinc-700 dark:bg-zinc-900"
+          className="mt-1 w-full rounded-md border border-zinc-300 px-3 py-2"
         />
       </label>
       {error && (
@@ -35,7 +35,7 @@ export function LoginForm() {
       )}
       <button
         disabled={pending}
-        className="w-full rounded-md bg-blue-600 px-3 py-2 font-medium text-white hover:bg-blue-700 disabled:opacity-60"
+        className="btn w-full"
       >
         {pending ? "Signing in…" : "Sign in"}
       </button>

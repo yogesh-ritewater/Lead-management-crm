@@ -9,7 +9,7 @@ const input = "mt-1 w-full rounded-md border border-zinc-300 px-3 py-2 text-sm d
 export function ScheduleForm({ owners, today }: { owners: { ownerId: number | null; owner: string | null; n: number }[]; today: string }) {
   const [state, action, busy] = useActionState(scheduleAction, null);
   return (
-    <form action={action} className="grid items-end gap-3 rounded-lg border border-zinc-200 p-4 sm:grid-cols-4 dark:border-zinc-800">
+    <form action={action} className="grid items-end gap-3 rounded-xl border border-zinc-200 bg-white shadow-sm p-4 sm:grid-cols-4 dark:border-zinc-800">
       <label className="text-sm">
         Telecaller
         <select name="owner" className={input}>
@@ -28,7 +28,7 @@ export function ScheduleForm({ owners, today }: { owners: { ownerId: number | nu
         Leads per working day
         <input name="perDay" type="number" required min={1} max={1000} defaultValue={50} className={input} />
       </label>
-      <button disabled={busy} className="rounded-md bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700 disabled:opacity-50">
+      <button disabled={busy} className="btn">
         {busy ? "Setting dates…" : "Give them dates"}
       </button>
       <p className="text-xs text-zinc-500 sm:col-span-4">
@@ -50,7 +50,7 @@ export function MarkDuplicate({ leadId }: { leadId: number }) {
     <button
       disabled={busy}
       onClick={() => start(() => markDuplicateAction(leadId))}
-      className="rounded-md border border-zinc-300 px-2 py-1 text-xs hover:bg-zinc-100 disabled:opacity-50 dark:border-zinc-700 dark:hover:bg-zinc-800"
+      className="btn-ghost btn-sm"
     >
       {busy ? "…" : "Mark as duplicate"}
     </button>

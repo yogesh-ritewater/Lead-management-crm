@@ -54,11 +54,30 @@ const LATER: [number, string, "date" | "text"][] = [
 const LATER_PREFIX = "Field expert / SolarOps details from the sheet: ";
 const g = (r: Row, k: keyof typeof C) => {
   const v = r[C[k]];
-  if (v instanceof Date) return v.toISOString().slice(0, 10);
+  if (v instanceof Date) return Number.isNaN(v.getTime()) ? "" : v.toISOString().slice(0, 10);
   return String(v ?? "").trim();
 };
 
 // ---------- reading the download ----------
+/**
+ * A real date cell, turned into the text the sheet shows. The team types dates day-first ("7-12-2026"),
+ * but where the day is 12 or less Google reads it month-first and stores 12 July, then shows it with an
+ * "mm-dd-yyyy" format as "07-12-2026". Reading that text day-first, like every typed date, gives back
+ * 7 Dec. Month-name formats ("29-May-2026") are unambiguous and stay dates; time-only cells become "8:30 PM".
+ */
+function asShown(v: Date, fmt: string): unknown {
+  if (Number.isNaN(v.getTime())) return "";
+  const f = fmt.toLowerCase().replace(/"/g, "");
+  const p = (x: number) => String(x).padStart(2, "0");
+  if (/h/.test(f) && !/[dy]/.test(f)) {
+    const h = v.getUTCHours();
+    return `${h % 12 || 12}:${p(v.getUTCMinutes())} ${h < 12 ? "AM" : "PM"}`;
+  }
+  if (/mmm/.test(f)) return v;
+  if (/^m{1,2}[-/.]d/.test(f)) return `${p(v.getUTCMonth() + 1)}-${p(v.getUTCDate())}-${v.getUTCFullYear()}`;
+  return v;
+}
+
 async function readRows(f: string): Promise<{ rows: Row[]; firstRow: number }> {
   const lower = f.toLowerCase();
   if (lower.endsWith(".json")) return { rows: JSON.parse(readFileSync(f, "utf8")), firstRow: 4 };
@@ -73,7 +92,10 @@ async function readRows(f: string): Promise<{ rows: Row[]; firstRow: number }> {
       const vals: unknown[] = [];
       row.eachCell({ includeEmpty: true }, (cell, col) => {
         const v = cell.value as unknown;
-        vals[col - 1] = v && typeof v === "object" && !(v instanceof Date) ? ((v as { text?: string; result?: unknown }).text ?? (v as { result?: unknown }).result ?? "") : v;
+        vals[col - 1] =
+          v instanceof Date ? asShown(v, cell.numFmt ?? "")
+          : v && typeof v === "object" ? ((v as { text?: string; result?: unknown }).text ?? (v as { result?: unknown }).result ?? "")
+          : v;
       });
       grid[n - 1] = vals;
     });
@@ -81,7 +103,8 @@ async function readRows(f: string): Promise<{ rows: Row[]; firstRow: number }> {
   } else throw new Error("Use the .xlsx, .csv or .json download of the tab.");
   const header = grid.slice(0, 15).findIndex((r) => /mobile/i.test(String(r[C.mob] ?? "")));
   if (header < 0) throw new Error('Column I should be "MOBILE" in one of the first 15 rows.');
-  return { rows: grid.slice(header + 1).filter((r) => r.some((c) => String(c ?? "").trim() !== "")), firstRow: header + 2 };
+  // Blank rows are kept (and skipped later) so every lead keeps its true sheet row number.
+  return { rows: grid.slice(header + 1), firstRow: header + 2 };
 }
 
 // ---------- dates ----------
@@ -348,7 +371,7 @@ async function main() {
 
       const [imp] = await tx
         .insert(imports)
-        .values({ ...(await nextBatch(tx)), fileName: `Google Sheet "RS Maha Leads" (${path.basename(file!)})`, source: "Sheet migration", uploadedBy: admin.id, rowsTotal: rows.length, rowsInvalid: stats.company, rowsDuplicate: stats.repeats })
+        .values({ ...(await nextBatch(tx)), fileName: `Google Sheet "RS Maha Leads" (${path.basename(file!)})`, source: "Sheet migration", uploadedBy: admin.id, sheetSyncedAt: now, sheetRows: "came from the sheet", rowsTotal: rows.length, rowsInvalid: stats.company, rowsDuplicate: stats.repeats })
         .returning({ id: imports.id });
 
       const idOf = new Map<M, number>();
@@ -358,18 +381,25 @@ async function main() {
         billAmount: L.billAmount, leadSource: L.leadSource, leadDate: L.leadDate, waStatus: L.waStatus, priority: L.priority, segment: L.segment,
         status: L.status, ownerId: L.owner ? tcIds.get(L.owner)! : null, assignedAt: L.owner ? now : null, nextCallAt: L.nextCallAt,
         attempts: L.attempts, lastOutcome: L.lastOutcome, lastCalledAt: L.lastCalledAt, importId: imp.id, sheetRow: L.row, sheetStage: L.stage || null,
+        // The sheet's own call, kept apart from last_called_at so the dashboard still counts it after later app calls.
+        sheetCalledOn: L.lastCalledAt ? istDate(L.lastCalledAt) : null,
+        sheetCallerId: L.lastCalledAt && L.owner ? tcIds.get(L.owner)! : null,
         repeatOf: L.repeatOf ? (idOf.get(L.repeatOf) ?? numbersIn.get(L.repeatOf.mobile!) ?? null) : null,
         // Called in the sheet on migration day: already handled, so not left "waiting for Mark as done".
         ...(L.lastCalledAt && istDate(L.lastCalledAt) === TODAY && L.owner ? { doneOn: TODAY, doneBy: tcIds.get(L.owner)! } : {}),
       });
       // First rows of each number before their repeats, so a repeat can point to its first lead.
-      const ordered = [...toWrite.filter((L) => !L.repeatOf), ...toWrite.filter((L) => L.repeatOf)];
-      for (let i = 0; i < ordered.length; i += 1000) {
-        const part = ordered.slice(i, i + 1000);
-        const got = await tx.insert(leads).values(part.map(values)).returning({ id: leads.id, row: leads.sheetRow });
-        const byRow = new Map(got.map((x) => [x.row, x.id]));
-        for (const L of part) idOf.set(L, byRow.get(L.row)!);
-      }
+      // Written in two passes: a repeat needs its first lead's id, so it can't share a batch with it.
+      const firstRows = toWrite.filter((L) => !L.repeatOf);
+      const repeatRows = toWrite.filter((L) => L.repeatOf);
+      const ordered = [...firstRows, ...repeatRows];
+      for (const group of [firstRows, repeatRows])
+        for (let i = 0; i < group.length; i += 1000) {
+          const part = group.slice(i, i + 1000);
+          const got = await tx.insert(leads).values(part.map(values)).returning({ id: leads.id, row: leads.sheetRow });
+          const byRow = new Map(got.map((x) => [x.row, x.id]));
+          for (const L of part) idOf.set(L, byRow.get(L.row)!);
+        }
       const done = ordered;
       await tx.update(imports).set({ rowsNew: done.length }).where(eq(imports.id, imp.id));
 

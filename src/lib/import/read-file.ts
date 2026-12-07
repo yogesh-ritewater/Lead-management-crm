@@ -88,13 +88,13 @@ function fromGrid(grid: unknown[][], firstRowNumber: number): ReadResult {
   return { kind, rows };
 }
 
-export async function readLeadFile(file: File): Promise<ReadResult> {
+/** The first sheet (.xlsx) or the whole file (.csv) as a grid of plain cell values. */
+export async function readGrid(file: File): Promise<unknown[][]> {
   const name = file.name.toLowerCase();
   const buf = Buffer.from(await file.arrayBuffer());
 
   if (name.endsWith(".csv")) {
-    const parsed = Papa.parse<string[]>(buf.toString("utf8").replace(/^﻿/, ""), { skipEmptyLines: false });
-    return fromGrid(parsed.data, 1);
+    return Papa.parse<string[]>(buf.toString("utf8").replace(/^﻿/, ""), { skipEmptyLines: false }).data;
   }
   if (name.endsWith(".xlsx")) {
     const wb = new ExcelJS.Workbook();
@@ -112,7 +112,11 @@ export async function readLeadFile(file: File): Promise<ReadResult> {
       grid[n - 1] = vals;
     });
     for (let i = 0; i < grid.length; i++) grid[i] ??= [];
-    return fromGrid(grid, 1);
+    return grid;
   }
   throw new ImportFileError("Upload an .xlsx or .csv file.");
+}
+
+export async function readLeadFile(file: File): Promise<ReadResult> {
+  return fromGrid(await readGrid(file), 1);
 }

@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { linkLeadsToBatches } from "@/lib/batches/service";
 import { requireUser } from "@/lib/dal";
+import { syncConfigured, syncImport, syncPending, type SyncResult } from "@/lib/gsheet/sync";
 import { ImportFileError } from "@/lib/import/read-file";
 import { analyzeFile, commitFile, type Analysis, type CommitResult } from "@/lib/import/service";
 
@@ -41,7 +42,8 @@ export async function previewImport(form: FormData): Promise<PreviewState> {
   }
 }
 
-export type CommitState = { ok: true; result: CommitResult } | { ok: false; error: string };
+/** sheet: the Google Sheet sync of the new batch; null when the sync is not set up. */
+export type CommitState = { ok: true; result: CommitResult; sheet: SyncResult | null } | { ok: false; error: string };
 
 /** Step 2: save only the new leads. The file is checked again, so the result is always current. */
 export async function saveImport(form: FormData): Promise<CommitState> {
@@ -50,10 +52,20 @@ export async function saveImport(form: FormData): Promise<CommitState> {
     const { file, source } = readForm(form);
     const result = await commitFile(file, source, me.id);
     await linkLeadsToBatches(); // new leads whose numbers were in a calling batch
+    // The new leads go into the Google Sheet too, so it keeps holding every lead.
+    const sheet = syncConfigured() ? await syncImport(result.importId, me.id) : null;
     revalidatePath("/import");
-    return { ok: true, result };
+    return { ok: true, result, sheet };
   } catch (e) {
     if (e instanceof ImportFileError) return { ok: false, error: e.message };
     throw e;
   }
+}
+
+/** Adds one batch (or every batch not yet there) to the Google Sheet: the retry after a failed sync. */
+export async function syncToSheet(importId: number | "all"): Promise<SyncResult[]> {
+  const me = await requireUser("manager", "admin");
+  const out = importId === "all" ? await syncPending(me.id) : [await syncImport(importId, me.id)];
+  revalidatePath("/import");
+  return out;
 }

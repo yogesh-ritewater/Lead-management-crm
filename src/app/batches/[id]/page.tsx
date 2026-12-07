@@ -53,7 +53,7 @@ async function Body({ params }: { params: Params }) {
       </Link>
       <h1 className="text-2xl font-semibold">Batch {b.id}</h1>
 
-      <dl className="grid grid-cols-1 gap-x-6 gap-y-3 rounded-lg border border-zinc-200 p-4 text-sm sm:grid-cols-2 dark:border-zinc-800">
+      <dl className="grid grid-cols-1 gap-x-6 gap-y-3 rounded-xl border border-zinc-200 bg-white shadow-sm p-4 text-sm sm:grid-cols-2 dark:border-zinc-800">
         {facts.map(([k, v]) => (
           <div key={k} className="flex gap-3">
             <dt className="w-32 shrink-0 text-zinc-500">{k}</dt>
@@ -64,7 +64,7 @@ async function Body({ params }: { params: Params }) {
 
       <section className="space-y-3">
         <h2 className="font-semibold">Platform reports</h2>
-        <div className="rounded-lg border border-zinc-200 p-4 dark:border-zinc-800">
+        <div className="rounded-xl border border-zinc-200 bg-white shadow-sm p-4 dark:border-zinc-800">
           <ReportForm batchId={b.id} today={istDate()} />
         </div>
         {b.reportList.length > 0 && (

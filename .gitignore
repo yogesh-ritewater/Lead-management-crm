@@ -43,3 +43,6 @@ next-env.d.ts
 
 # sheet migration reports (customer data)
 /migration-output/
+
+# Google service account key (Sheet sync)
+secrets/

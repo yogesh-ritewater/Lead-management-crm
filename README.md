@@ -40,7 +40,7 @@ Auth.js with email and password: the Credentials provider, passwords stored as b
 
 | Screen | Who | What |
 |---|---|---|
-| `/assign` Assign today | Manager, Admin | One row per telecaller. New leads to give = target − callbacks − left from yesterday (− calls already made). Leave box, daily target, ↩ take back uncalled new leads, ⇄ share callbacks of someone on leave, over-target confirmation. |
+| `/assign` Assign today | Manager, Admin | One row per telecaller. New leads to give = target − callbacks and leads still in the list (− calls already made). Daily target, ↩ take back uncalled new leads, over-target confirmation. |
 | `/leads/unassigned` | Manager, Admin | Last 1,000 / All tabs, source and district filters, 100 a page. View only. |
 | `/queue` My queue | Telecaller | Target card, 4 counters, tabs (Today's calls, Switched off, Call again, Appointment & interested, Lost, Marked as done), red target line. |
 | `/import` | Manager, Admin | Lead file upload with preview |
@@ -58,7 +58,7 @@ Assignment is safe when two people click at once: leads are picked with `FOR UPD
   - Not interested and Not eligible need a reason.
 - No answer, Busy and Switched off set the next call automatically: the next working day, or 3 working days later from the 4th attempt.
 - When the lead has an appointment, the form becomes "Confirm tomorrow's appointment": Confirmed, Rescheduled or Cancelled.
-- Mark as done stays disabled until the call is saved, then opens the next lead in the queue.
+- Save marks the lead as done and opens the next lead in the queue (there is no separate Mark as done button).
 - Managers and admins can change a lead's owner and reopen a closed lead (it goes back to Unassigned).
 
 ## Appointments and batches (week 5)
@@ -89,6 +89,44 @@ Assignment is safe when two people click at once: leads are picked with `FOR UPD
 - **Sheet migration**: `npm run migrate:sheet -- <download.xlsx|.csv|.json> [--dry-run] [--today YYYY-MM-DD]` (spec §10). It prints the two switch-over checks and writes reports to `migration-output/`, which is gitignored because it holds customer data.
 - Guides: [docs/ADMIN_GUIDE.md](docs/ADMIN_GUIDE.md) and [docs/TELECALLER_GUIDE.md](docs/TELECALLER_GUIDE.md).
 - Dev check: `npx tsx --conditions=react-server scripts/dev/queue-speed.ts` times each telecaller's queue.
+
+## Master sheet from raw exports
+
+`/master-sheet` (manager and admin) turns the day's raw exports into rows in the RS Maha Leads columns A:M. Several files can go in at once. Each file is recognised by its header row (`src/lib/master-sheet/sources.ts`):
+
+| Export | Which rows become leads | Source |
+|---|---|---|
+| VocalLabs call analytics (`call_id`, `phone_from`, `prospect_name`) | every caller except `user_interest` = false; WARM when true, "check" when not recorded | Inbound |
+| Raya campaign (`contact_phone`, `conversation_completed`) | positive sentiment, conversation completed, WhatsApp sent or a callback; only unanswered calls and calls with none of these are left out; district from the file name; units and bill from the calling batch | Raya |
+| WhatsApp chat export (`Consumer Mobile Number`, `Chats / Messages`) | every chat; name, form number and city read from the chat | MetaAdvt (form fill) or Whatsapp |
+| Any other file with a phone column (Website, FE, Meta form download, a master sheet) | every row; columns found by their usual names | the file's source column, else its file name, else the source picked on the page |
+
+The lead rules follow the user's rule: never leave out a positive lead, even if a few negative ones get in. A CSV that was opened and saved in Excel has its phone numbers rounded (9.19E+11), and the page then tells you to download the file again. The same number in several files becomes one row. Numbers already in the CRM are listed apart and left out of the file. **Download master sheet** gives the .xlsx: its rows can be pasted under the Google Sheet's last row, and the file imports on Import leads as it is. **Import new leads** does that import directly. Check it from the command line with `npx tsx --conditions=react-server scripts/dev/master-sheet-check.ts <files…>` (writes `migration-output/master-sheet-check.xlsx`; nothing is saved).
+
+## Google Sheet sync
+
+After every import (Import leads or Master sheet), the batch's new leads are added under the last row of "RS Maha Leads", columns A:M (`src/lib/gsheet/`). The sheet keeps holding every lead.
+- Numbers already in the sheet's MOBILE column are not added again, so a retry never doubles a row.
+- A batch is claimed before writing (`imports.sheet_sync_started_at`), so two clicks can't append it twice. When the sync is done, `imports.sheet_synced_at` and `sheet_rows` (e.g. "rows 22301–22530") are set, and each lead gets a history note with its row.
+- If Google refuses or is down, the leads stay saved. Recent imports on Import leads then shows the reason and an **Add to sheet** button.
+- Values are written as text (RAW), so a date like "04-12-2026" is not turned into a US date.
+
+**Setup (once):**
+1. In Google Cloud, create a service account and download its JSON key. Turn on the Google Sheets API for the project.
+2. Share the RC Lead Tracker sheet with the service account's e-mail as an **Editor**.
+3. In `.env`, set `GOOGLE_SERVICE_ACCOUNT_EMAIL` and `GOOGLE_PRIVATE_KEY` (in quotes, keeping the `\n` escapes). `GOOGLE_SHEET_ID` and `GOOGLE_SHEET_TAB` are already filled in `.env.example`.
+
+**Calling data into existing rows:** `npm run sheet:calls` (dry run, writes nothing) lists every cell it would change. Add `-- --apply` to write them, and `--since YYYY-MM-DD` for only leads called from that day. For each lead called in the CRM it sets N Date of Calling, O Telecaller Name, P Pipeline Stage and U Followup Date, and appends one line per call to V Telecaller Remarks. The row is found by the mobile number in column I at that moment. A number on several rows, or not in the sheet, is skipped and listed. Remarks are never replaced, a later stage set by the field team (Survey Done and so on) is kept, and running it again changes nothing. A report goes to `migration-output/`. Test: `npx tsx --conditions=react-server scripts/dev/sheet-calls-test.ts` (fake Google API).
+
+**Calling updates from the sheet into the CRM** (no Google setup needed): the telecallers also work in the sheet. Download "RS Maha Leads" as .xlsx (File → Download → Microsoft Excel) and upload it on **Import leads → Calling updates from the sheet**: **Check the sheet** lists the changes, **Bring in** saves them (`src/lib/gsheet/fetch.ts`). From the command line: `npm run sheet:fetch -- <download.xlsx>` (dry run; add `--apply` to write; without a file it reads the live sheet through the Google settings below).
+- Each row is matched to its lead by sheet row (checked against the mobile), else by mobile.
+- Changed rows update the lead in place: N date of calling, O telecaller (owner), P stage (status, same mapping as the migration), Q segment, R/S/T visit date (appointment), U follow-up (next call) and V remarks, plus one history note with the row as it now reads. Rows the CRM doesn't have become new leads.
+- The sheet's call also sets the lead's last outcome (`sheetOutcome` in `src/lib/gsheet/rows.ts`: stage first, then the remark, e.g. "Assigned" + "switch off" → Switched off, "Lost" + "not eligible" → Not eligible), so My queue shows it in the right tab. A row with only a date and a name has no outcome and shows under Marked as done only.
+- A lead with a CRM call on or after the sheet's date of calling keeps the CRM's status, owner, next call and appointment, and is listed as "kept the CRM's newer call".
+- Remarks, follow-up and telecaller changes are told apart by the earlier history notes, so a second run changes nothing. Against the 07-12-2026 16:53 download it finds 0 changes in 22,484 rows.
+- Test: `npx tsx --conditions=react-server scripts/dev/sheet-fetch-test.ts <download.xlsx>` against a copy of the database (DATABASE_URL must contain "test").
+
+Without these settings the sync is off and imports work as before. Test the logic against a fake Google API with `npx tsx --conditions=react-server scripts/dev/sheet-sync-test.ts <importId>`. It leaves the database as it was.
 
 ## Nightly job
 

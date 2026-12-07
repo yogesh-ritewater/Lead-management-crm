@@ -56,12 +56,12 @@ async function Body({ searchParams }: { searchParams: SP }) {
         <ExportButton waiting={counts.export} />
       </div>
 
-      <div className="mt-5 flex flex-wrap gap-1 rounded-lg bg-zinc-100 p-1 text-sm dark:bg-zinc-900">
+      <div className="mt-5 tabs">
         {APPT_TABS.map((t) => (
           <Link
             key={t.key}
             href={t.key === "export" ? "/appointments" : `/appointments?tab=${t.key}`}
-            className={`rounded-md px-3 py-1.5 ${tab === t.key ? "bg-white font-medium shadow-sm dark:bg-zinc-700" : "text-zinc-600 dark:text-zinc-400"} ${t.key === "changed" && counts.changed ? "text-red-700 dark:text-red-400" : ""}`}
+            className={`tab ${tab === t.key ? "tab-on" : t.key === "changed" && counts.changed ? "text-red-700" : ""}`}
           >
             {t.label} ({counts[t.key]})
           </Link>

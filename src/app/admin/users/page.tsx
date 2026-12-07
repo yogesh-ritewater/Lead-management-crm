@@ -29,7 +29,7 @@ async function Body() {
   return (
     <>
       <PageTitle title="Users" />
-      <details className="mt-4 rounded-lg border border-zinc-200 p-4 dark:border-zinc-800">
+      <details className="mt-4 rounded-xl border border-zinc-200 bg-white shadow-sm p-4 dark:border-zinc-800">
         <summary className="cursor-pointer text-sm font-medium">Add a user</summary>
         <div className="mt-4">
           <AddUserForm />

@@ -3,36 +3,25 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { requireUser } from "@/lib/dal";
-import { CallError, markDone, reassign, reopen, saveCall, setMobile, type CallInput } from "@/lib/calls/service";
+import { CallError, clearPresence, markDone, notePresence, reassign, reopen, saveCall, setMobile, type CallInput } from "@/lib/calls/service";
 
 export type SaveState = { ok: true; message: string } | { ok: false; error: string };
 
+/** Save the call, mark the lead done and, for a telecaller, open their next lead. */
 export async function saveCallAction(input: CallInput): Promise<SaveState> {
-  const me = await requireUser();
-  try {
-    await saveCall(input, me);
-  } catch (e) {
-    if (e instanceof CallError) return { ok: false, error: e.message };
-    throw e;
-  }
-  revalidatePath(`/leads/${input.leadId}`);
-  revalidatePath("/queue");
-  return { ok: true, message: "Saved. Click Mark as done to open the next lead." };
-}
-
-export async function markDoneAction(leadId: number): Promise<SaveState> {
   const me = await requireUser();
   let next: number | null;
   try {
-    next = await markDone(leadId, me);
+    await saveCall(input, me);
+    next = await markDone(input.leadId, me);
   } catch (e) {
     if (e instanceof CallError) return { ok: false, error: e.message };
     throw e;
   }
   revalidatePath("/queue");
   if (me.role === "telecaller") redirect(next ? `/leads/${next}?from=done` : "/queue?tab=done");
-  revalidatePath(`/leads/${leadId}`);
-  return { ok: true, message: "Marked as done." };
+  revalidatePath(`/leads/${input.leadId}`);
+  return { ok: true, message: "Saved." };
 }
 
 export async function reassignAction(leadId: number, ownerId: number | null) {
@@ -58,4 +47,17 @@ export async function setMobileAction(leadId: number, mobile: string): Promise<S
   revalidatePath(`/leads/${leadId}`);
   revalidatePath("/leads/unassigned");
   return { ok: true, message: "Number saved." };
+}
+
+/** Her lead page reports the open lead, so the manager sees who is on which lead. Telecallers only. */
+export async function pingPresence(leadId: number) {
+  const me = await requireUser();
+  if (me.role !== "telecaller" || !Number.isInteger(leadId)) return;
+  await notePresence(me.id, leadId);
+}
+
+export async function leavePresence(leadId: number) {
+  const me = await requireUser();
+  if (me.role !== "telecaller" || !Number.isInteger(leadId)) return;
+  await clearPresence(me.id, leadId);
 }

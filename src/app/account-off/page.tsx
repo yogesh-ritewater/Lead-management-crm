@@ -9,7 +9,7 @@ export default function AccountOffPage() {
       <h1 className="text-2xl font-semibold">Account switched off</h1>
       <p className="mt-2 text-sm text-zinc-500">Ask the admin to switch your account back on.</p>
       <form action={logout} className="mt-6">
-        <button className="rounded-md border border-zinc-300 px-4 py-2 text-sm hover:bg-zinc-100 dark:border-zinc-700 dark:hover:bg-zinc-800">
+        <button className="btn-ghost">
           Sign out
         </button>
       </form>

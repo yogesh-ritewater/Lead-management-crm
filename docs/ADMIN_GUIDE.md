@@ -24,6 +24,32 @@ Go to **Lists**. Each box is one dropdown: lead source, segment, appointment tim
 - **Add** puts a new value at the end of the list.
 - **Switch off** hides a value from the forms. Old calls keep their wording, so values are never deleted. **Switch on** brings one back.
 
+## Making the master sheet from raw exports
+
+**Master sheet**: choose the day's raw exports (VocalLabs, Raya, WhatsApp, Website, FE: several files at once) and click **Make master sheet**. Check the table of files: each one should say how it was read. A file "Not recognised" has no phone column.
+- For a Website or FE file, put the platform in its file name (e.g. "Website leads 06-12-2026.xlsx") or pick it under "Source when a file doesn't say".
+- Name Raya files by district, as today (e.g. "Chtt. Sambhaji Nagar 2-12-2026.csv"), so the district is filled in.
+- **Download master sheet** to paste the new rows into the Google Sheet. **Import new leads** saves them to Unassigned, which is the same as uploading the downloaded file on Import leads.
+
+## New leads in the Google Sheet
+
+Once the sync is set up (README → Google Sheet sync), every import also adds its new leads under the last row of "RS Maha Leads". After saving, a green line says which rows were added. If an amber line says the leads were **not added to the Google Sheet**, they are still saved in the CRM. Open **Import leads**, find the batch under Recent imports, and click **Add to sheet**. Numbers already in the sheet are never added twice. Don't paste the downloaded master sheet into the Google Sheet by hand once the sync is on, or those rows will appear twice.
+
+## Calling updates from the Google Sheet
+
+Telecallers who write their calls in "RS Maha Leads" (date of calling, their name, stage, follow-up date, remarks, visit date) can have that work brought into the CRM:
+
+1. In Google Sheets, open the RC Lead Tracker, go to the "RS Maha Leads" tab and choose **File → Download → Microsoft Excel (.xlsx)**.
+2. Open **Import leads → Calling updates from the sheet**, choose the downloaded file and click **Check the sheet**. Nothing is saved yet. The panel lists the leads that changed, the new rows, and any rows it can't add.
+3. Click **Bring in N changes**.
+
+What happens:
+- Each lead gets the sheet's status, owner, next call date and appointment.
+- Its history gets a note with the row as it now reads.
+- New rows become new leads.
+
+If the CRM has a call for that lead on or after the sheet's date of calling, the CRM's result is kept, and the lead shows as "kept the CRM's newer call". Running it twice changes nothing the second time.
+
 ## District master contacts
 
 **Batches → Contacts by district**: type the number of contacts in the master consumer data for each district. The page then shows how many are left.
@@ -100,3 +126,15 @@ To redo the move (for example on go-live day with a fresh download), add `--repl
 ## Leads that need a number
 
 Daily imports work the same way: a lead whose number can't be read is saved, not rejected. **Unassigned → Needs a number** lists these leads with what was written in the file. Open one, type the right number under **Fix the number**, and click **Save number**. The lead then joins the unassigned leads for **Assign today**. If another lead already has that number, the app says which one. The manager or admin can also correct a wrong number on any lead with **Change the mobile number**. The lead's history keeps the old value.
+
+## Assigning leads (Assign today)
+
+1. Pick the **Lead date** range (From – To) and click **Apply**. Only unassigned leads that came in on those dates are given out. With no dates, all unassigned leads count. Leads with no lead date are left out when a range is set; the page says how many.
+2. Type how many new leads each telecaller gets, and pick a district if she should get only that district. The district list shows how many leads each district has in the dates.
+3. The page checks the numbers as you type. It blocks the buttons and says why when a district or the whole range doesn't have enough leads, for example: "Only 102 leads are available in Nagpur for 03 Oct 2026 – 04 Oct 2026. You asked for 150 (Anushree 150)."
+4. Click **Preview list** to see the exact leads each person would get, or download them as CSV. **Assign these leads** gives out exactly that list.
+5. Or click **Assign** to give them out straight away (it still asks first if someone goes over the daily target).
+
+Assigning is all or nothing. If another manager takes some of the leads in the meantime, nothing is assigned, and the page asks you to check the refreshed numbers and try again. A lead always has one owner, so it can never sit in two lists.
+
+**See who got which leads** lists every lead given out on a day: who got it, who assigned it, and who has it now if it was moved later. The **Given today** number on each row opens that person's list.

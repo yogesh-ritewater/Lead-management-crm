@@ -1,8 +1,41 @@
 @import "tailwindcss";
 
-:root {
-  --background: #ffffff;
-  --foreground: #171717;
+/* Light theme only: dark: classes in the screens never switch on. */
+@custom-variant dark (&:where(.dark, .dark *));
+
+/*
+ * Rite Water brand: sky blue #00AFEF and navy #003A5C (from prototype v2).
+ * The blue scale replaces Tailwind's, so every bg-blue-*, text-blue-* in the app
+ * uses the brand. 600 and up are darker so white text on buttons stays readable.
+ * Zinc is nudged towards a cool blue-grey so greys sit well next to the brand.
+ */
+@theme {
+  --color-blue-50: #eef9fe;
+  --color-blue-100: #d9f2fd;
+  --color-blue-200: #b0e5fa;
+  --color-blue-300: #74d2f6;
+  --color-blue-400: #2fbdf2;
+  --color-blue-500: #00afef;
+  --color-blue-600: #0085c2;
+  --color-blue-700: #006c9f;
+  --color-blue-800: #00537c;
+  --color-blue-900: #003a5c;
+  --color-blue-950: #002840;
+
+  --color-zinc-50: #f7f9fb;
+  --color-zinc-100: #eef2f5;
+  --color-zinc-200: #e1e7ec;
+  --color-zinc-300: #cbd4db;
+  --color-zinc-400: #94a1ac;
+  --color-zinc-500: #66737e;
+  --color-zinc-600: #4b5761;
+  --color-zinc-700: #36414a;
+  --color-zinc-800: #232c33;
+  --color-zinc-900: #18212a;
+  --color-zinc-950: #0e151b;
+
+  --color-brand: #00afef;
+  --color-navy: #003a5c;
 }
 
 @theme inline {
@@ -12,15 +45,88 @@
   --font-mono: var(--font-geist-mono);
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
+:root {
+  --background: #f7f9fb;
+  --foreground: #1f2a33;
+  color-scheme: light;
 }
 
 body {
   background: var(--background);
   color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  font-family: var(--font-geist-sans), Arial, Helvetica, sans-serif;
+}
+
+h1 {
+  color: var(--color-navy);
+  letter-spacing: -0.01em;
+}
+
+/* Form fields: white, with a brand focus ring. */
+input:not([type="checkbox"]):not([type="radio"]):not([type="file"]),
+select,
+textarea {
+  background-color: #fff;
+}
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible {
+  outline: none;
+  border-color: var(--color-blue-500);
+  box-shadow: 0 0 0 3px rgb(0 175 239 / 0.18);
+}
+button:focus-visible,
+a:focus-visible {
+  outline: 2px solid var(--color-blue-500);
+  outline-offset: 2px;
+}
+button:not(:disabled) {
+  cursor: pointer;
+}
+
+/* Tables: hover a row to follow it across. */
+tbody tr {
+  transition: background-color 120ms;
+}
+tbody tr:hover {
+  background-color: var(--color-blue-50);
+}
+
+/* The header bar spans the full window; stop the scrollbar width from adding a sideways scroll. */
+body {
+  overflow-x: clip;
+}
+
+/* ---------- One look for every tab bar and button (use these, not one-off class strings) ---------- */
+@layer components {
+  /* Tab bar: a white strip; the open tab is solid brand blue so it stands out at a glance. */
+  .tabs {
+    @apply inline-flex max-w-full flex-wrap gap-1 rounded-lg border border-zinc-200 bg-white p-1 text-sm shadow-sm;
+  }
+  .tab {
+    @apply rounded-md px-3.5 py-1.5 font-medium whitespace-nowrap text-zinc-600 transition-colors hover:bg-blue-50 hover:text-blue-700;
+  }
+  .tab-on,
+  .tab-on:hover {
+    @apply bg-blue-600 text-white shadow-sm;
+  }
+
+  /* Buttons: one main action per screen (.btn), everything else outlined (.btn-ghost). */
+  .btn {
+    @apply inline-flex items-center justify-center gap-1.5 rounded-md bg-blue-600 px-4 py-2 text-sm font-medium text-white shadow-sm transition-colors hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-50;
+  }
+  .btn-ghost {
+    @apply inline-flex items-center justify-center gap-1.5 rounded-md border border-blue-200 bg-white px-4 py-2 text-sm font-medium text-blue-700 shadow-sm transition-colors hover:border-blue-300 hover:bg-blue-50 disabled:cursor-not-allowed disabled:opacity-50;
+  }
+  .btn-danger {
+    @apply inline-flex items-center justify-center gap-1.5 rounded-md bg-red-600 px-4 py-2 text-sm font-medium text-white shadow-sm transition-colors hover:bg-red-700 disabled:cursor-not-allowed disabled:opacity-50;
+  }
+  .btn-sm {
+    @apply px-2.5 py-1 text-xs;
+  }
+
+  /* Form fields */
+  .field {
+    @apply rounded-md border border-zinc-300 px-3 py-2 text-sm;
+  }
 }

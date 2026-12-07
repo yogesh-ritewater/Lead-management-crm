@@ -34,14 +34,14 @@ async function Body({ searchParams }: { searchParams: SP }) {
     <>
       <PageTitle title="Batches" />
 
-      <details className="mt-4 rounded-lg border border-zinc-200 p-4 dark:border-zinc-800">
+      <details className="mt-4 rounded-xl border border-zinc-200 bg-white shadow-sm p-4 dark:border-zinc-800">
         <summary className="cursor-pointer text-sm font-medium">Record a batch sent for calling</summary>
         <div className="mt-4">
           <BatchForm districts={dists} platforms={PLATFORMS} today={istDate()} />
         </div>
       </details>
 
-      <div className="mt-5 flex flex-wrap gap-1 rounded-lg bg-zinc-100 p-1 text-sm dark:bg-zinc-900">
+      <div className="mt-5 tabs">
         {[
           { key: "batches", label: `Batches (${list.length})`, href: "/batches" },
           { key: "districts", label: "Contacts by district", href: "/batches?tab=districts" },
@@ -49,7 +49,7 @@ async function Body({ searchParams }: { searchParams: SP }) {
           <Link
             key={t.key}
             href={t.href}
-            className={`rounded-md px-3 py-1.5 ${tab === t.key ? "bg-white font-medium shadow-sm dark:bg-zinc-700" : "text-zinc-600 dark:text-zinc-400"}`}
+            className={`tab ${tab === t.key ? "tab-on" : ""}`}
           >
             {t.label}
           </Link>

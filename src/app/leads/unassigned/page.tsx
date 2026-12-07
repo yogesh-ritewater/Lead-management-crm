@@ -102,7 +102,7 @@ async function Body({ searchParams }: { searchParams: SP }) {
   return (
     <div className="mt-4 space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex gap-1 rounded-lg bg-zinc-100 p-1 text-sm dark:bg-zinc-900">
+        <div className="tabs">
           {[
             { k: "last", l: `Last ${n(LAST)} leads` },
             { k: "all", l: `All leads (${n(allCount)})` },
@@ -111,7 +111,7 @@ async function Body({ searchParams }: { searchParams: SP }) {
             <Link
               key={t.k}
               href={qs({ tab: t.k, page: undefined })}
-              className={`rounded-md px-3 py-1.5 ${tab === t.k ? "bg-white font-medium shadow-sm dark:bg-zinc-700" : "text-zinc-600 dark:text-zinc-400"}`}
+              className={`tab ${tab === t.k ? "tab-on" : ""}`}
             >
               {t.l}
             </Link>
@@ -155,7 +155,7 @@ async function Body({ searchParams }: { searchParams: SP }) {
               </option>
             ))}
           </select>
-          <button className="rounded-md border border-zinc-300 px-3 py-1.5 dark:border-zinc-700">Filter</button>
+          <button className="btn">Filter</button>
           {(sp.source || sp.district || sp.batch) && (
             <Link href={`?tab=${tab}`} className="text-zinc-500 hover:underline">
               ✕ Clear

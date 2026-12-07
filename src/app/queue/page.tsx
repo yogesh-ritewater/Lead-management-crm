@@ -3,14 +3,17 @@ import Link from "next/link";
 import { Fragment, Suspense } from "react";
 import { AppHeader } from "@/components/app-header";
 import { n, tableWrap, tbodyCls, td, th, theadCls } from "@/components/ui";
+import { and, eq } from "drizzle-orm";
+import { notFound, redirect } from "next/navigation";
+import { db, users } from "@/db";
 import { requireUser } from "@/lib/dal";
 import { formatDay, istDate } from "@/lib/day";
 import { getQueue, type QueueLead } from "@/lib/queue/service";
 import { Shortfall } from "./shortfall";
 
-export const metadata: Metadata = { title: "My queue · Rite Solar Lead CRM" };
+export const metadata: Metadata = { title: "Queue · Rite Solar Lead CRM" };
 
-type SP = Promise<{ tab?: string }>;
+type SP = Promise<{ tab?: string; user?: string }>;
 type Queue = Awaited<ReturnType<typeof getQueue>>;
 
 export default function QueuePage({ searchParams }: { searchParams: SP }) {
@@ -30,10 +33,21 @@ const time = new Intl.DateTimeFormat("en-IN", { hour: "numeric", minute: "2-digi
 const date = new Intl.DateTimeFormat("en-GB", { day: "2-digit", month: "short", timeZone: "Asia/Kolkata" });
 
 async function Body({ searchParams }: { searchParams: SP }) {
-  const me = await requireUser("telecaller");
-  const { tab = "today" } = await searchParams;
+  const me = await requireUser("telecaller", "manager", "admin");
+  const { tab = "today", user } = await searchParams;
+  // A manager or admin opens a telecaller's list from Assign today (?user=ID) to see what she has to call. Read-only.
+  const viewing = me.role === "telecaller" ? null : Number(user) || null;
+  if (me.role !== "telecaller" && !viewing) redirect("/assign");
   const day = istDate();
-  const q = await getQueue(me.id, day);
+  const owner = viewing
+    ? (await db.select({ id: users.id, name: users.name }).from(users).where(and(eq(users.id, viewing), eq(users.role, "telecaller"))))[0]
+    : null;
+  if (viewing && !owner) notFound();
+  const q = await getQueue(owner?.id ?? me.id, day);
+  const link = (t: string) => {
+    const p = new URLSearchParams({ ...(owner ? { user: String(owner.id) } : {}), ...(t === "today" ? {} : { tab: t }) });
+    return `/queue${p.size ? `?${p}` : ""}`;
+  };
   const pct = q.target ? Math.min(100, Math.round((q.callsMade / q.target) * 100)) : 0;
   const s = q.sections;
 
@@ -45,8 +59,25 @@ async function Body({ searchParams }: { searchParams: SP }) {
 
   return (
     <div className="mt-6 space-y-5">
+      {owner && (
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <Link href="/assign" className="text-sm text-zinc-500 hover:underline">
+              ← Assign today
+            </Link>
+            <h1 className="mt-1 text-2xl font-semibold">{owner.name}&apos;s list</h1>
+            <p className="text-sm text-zinc-500">What she has to call today, in her order. You are viewing it; nothing here changes her list.</p>
+          </div>
+          <Link
+            href={`/assign/assigned?user=${owner.id}`}
+            className="btn-ghost"
+          >
+            Leads given to her today →
+          </Link>
+        </div>
+      )}
       {/* Target card: one row */}
-      <div className="flex flex-wrap items-center gap-x-6 gap-y-3 rounded-lg border border-zinc-200 p-4 dark:border-zinc-800">
+      <div className="flex flex-wrap items-center gap-x-6 gap-y-3 rounded-xl border border-zinc-200 bg-white shadow-sm p-4 dark:border-zinc-800">
         <Fig label="Date" value={formatDay(day, true)} />
         <Sep />
         <Fig
@@ -66,7 +97,7 @@ async function Body({ searchParams }: { searchParams: SP }) {
         </div>
       </div>
 
-      {q.callsMade < q.target && <Shortfall reason={q.shortfallReason} />}
+      {!owner && q.callsMade < q.target && <Shortfall reason={q.shortfallReason} />}
 
       {/* Counter tiles */}
       <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
@@ -76,12 +107,12 @@ async function Body({ searchParams }: { searchParams: SP }) {
         <Tile label="New leads" value={s.fresh.length} />
       </div>
 
-      <div className="flex flex-wrap gap-1 rounded-lg bg-zinc-100 p-1 text-sm dark:bg-zinc-900">
+      <div className="tabs">
         {tabs.map((t) => (
           <Link
             key={t.key}
-            href={t.key === "today" ? "/queue" : `/queue?tab=${t.key}`}
-            className={`rounded-md px-3 py-1.5 ${tab === t.key ? "bg-white font-medium shadow-sm dark:bg-zinc-700" : "text-zinc-600 dark:text-zinc-400"}`}
+            href={link(t.key)}
+            className={`tab ${tab === t.key ? "tab-on" : ""}`}
           >
             {t.label} ({t.count})
           </Link>
@@ -104,7 +135,7 @@ async function Body({ searchParams }: { searchParams: SP }) {
 function TodayList({ q }: { q: Queue }) {
   const s = q.sections;
   const sections = [
-    { key: "saved", title: "Saved — waiting for Mark as done", leads: s.savedNotDone, red: false },
+    { key: "saved", title: "Saved, not finished", leads: s.savedNotDone, red: false },
     { key: "overdue", title: "1 · Carried-over callbacks", leads: s.overdue, red: true },
     { key: "due", title: "2 · Callbacks due today", leads: s.dueToday, red: false },
     { key: "confirm", title: "3 · Confirm tomorrow's appointments", leads: s.confirm, red: false },
@@ -230,7 +261,7 @@ const Sep = () => <div className="hidden h-10 w-px bg-zinc-200 sm:block dark:bg-
 
 function Tile({ label, value, red }: { label: string; value: number; red?: boolean }) {
   return (
-    <div className="rounded-lg border border-zinc-200 p-3 dark:border-zinc-800">
+    <div className="rounded-xl border border-zinc-200 bg-white shadow-sm p-3 dark:border-zinc-800">
       <div className="text-xs uppercase tracking-wide text-zinc-500">{label}</div>
       <div className={`mt-1 text-2xl font-semibold tabular-nums ${red ? "text-red-600" : ""}`}>{n(value)}</div>
     </div>

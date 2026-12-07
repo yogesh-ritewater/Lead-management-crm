@@ -3,7 +3,7 @@
 import { useState, useTransition } from "react";
 import { Alert } from "@/components/ui";
 import { CALL_OUTCOMES, CONFIRM_OUTCOMES, type Outcome } from "@/lib/calls/rules";
-import { markDoneAction, reassignAction, reopenAction, saveCallAction, setMobileAction, type SaveState } from "./actions";
+import { reassignAction, reopenAction, saveCallAction, setMobileAction, type SaveState } from "./actions";
 
 const input =
   "mt-1 w-full rounded-md border border-zinc-300 px-3 py-2 text-sm dark:border-zinc-700 dark:bg-zinc-900";
@@ -17,9 +17,12 @@ export function CallForm(props: {
   lists: Record<string, string[]>;
   defaultDates: Record<number, string>; // working days ahead → date
   today: string;
+  /** The result already written for this lead (in the Google Sheet), filled in so it only needs saving. */
+  prefill?: { outcome: string | null; remarks: string | null; reason: string | null; from: string };
 }) {
   const rules = props.confirmMode ? CONFIRM_OUTCOMES : CALL_OUTCOMES;
-  const [outcome, setOutcome] = useState<Outcome | "">("");
+  const pre = rules.find((r) => r.outcome === props.prefill?.outcome)?.outcome ?? "";
+  const [outcome, setOutcome] = useState<Outcome | "">(pre);
   const [state, setState] = useState<SaveState | null>(null);
   const [busy, start] = useTransition();
   const rule = rules.find((r) => r.outcome === outcome);
@@ -51,6 +54,11 @@ export function CallForm(props: {
   return (
     <form action={submit} className="space-y-4">
       <h2 className="font-semibold">{props.confirmMode ? "Confirm tomorrow's appointment" : "Log this call"}</h2>
+      {props.prefill && (pre || props.prefill.remarks) && (
+        <p className="rounded-md bg-sky-50 px-3 py-2 text-xs text-sky-800">
+          Filled in from {props.prefill.from}. Check it and save.
+        </p>
+      )}
       <fieldset className="grid gap-1.5">
         <legend className="mb-1 text-sm font-medium">Outcome</legend>
         {rules.map((r) => (
@@ -128,7 +136,7 @@ export function CallForm(props: {
       {rule?.need === "reason" && (
         <label className="block text-sm">
           Reason *
-          <select name="reason" required className={input} defaultValue="">
+          <select name="reason" required className={input} defaultValue={(props.lists[rule.reasonList ?? ""] ?? []).includes(props.prefill?.reason ?? "") ? props.prefill!.reason! : ""}>
             <option value="" disabled>
               Choose…
             </option>
@@ -148,7 +156,7 @@ export function CallForm(props: {
 
       <label className="block text-sm">
         Remarks
-        <textarea name="remarks" rows={2} className={input} />
+        <textarea name="remarks" rows={2} className={input} defaultValue={props.prefill?.remarks ?? ""} />
       </label>
 
       {state && !state.ok && <Alert tone="red">{state.error}</Alert>}
@@ -156,34 +164,11 @@ export function CallForm(props: {
 
       <button
         disabled={busy || !outcome}
-        className="w-full rounded-md bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700 disabled:opacity-50"
+        className="btn w-full"
       >
-        {busy ? "Saving…" : "Save"}
+        {busy ? "Saving…" : "Save & next lead"}
       </button>
     </form>
-  );
-}
-
-export function MarkDone({ leadId, enabled, done }: { leadId: number; enabled: boolean; done: boolean }) {
-  const [busy, start] = useTransition();
-  const [err, setErr] = useState<string | null>(null);
-  return (
-    <div className="rounded-lg border border-zinc-200 p-4 dark:border-zinc-800">
-      <button
-        disabled={!enabled || done || busy}
-        onClick={() =>
-          start(async () => {
-            const r = await markDoneAction(leadId);
-            if (r && !r.ok) setErr(r.error);
-          })
-        }
-        className="w-full rounded-md bg-green-600 px-4 py-2 text-sm font-medium text-white hover:bg-green-700 disabled:bg-zinc-300 disabled:text-zinc-600 dark:disabled:bg-zinc-700 dark:disabled:text-zinc-400"
-      >
-        {done ? "✓ Marked as done today" : busy ? "Opening next lead…" : "Mark as done"}
-      </button>
-      {!enabled && !done && <p className="mt-2 text-center text-xs text-zinc-500">Save the call outcome first</p>}
-      {err && <p className="mt-2 text-center text-xs text-red-600">{err}</p>}
-    </div>
   );
 }
 
@@ -200,7 +185,7 @@ export function ManagerTools({
 }) {
   const [busy, start] = useTransition();
   return (
-    <div className="space-y-3 rounded-lg border border-zinc-200 p-4 text-sm dark:border-zinc-800">
+    <div className="space-y-3 rounded-xl border border-zinc-200 bg-white shadow-sm p-4 text-sm dark:border-zinc-800">
       <label className="block">
         Owner
         <select
@@ -221,7 +206,7 @@ export function ManagerTools({
         <button
           disabled={busy}
           onClick={() => start(() => reopenAction(leadId))}
-          className="w-full rounded-md border border-zinc-300 px-3 py-2 dark:border-zinc-700"
+          className="btn-ghost w-full"
         >
           Reopen lead (back to Unassigned)
         </button>
@@ -250,7 +235,7 @@ export function FixNumber({ leadId, missing }: { leadId: number; missing: boolea
         {missing ? "Fix the number" : "Change the mobile number"}
         <input name="mobile" inputMode="numeric" required placeholder="10-digit mobile" className={input} />
       </label>
-      <button disabled={busy} className="w-full rounded-md bg-zinc-900 px-3 py-2 text-white disabled:opacity-50 dark:bg-white dark:text-zinc-900">
+      <button disabled={busy} className="btn w-full">
         {busy ? "Saving…" : "Save number"}
       </button>
       {state && !state.ok && <Alert tone="red">{state.error}</Alert>}

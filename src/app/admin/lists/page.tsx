@@ -29,7 +29,7 @@ async function Body() {
       <PageTitle title="Dropdown lists" sub="Switched-off values no longer appear in forms; old records keep them." />
       <div className="mt-4 grid gap-4 md:grid-cols-2 lg:grid-cols-3">
         {lists.map((l) => (
-          <section key={l.list} className="rounded-lg border border-zinc-200 p-4 dark:border-zinc-800">
+          <section key={l.list} className="rounded-xl border border-zinc-200 bg-white shadow-sm p-4 dark:border-zinc-800">
             <h2 className="mb-2 font-semibold">{l.label}</h2>
             <ul className="space-y-1 text-sm">
               {l.values.map((v) => (
