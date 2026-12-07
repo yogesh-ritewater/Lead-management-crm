@@ -1,0 +1,116 @@
+// Reads a lead file (.xlsx or .csv) into plain row objects keyed by field name.
+// The header row is found by name, not position (spec section 7: Excel headers are on row 3).
+import ExcelJS from "exceljs";
+import Papa from "papaparse";
+
+export type FileKind = "daily" | "missed";
+
+export type Field =
+  | "leadDate"
+  | "leadSource"
+  | "priority"
+  | "waStatus"
+  | "consumerName"
+  | "electricityConsumerNo"
+  | "firstName"
+  | "mobile"
+  | "district"
+  | "address"
+  | "units"
+  | "billAmount"
+  | "lastAttempt";
+
+/** File header (lower case, letters and digits only) → field. */
+const HEADERS: Record<string, Field> = {
+  dateoflead: "leadDate",
+  leaddate: "leadDate",
+  leadsource: "leadSource",
+  source: "leadSource",
+  priority: "priority",
+  wastatus: "waStatus",
+  consumername: "consumerName",
+  name: "consumerName",
+  electricityconsumerno: "electricityConsumerNo",
+  consumerno: "electricityConsumerNo",
+  firstname: "firstName",
+  mobile: "mobile",
+  mobileno: "mobile",
+  mobilenumber: "mobile",
+  district: "district",
+  address: "address",
+  units: "units",
+  billamt: "billAmount",
+  billamount: "billAmount",
+  lastattempt: "lastAttempt",
+};
+
+const headerKey = (v: unknown) =>
+  String(v ?? "")
+    .toLowerCase()
+    .replace(/[^a-z0-9]/g, "");
+
+export type RawRow = { rowNumber: number; values: Partial<Record<Field, unknown>> };
+export type ReadResult = { kind: FileKind; rows: RawRow[] };
+
+export class ImportFileError extends Error {}
+
+function cellValue(v: ExcelJS.CellValue): unknown {
+  if (v == null) return null;
+  if (v instanceof Date || typeof v !== "object") return v;
+  if ("result" in v) return cellValue(v.result as ExcelJS.CellValue); // formula
+  if ("richText" in v) return v.richText.map((t) => t.text).join("");
+  if ("text" in v) return v.text; // hyperlink
+  if ("error" in v) return null;
+  return String(v);
+}
+
+function fromGrid(grid: unknown[][], firstRowNumber: number): ReadResult {
+  const headerIdx = grid.slice(0, 15).findIndex((r) => r.some((c) => HEADERS[headerKey(c)] === "mobile"));
+  if (headerIdx < 0) throw new ImportFileError('Could not find a "Mobile" column in the first 15 rows.');
+
+  const columns = grid[headerIdx].map((c) => HEADERS[headerKey(c)]);
+  const kind: FileKind = columns.includes("lastAttempt") && !columns.includes("consumerName") ? "missed" : "daily";
+
+  const rows: RawRow[] = [];
+  for (let i = headerIdx + 1; i < grid.length; i++) {
+    const values: RawRow["values"] = {};
+    let any = false;
+    grid[i].forEach((c, j) => {
+      const f = columns[j];
+      if (!f || c == null || c === "") return;
+      values[f] = c;
+      any = true;
+    });
+    if (any) rows.push({ rowNumber: i + firstRowNumber, values });
+  }
+  return { kind, rows };
+}
+
+export async function readLeadFile(file: File): Promise<ReadResult> {
+  const name = file.name.toLowerCase();
+  const buf = Buffer.from(await file.arrayBuffer());
+
+  if (name.endsWith(".csv")) {
+    const parsed = Papa.parse<string[]>(buf.toString("utf8").replace(/^﻿/, ""), { skipEmptyLines: false });
+    return fromGrid(parsed.data, 1);
+  }
+  if (name.endsWith(".xlsx")) {
+    const wb = new ExcelJS.Workbook();
+    try {
+      await wb.xlsx.load(buf as unknown as ArrayBuffer);
+    } catch {
+      throw new ImportFileError("This file could not be read as an Excel (.xlsx) file.");
+    }
+    const ws = wb.worksheets[0];
+    if (!ws) throw new ImportFileError("The Excel file has no sheets.");
+    const grid: unknown[][] = [];
+    ws.eachRow({ includeEmpty: true }, (row, n) => {
+      const vals: unknown[] = [];
+      row.eachCell({ includeEmpty: true }, (cell, col) => (vals[col - 1] = cellValue(cell.value)));
+      grid[n - 1] = vals;
+    });
+    for (let i = 0; i < grid.length; i++) grid[i] ??= [];
+    return fromGrid(grid, 1);
+  }
+  throw new ImportFileError("Upload an .xlsx or .csv file.");
+}

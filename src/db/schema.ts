@@ -1,0 +1,281 @@
+// Database schema for the Rite Solar Lead CRM.
+// Follows spec v2 section 6 (eleven tables) plus leads.done_on / done_by from section 4.4.
+import { sql } from "drizzle-orm";
+import {
+  boolean,
+  check,
+  date,
+  index,
+  integer,
+  numeric,
+  pgEnum,
+  pgTable,
+  primaryKey,
+  serial,
+  text,
+  timestamp,
+  uniqueIndex,
+} from "drizzle-orm/pg-core";
+
+// ---------- Enums (fixed lists from spec section 5) ----------
+
+export const roleEnum = pgEnum("role", ["admin", "manager", "telecaller"]);
+
+export const leadStatusEnum = pgEnum("lead_status", [
+  // open
+  "New",
+  "In progress",
+  "Callback scheduled",
+  "Appointment booked",
+  // handed over
+  "Exported to SolarOps",
+  // closed
+  "Not interested",
+  "Already installed",
+  "Not eligible",
+  "Unreachable",
+  "Wrong number",
+  "Duplicate",
+]);
+
+/** Statuses that must always have a next call date (spec section 6, database rules). */
+export const OPEN_STATUSES_NEEDING_NEXT_CALL = ["New", "In progress", "Callback scheduled"] as const;
+
+export const callOutcomeEnum = pgEnum("call_outcome", [
+  "No answer",
+  "Busy",
+  "Switched off",
+  "Call back later",
+  "Interested",
+  "Appointment booked",
+  "Not interested",
+  "Already installed",
+  "Not eligible",
+  "Wrong number",
+  // appointment confirmation calls
+  "Confirmed",
+  "Rescheduled",
+  "Cancelled",
+]);
+
+export const appointmentStatusEnum = pgEnum("appointment_status", [
+  "booked",
+  "confirmed",
+  "rescheduled",
+  "exported",
+  "cancelled",
+]);
+
+export const leadEventTypeEnum = pgEnum("lead_event_type", [
+  "created",
+  "assigned",
+  "status_changed",
+  "reopened",
+  "edited",
+  "marked_done",
+  "reappeared", // same mobile came in again through an import
+]);
+
+const timestamps = {
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true })
+    .notNull()
+    .defaultNow()
+    .$onUpdate(() => new Date()),
+};
+
+// ---------- Tables ----------
+
+export const users = pgTable("users", {
+  id: serial("id").primaryKey(),
+  name: text("name").notNull(),
+  email: text("email").notNull().unique(),
+  role: roleEnum("role").notNull(),
+  phone: text("phone"),
+  isActive: boolean("is_active").notNull().default(true),
+  dailyTarget: integer("daily_target").notNull().default(150),
+  passwordHash: text("password_hash"), // bcrypt; null = cannot log in yet
+  ...timestamps,
+});
+
+export const districts = pgTable("districts", {
+  id: serial("id").primaryKey(),
+  name: text("name").notNull().unique(),
+  zone: text("zone"),
+  aliases: text("aliases")
+    .array()
+    .notNull()
+    .default(sql`'{}'::text[]`),
+});
+
+export const imports = pgTable("imports", {
+  id: serial("id").primaryKey(),
+  fileName: text("file_name").notNull(),
+  source: text("source"),
+  uploadedBy: integer("uploaded_by").references(() => users.id),
+  uploadedAt: timestamp("uploaded_at", { withTimezone: true }).notNull().defaultNow(),
+  rowsTotal: integer("rows_total").notNull().default(0),
+  rowsNew: integer("rows_new").notNull().default(0),
+  rowsDuplicate: integer("rows_duplicate").notNull().default(0),
+  rowsInvalid: integer("rows_invalid").notNull().default(0),
+});
+
+export const batches = pgTable("batches", {
+  id: serial("id").primaryKey(),
+  districtId: integer("district_id").references(() => districts.id),
+  platform: text("platform").notNull(), // Raya / VL / Interakt
+  size: integer("size").notNull().default(0),
+  tierMix: text("tier_mix"),
+  sentOn: date("sent_on"),
+  fileName: text("file_name"),
+  notes: text("notes"),
+});
+
+export const batchContacts = pgTable(
+  "batch_contacts",
+  {
+    batchId: integer("batch_id")
+      .notNull()
+      .references(() => batches.id, { onDelete: "cascade" }),
+    mobile: text("mobile").notNull(),
+    consumerName: text("consumer_name"),
+    units: numeric("units"),
+    billAmt: numeric("bill_amt"),
+  },
+  (t) => [primaryKey({ columns: [t.batchId, t.mobile] }), index("batch_contacts_mobile_idx").on(t.mobile)],
+);
+
+export const leads = pgTable(
+  "leads",
+  {
+    id: serial("id").primaryKey(), // shown as Lead ID
+    mobile: text("mobile").notNull(), // 10 digits, unique
+    consumerName: text("consumer_name"),
+    firstName: text("first_name"),
+    electricityConsumerNo: text("electricity_consumer_no"),
+    districtId: integer("district_id").references(() => districts.id),
+    districtRaw: text("district_raw"), // spelling from the file when it matched no district (admin review)
+    address: text("address"),
+    units: numeric("units"),
+    billAmount: numeric("bill_amount"),
+    leadSource: text("lead_source"),
+    leadDate: date("lead_date"),
+    waStatus: text("wa_status"),
+    priority: text("priority"),
+    segment: text("segment"),
+    status: leadStatusEnum("status").notNull().default("New"),
+    ownerId: integer("owner_id").references(() => users.id), // null = unassigned
+    assignedAt: timestamp("assigned_at", { withTimezone: true }),
+    nextCallAt: timestamp("next_call_at", { withTimezone: true }),
+    attempts: integer("attempts").notNull().default(0),
+    lastOutcome: callOutcomeEnum("last_outcome"),
+    lastCalledAt: timestamp("last_called_at", { withTimezone: true }),
+    doneOn: date("done_on"), // "Mark as done" (spec 4.4)
+    doneBy: integer("done_by").references(() => users.id),
+    importId: integer("import_id").references(() => imports.id),
+    batchId: integer("batch_id").references(() => batches.id),
+    ...timestamps,
+  },
+  (t) => [
+    uniqueIndex("leads_mobile_uq").on(t.mobile),
+    index("leads_queue_idx").on(t.ownerId, t.status, t.nextCallAt),
+    index("leads_status_date_idx").on(t.status, t.leadDate),
+    index("leads_district_idx").on(t.districtId),
+    index("leads_source_idx").on(t.leadSource),
+    check("leads_mobile_10_digits", sql`${t.mobile} ~ '^[6-9][0-9]{9}$'`),
+    // Every open lead must have a next call date (the core fix for missed callbacks).
+    check(
+      "leads_open_needs_next_call",
+      sql`${t.status} NOT IN ('New', 'In progress', 'Callback scheduled') OR ${t.nextCallAt} IS NOT NULL`,
+    ),
+  ],
+);
+
+export const calls = pgTable(
+  "calls",
+  {
+    id: serial("id").primaryKey(),
+    leadId: integer("lead_id")
+      .notNull()
+      .references(() => leads.id),
+    userId: integer("user_id")
+      .notNull()
+      .references(() => users.id),
+    calledAt: timestamp("called_at", { withTimezone: true }).notNull().defaultNow(),
+    outcome: callOutcomeEnum("outcome").notNull(),
+    reason: text("reason"),
+    remarks: text("remarks"),
+    nextCallAt: timestamp("next_call_at", { withTimezone: true }),
+  },
+  (t) => [
+    index("calls_lead_called_idx").on(t.leadId, t.calledAt),
+    index("calls_user_called_idx").on(t.userId, t.calledAt),
+  ],
+);
+
+export const appointments = pgTable(
+  "appointments",
+  {
+    id: serial("id").primaryKey(),
+    leadId: integer("lead_id")
+      .notNull()
+      .references(() => leads.id),
+    bookedBy: integer("booked_by")
+      .notNull()
+      .references(() => users.id),
+    apptDate: date("appt_date").notNull(),
+    timeSlot: text("time_slot").notNull(),
+    address: text("address").notNull(),
+    segment: text("segment").notNull(),
+    status: appointmentStatusEnum("status").notNull().default("booked"),
+    exportedAt: timestamp("exported_at", { withTimezone: true }),
+    exportId: text("export_id"),
+    ...timestamps,
+  },
+  (t) => [index("appointments_date_status_idx").on(t.apptDate, t.status)],
+);
+
+export const leadEvents = pgTable(
+  "lead_events",
+  {
+    id: serial("id").primaryKey(),
+    leadId: integer("lead_id")
+      .notNull()
+      .references(() => leads.id),
+    userId: integer("user_id").references(() => users.id), // null = system / nightly job
+    at: timestamp("at", { withTimezone: true }).notNull().defaultNow(),
+    type: leadEventTypeEnum("type").notNull(),
+    oldValue: text("old_value"),
+    newValue: text("new_value"),
+  },
+  (t) => [index("lead_events_lead_idx").on(t.leadId, t.at)],
+);
+
+export const lookupValues = pgTable(
+  "lookup_values",
+  {
+    id: serial("id").primaryKey(),
+    list: text("list").notNull(), // e.g. outcome_reason_not_interested, lead_source, segment
+    value: text("value").notNull(),
+    sortOrder: integer("sort_order").notNull().default(0),
+    isActive: boolean("is_active").notNull().default(true),
+  },
+  (t) => [uniqueIndex("lookup_values_list_value_uq").on(t.list, t.value)],
+);
+
+export const dailyStats = pgTable(
+  "daily_stats",
+  {
+    userId: integer("user_id")
+      .notNull()
+      .references(() => users.id),
+    date: date("date").notNull(),
+    target: integer("target").notNull(),
+    onLeave: boolean("on_leave").notNull().default(false),
+    callsMade: integer("calls_made").notNull().default(0),
+    connected: integer("connected").notNull().default(0),
+    appointments: integer("appointments").notNull().default(0),
+    shortfallReason: text("shortfall_reason"),
+  },
+  (t) => [primaryKey({ columns: [t.userId, t.date] })],
+);

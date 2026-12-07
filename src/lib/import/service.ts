@@ -1,0 +1,288 @@
+// Lead import: check a file against the database (preview) and save only new leads (spec 4.1).
+import "server-only";
+import { and, eq, inArray } from "drizzle-orm";
+import { db, districts, imports, leadEvents, leads, users } from "@/db";
+import { districtKey, mobileProblem, normalizeMobile, parseAmount, parseDate, text } from "./normalize";
+import { readLeadFile, type FileKind } from "./read-file";
+
+/** Closed statuses that reopen when the number comes in again (spec 4.1: closed as "No answer" or lost). */
+const REOPEN_STATUSES = ["Unreachable", "Not interested"] as const;
+
+export type CleanLead = {
+  rowNumber: number;
+  mobile: string;
+  consumerName: string | null;
+  firstName: string | null;
+  electricityConsumerNo: string | null;
+  districtId: number | null;
+  districtName: string | null;
+  districtRaw: string | null;
+  address: string | null;
+  units: string | null;
+  billAmount: string | null;
+  leadSource: string | null;
+  leadDate: string;
+  waStatus: string | null;
+  priority: string | null;
+};
+
+export type DuplicateRow = {
+  rowNumber: number;
+  mobile: string;
+  name: string | null;
+  where: "crm" | "file";
+  leadId?: number;
+  owner?: string | null;
+  status?: string;
+  willReopen?: boolean;
+};
+
+export type InvalidRow = { rowNumber: number; mobile: string; name: string | null; reason: string };
+
+export type Analysis = {
+  fileName: string;
+  kind: FileKind;
+  totalRows: number;
+  fresh: CleanLead[];
+  duplicates: DuplicateRow[];
+  invalid: InvalidRow[];
+  unknownDistricts: { spelling: string; count: number }[];
+};
+
+const today = () => new Date().toISOString().slice(0, 10);
+
+async function districtLookup() {
+  const all = await db.select().from(districts);
+  const map = new Map<string, { id: number; name: string }>();
+  for (const d of all) {
+    map.set(districtKey(d.name), d);
+    for (const a of d.aliases) map.set(districtKey(a), d);
+  }
+  return map;
+}
+
+export async function analyzeFile(file: File, fallbackSource: string | null): Promise<Analysis> {
+  const { kind, rows } = await readLeadFile(file);
+  const districtMap = await districtLookup();
+
+  const fresh: CleanLead[] = [];
+  const duplicates: DuplicateRow[] = [];
+  const invalid: InvalidRow[] = [];
+  const unknown = new Map<string, number>();
+  const seen = new Set<string>();
+
+  for (const { rowNumber, values: v } of rows) {
+    const mobile = normalizeMobile(v.mobile);
+    const name = text(v.consumerName) ?? text(v.firstName);
+    const problem = mobileProblem(mobile);
+    if (problem) {
+      invalid.push({ rowNumber, mobile: text(v.mobile) ?? "", name, reason: problem });
+      continue;
+    }
+    if (seen.has(mobile)) {
+      duplicates.push({ rowNumber, mobile, name, where: "file" });
+      continue;
+    }
+    seen.add(mobile);
+
+    const rawDistrict = text(v.district);
+    const match = rawDistrict ? districtMap.get(districtKey(rawDistrict)) : undefined;
+    if (rawDistrict && !match) unknown.set(rawDistrict, (unknown.get(rawDistrict) ?? 0) + 1);
+
+    fresh.push({
+      rowNumber,
+      mobile,
+      consumerName: text(v.consumerName),
+      firstName: text(v.firstName),
+      electricityConsumerNo: text(v.electricityConsumerNo),
+      districtId: match?.id ?? null,
+      districtName: match?.name ?? null,
+      districtRaw: match ? null : rawDistrict,
+      address: text(v.address),
+      units: parseAmount(v.units),
+      billAmount: parseAmount(v.billAmount),
+      leadSource: text(v.leadSource) ?? (kind === "missed" ? "Missed inbound call" : fallbackSource),
+      leadDate: parseDate(kind === "missed" ? v.lastAttempt : v.leadDate) ?? today(),
+      waStatus: text(v.waStatus),
+      priority: text(v.priority),
+    });
+  }
+
+  // Check every remaining number against all leads already in the CRM.
+  const existing = new Map<string, { id: number; status: string; owner: string | null }>();
+  const mobiles = fresh.map((r) => r.mobile);
+  for (let i = 0; i < mobiles.length; i += 1000) {
+    const found = await db
+      .select({ id: leads.id, mobile: leads.mobile, status: leads.status, owner: users.name })
+      .from(leads)
+      .leftJoin(users, eq(users.id, leads.ownerId))
+      .where(inArray(leads.mobile, mobiles.slice(i, i + 1000)));
+    for (const f of found) existing.set(f.mobile, f);
+  }
+
+  const reallyNew: CleanLead[] = [];
+  for (const r of fresh) {
+    const e = existing.get(r.mobile);
+    if (!e) {
+      reallyNew.push(r);
+      continue;
+    }
+    duplicates.push({
+      rowNumber: r.rowNumber,
+      mobile: r.mobile,
+      name: r.consumerName ?? r.firstName,
+      where: "crm",
+      leadId: e.id,
+      owner: e.owner,
+      status: e.status,
+      willReopen: (REOPEN_STATUSES as readonly string[]).includes(e.status),
+    });
+  }
+  duplicates.sort((a, b) => a.rowNumber - b.rowNumber);
+
+  return {
+    fileName: file.name,
+    kind,
+    totalRows: rows.length,
+    fresh: reallyNew,
+    duplicates,
+    invalid,
+    unknownDistricts: [...unknown].map(([spelling, count]) => ({ spelling, count })).sort((a, b) => b.count - a.count),
+  };
+}
+
+export type CommitResult = {
+  importId: number;
+  saved: number;
+  duplicates: number;
+  reopened: number;
+  invalid: number;
+};
+
+export async function commitFile(file: File, fallbackSource: string | null, userId: number): Promise<CommitResult> {
+  const a = await analyzeFile(file, fallbackSource);
+  const note = `Appeared again in ${a.fileName} on ${today().split("-").reverse().join("-")}`;
+  const crmDupes = a.duplicates.filter((d) => d.where === "crm");
+
+  return db.transaction(async (tx) => {
+    const [imp] = await tx
+      .insert(imports)
+      .values({
+        fileName: a.fileName,
+        source:
+          a.kind === "missed"
+            ? "Missed inbound call"
+            : (mostCommon(a.fresh.map((r) => r.leadSource)) ?? fallbackSource),
+        uploadedBy: userId,
+        rowsTotal: a.totalRows,
+        rowsInvalid: a.invalid.length,
+      })
+      .returning({ id: imports.id });
+
+    // Insert new leads. ON CONFLICT skips any number another import saved a moment ago,
+    // so the same file imported twice creates zero new leads the second time.
+    const now = new Date();
+    const inserted: { id: number }[] = [];
+    for (let i = 0; i < a.fresh.length; i += 1000) {
+      const chunk = a.fresh.slice(i, i + 1000).map((r) => ({
+        mobile: r.mobile,
+        consumerName: r.consumerName,
+        firstName: r.firstName,
+        electricityConsumerNo: r.electricityConsumerNo,
+        districtId: r.districtId,
+        districtRaw: r.districtRaw,
+        address: r.address,
+        units: r.units,
+        billAmount: r.billAmount,
+        leadSource: r.leadSource,
+        leadDate: r.leadDate,
+        waStatus: r.waStatus,
+        priority: r.priority,
+        status: "New" as const,
+        nextCallAt: now,
+        importId: imp.id,
+      }));
+      inserted.push(
+        ...(await tx
+          .insert(leads)
+          .values(chunk)
+          .onConflictDoNothing({ target: leads.mobile })
+          .returning({ id: leads.id })),
+      );
+    }
+    for (let i = 0; i < inserted.length; i += 1000) {
+      await tx
+        .insert(leadEvents)
+        .values(
+          inserted
+            .slice(i, i + 1000)
+            .map((l) => ({ leadId: l.id, userId, type: "created" as const, newValue: a.fileName })),
+        );
+    }
+
+    // Existing leads: add the "appeared again" note; reopen the ones closed as unreachable / not interested.
+    const dupIds = crmDupes.map((d) => d.leadId!);
+    for (let i = 0; i < dupIds.length; i += 1000) {
+      await tx
+        .insert(leadEvents)
+        .values(
+          dupIds.slice(i, i + 1000).map((leadId) => ({ leadId, userId, type: "reappeared" as const, newValue: note })),
+        );
+    }
+    const toReopen = crmDupes.filter((d) => d.willReopen);
+    let reopened = 0;
+    for (let i = 0; i < toReopen.length; i += 1000) {
+      const part = toReopen.slice(i, i + 1000);
+      const rows = await tx
+        .update(leads)
+        .set({ status: "New", ownerId: null, assignedAt: null, nextCallAt: now, doneOn: null, doneBy: null })
+        .where(
+          and(
+            inArray(
+              leads.id,
+              part.map((d) => d.leadId!),
+            ),
+            inArray(leads.status, [...REOPEN_STATUSES]),
+          ),
+        )
+        .returning({ id: leads.id });
+      reopened += rows.length;
+      const byId = new Map(part.map((d) => [d.leadId!, d.status]));
+      if (rows.length)
+        await tx
+          .insert(leadEvents)
+          .values(
+            rows.map((r) => ({
+              leadId: r.id,
+              userId,
+              type: "reopened" as const,
+              oldValue: byId.get(r.id),
+              newValue: "New (unassigned)",
+            })),
+          );
+    }
+
+    const duplicatesTotal = a.duplicates.length + (a.fresh.length - inserted.length);
+    await tx
+      .update(imports)
+      .set({ rowsNew: inserted.length, rowsDuplicate: duplicatesTotal })
+      .where(eq(imports.id, imp.id));
+
+    return {
+      importId: imp.id,
+      saved: inserted.length,
+      duplicates: duplicatesTotal,
+      reopened,
+      invalid: a.invalid.length,
+    };
+  });
+}
+
+function mostCommon(values: (string | null)[]): string | null {
+  const counts = new Map<string, number>();
+  for (const v of values) if (v) counts.set(v, (counts.get(v) ?? 0) + 1);
+  let best: string | null = null;
+  let n = 0;
+  for (const [v, c] of counts) if (c > n) [best, n] = [v, c];
+  return best;
+}

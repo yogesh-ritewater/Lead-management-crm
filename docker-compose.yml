@@ -1,0 +1,15 @@
+# Local PostgreSQL for development only. Start: docker compose up -d
+# Port 5434 so it doesn't clash with SolarOps' databases on 5432/5433.
+services:
+  db:
+    image: postgres:17
+    container_name: leadcrm-db
+    environment:
+      POSTGRES_USER: leadcrm
+      POSTGRES_PASSWORD: leadcrm_local   # local-only, never used anywhere else
+      POSTGRES_DB: leadcrm
+    ports: ["127.0.0.1:5434:5432"]
+    volumes: [leadcrm-db:/var/lib/postgresql/data]
+
+volumes:
+  leadcrm-db:
