@@ -167,7 +167,11 @@ async function Body({ searchParams }: { searchParams: SP }) {
               <tr key={r.id}>
                 <td className={`${td} tabular-nums text-zinc-500`}>{r.id}</td>
                 <td className={td}>{r.leadDate ? formatDay(r.leadDate) : "—"}</td>
-                <td className={td}>{r.name ?? r.first ?? "—"}</td>
+                <td className={td}>
+                  <Link href={`/leads/${r.id}`} className="text-blue-700 hover:underline dark:text-blue-400">
+                    {r.name ?? r.first ?? "Unnamed lead"}
+                  </Link>
+                </td>
                 <td className={`${td} tabular-nums`}>{r.mobile}</td>
                 <td className={td}>
                   {r.district ?? (r.districtRaw ? <span className="text-amber-600">{r.districtRaw} ?</span> : "—")}

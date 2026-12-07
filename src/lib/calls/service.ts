@@ -1,0 +1,269 @@
+// Lead page data and the actions on it: log a call, Mark as done, reassign, reopen (spec §4.4, §5).
+import "server-only";
+import { and, asc, desc, eq, gte, inArray, sql } from "drizzle-orm";
+import { appointments, calls, dailyStats, db, districts, leadEvents, leads, lookupValues, users } from "@/db";
+import type { CurrentUser } from "@/lib/dal";
+import { addWorkDays, istDate, istDayStart } from "@/lib/day";
+import { getQueue } from "@/lib/queue/service";
+import { CLOSED, UNANSWERED, atIst, autoNextCall, ruleFor, type Outcome } from "./rules";
+
+export class CallError extends Error {}
+
+const ACTIVE_APPT = ["booked", "confirmed", "rescheduled"] as const;
+
+export async function getLeadDetail(id: number, me: CurrentUser) {
+  const [lead] = await db
+    .select({
+      lead: leads,
+      district: districts.name,
+      owner: users.name,
+    })
+    .from(leads)
+    .leftJoin(districts, eq(districts.id, leads.districtId))
+    .leftJoin(users, eq(users.id, leads.ownerId))
+    .where(eq(leads.id, id));
+  if (!lead) return null;
+  if (me.role === "telecaller" && lead.lead.ownerId !== me.id) return null; // telecallers see only their own leads
+
+  const [appt] = await db
+    .select()
+    .from(appointments)
+    .where(and(eq(appointments.leadId, id), inArray(appointments.status, [...ACTIVE_APPT])))
+    .orderBy(desc(appointments.id))
+    .limit(1);
+
+  const [callRows, eventRows, lookups, telecallers] = await Promise.all([
+    db
+      .select({ at: calls.calledAt, by: users.name, outcome: calls.outcome, reason: calls.reason, remarks: calls.remarks, next: calls.nextCallAt })
+      .from(calls)
+      .leftJoin(users, eq(users.id, calls.userId))
+      .where(eq(calls.leadId, id)),
+    db
+      .select({ at: leadEvents.at, by: users.name, type: leadEvents.type, oldValue: leadEvents.oldValue, newValue: leadEvents.newValue })
+      .from(leadEvents)
+      .leftJoin(users, eq(users.id, leadEvents.userId))
+      .where(eq(leadEvents.leadId, id)),
+    db
+      .select({ list: lookupValues.list, value: lookupValues.value })
+      .from(lookupValues)
+      .where(eq(lookupValues.isActive, true))
+      .orderBy(asc(lookupValues.sortOrder)),
+    me.role === "telecaller"
+      ? Promise.resolve([])
+      : db
+          .select({ id: users.id, name: users.name })
+          .from(users)
+          .where(and(eq(users.role, "telecaller"), eq(users.isActive, true)))
+          .orderBy(asc(users.name)),
+  ]);
+
+  const names = new Map(telecallers.map((t) => [String(t.id), t.name]));
+  const history = [
+    ...callRows.map((c) => ({ kind: "call" as const, ...c })),
+    ...eventRows.map((e) => ({ kind: "event" as const, ...e })),
+  ].sort((a, b) => b.at.getTime() - a.at.getTime());
+
+  const lists: Record<string, string[]> = {};
+  for (const l of lookups) (lists[l.list] ??= []).push(l.value);
+
+  const today = istDate();
+  const L = lead.lead;
+  return {
+    lead: L,
+    district: lead.district,
+    owner: lead.owner,
+    appointment: appt ?? null,
+    confirmMode: L.status === "Appointment booked" && !!appt,
+    closed: CLOSED.includes(L.status),
+    calledToday: !!L.lastCalledAt && L.lastCalledAt >= istDayStart(today),
+    doneToday: L.doneOn === today,
+    history,
+    lists,
+    telecallers,
+    eventLabel: (type: string, oldV: string | null, newV: string | null) => {
+      if (type === "assigned") return `Assigned to ${names.get(newV ?? "") ?? newV ?? "—"}`;
+      if (type === "status_changed") return `Status ${oldV} → ${newV}`;
+      if (type === "reopened") return `Reopened (${oldV} → ${newV})`;
+      if (type === "marked_done") return "Marked as done";
+      if (type === "created") return `Imported from ${newV}`;
+      return newV ?? type;
+    },
+  };
+}
+
+export type CallInput = {
+  leadId: number;
+  outcome: Outcome;
+  date?: string; // YYYY-MM-DD
+  time?: string; // HH:MM
+  apptDate?: string;
+  slot?: string;
+  address?: string;
+  segment?: string;
+  reason?: string;
+  installer?: string;
+  remarks?: string;
+};
+
+export async function saveCall(input: CallInput, me: CurrentUser) {
+  const today = istDate();
+  return db.transaction(async (tx) => {
+    const [L] = await tx.select().from(leads).where(eq(leads.id, input.leadId)).for("update");
+    if (!L) throw new CallError("Lead not found.");
+    if (me.role === "telecaller" && L.ownerId !== me.id) throw new CallError("This lead is not in your list.");
+    if (CLOSED.includes(L.status) || L.status === "Exported to SolarOps")
+      throw new CallError("This lead is closed. Only a manager can reopen it.");
+
+    const [appt] = await tx
+      .select()
+      .from(appointments)
+      .where(and(eq(appointments.leadId, L.id), inArray(appointments.status, [...ACTIVE_APPT])))
+      .orderBy(desc(appointments.id))
+      .limit(1);
+    const confirm = L.status === "Appointment booked" && !!appt;
+    const rule = ruleFor(input.outcome, confirm);
+    if (!rule) throw new CallError("Pick an outcome.");
+
+    const attempts = L.attempts + 1;
+    let status = rule.status ?? L.status;
+    let nextCallAt: Date | null = L.nextCallAt;
+    const reason = input.reason?.trim() || input.installer?.trim() || null;
+
+    if (rule.need === "date") {
+      if (!input.date) throw new CallError("Choose the next call date.");
+      if (input.date < today) throw new CallError("The next call date can't be in the past.");
+      nextCallAt = atIst(input.date, input.time || "10:00");
+    } else if (rule.need === "appointment") {
+      if (!input.apptDate || !input.slot || !input.address?.trim() || !input.segment)
+        throw new CallError("Fill in the appointment date, time slot, address and segment.");
+      if (input.apptDate <= today) throw new CallError("The appointment must be on a later day.");
+      nextCallAt = null;
+    } else if (rule.need === "reason" && !reason) {
+      throw new CallError("Choose a reason.");
+    }
+
+    if (UNANSWERED.includes(input.outcome)) {
+      if (!confirm) {
+        status = "In progress";
+        nextCallAt = autoNextCall(today, attempts);
+      }
+    } else if (rule.status && CLOSED.includes(rule.status)) {
+      nextCallAt = null;
+    }
+
+    // Appointments
+    if (input.outcome === "Appointment booked") {
+      await tx.insert(appointments).values({
+        leadId: L.id,
+        bookedBy: me.id,
+        apptDate: input.apptDate!,
+        timeSlot: input.slot!,
+        address: input.address!.trim(),
+        segment: input.segment!,
+      });
+    } else if (confirm && appt) {
+      if (input.outcome === "Confirmed") await tx.update(appointments).set({ status: "confirmed" }).where(eq(appointments.id, appt.id));
+      if (input.outcome === "Rescheduled")
+        await tx
+          .update(appointments)
+          .set({ status: "rescheduled", apptDate: input.apptDate!, timeSlot: input.slot!, address: input.address!.trim(), segment: input.segment! })
+          .where(eq(appointments.id, appt.id));
+      if (input.outcome === "Cancelled") await tx.update(appointments).set({ status: "cancelled" }).where(eq(appointments.id, appt.id));
+    }
+
+    const now = new Date();
+    await tx.insert(calls).values({
+      leadId: L.id,
+      userId: me.id,
+      calledAt: now,
+      outcome: input.outcome,
+      reason,
+      remarks: input.remarks?.trim() || null,
+      nextCallAt,
+    });
+    await tx
+      .update(leads)
+      .set({
+        status,
+        nextCallAt,
+        attempts,
+        lastOutcome: input.outcome,
+        lastCalledAt: now,
+        segment: input.segment || L.segment,
+        address: input.outcome === "Appointment booked" ? input.address!.trim() : L.address,
+      })
+      .where(eq(leads.id, L.id));
+    if (status !== L.status)
+      await tx.insert(leadEvents).values({ leadId: L.id, userId: me.id, type: "status_changed", oldValue: L.status, newValue: status });
+
+    // Today's counters for the dashboard (calls count when saved, spec §4.4).
+    const connected = UNANSWERED.includes(input.outcome) ? 0 : 1;
+    const booked = input.outcome === "Appointment booked" ? 1 : 0;
+    const [u] = await tx.select({ target: users.dailyTarget }).from(users).where(eq(users.id, me.id));
+    await tx
+      .insert(dailyStats)
+      .values({ userId: me.id, date: today, target: u?.target ?? 150, callsMade: 1, connected, appointments: booked })
+      .onConflictDoUpdate({
+        target: [dailyStats.userId, dailyStats.date],
+        set: {
+          callsMade: sql`${dailyStats.callsMade} + 1`,
+          connected: sql`${dailyStats.connected} + ${connected}`,
+          appointments: sql`${dailyStats.appointments} + ${booked}`,
+        },
+      });
+
+    return { status, nextCallAt };
+  });
+}
+
+/** Mark as done: only after a call was saved today. Returns the next lead to open, if any. */
+export async function markDone(leadId: number, me: CurrentUser): Promise<number | null> {
+  const today = istDate();
+  const done = await db
+    .update(leads)
+    .set({ doneOn: today, doneBy: me.id })
+    .where(
+      and(
+        eq(leads.id, leadId),
+        gte(leads.lastCalledAt, istDayStart(today)),
+        sql`${leads.doneOn} is distinct from ${today}`,
+        me.role === "telecaller" ? eq(leads.ownerId, me.id) : undefined,
+      ),
+    )
+    .returning({ id: leads.id });
+  if (!done.length) throw new CallError("Save the call outcome first.");
+  await db.insert(leadEvents).values({ leadId, userId: me.id, type: "marked_done" });
+
+  if (me.role !== "telecaller") return null;
+  const q = await getQueue(me.id, today);
+  const s = q.sections;
+  const next = [...s.overdue, ...s.dueToday, ...s.confirm, ...s.fresh].find((l) => l.id !== leadId);
+  return next?.id ?? null;
+}
+
+/** Manager or admin moves one lead to another telecaller (or back to Unassigned). */
+export async function reassign(leadId: number, ownerId: number | null, me: CurrentUser) {
+  const [L] = await db.select({ ownerId: leads.ownerId }).from(leads).where(eq(leads.id, leadId));
+  if (!L || L.ownerId === ownerId) return;
+  await db.update(leads).set({ ownerId, assignedAt: ownerId ? new Date() : null }).where(eq(leads.id, leadId));
+  await db.insert(leadEvents).values({
+    leadId,
+    userId: me.id,
+    type: "assigned",
+    oldValue: L.ownerId ? String(L.ownerId) : null,
+    newValue: ownerId ? String(ownerId) : "Unassigned",
+  });
+}
+
+/** Only a manager can reopen a closed lead (spec §5). It goes back to Unassigned as New. */
+export async function reopen(leadId: number, me: CurrentUser) {
+  const [L] = await db.select({ status: leads.status }).from(leads).where(eq(leads.id, leadId));
+  if (!L || !CLOSED.includes(L.status)) return;
+  await db
+    .update(leads)
+    .set({ status: "New", ownerId: null, assignedAt: null, nextCallAt: new Date(), doneOn: null, doneBy: null })
+    .where(eq(leads.id, leadId));
+  await db.insert(leadEvents).values({ leadId, userId: me.id, type: "reopened", oldValue: L.status, newValue: "New (unassigned)" });
+}
+
+export const nextWorkDay = () => addWorkDays(istDate(), 1);

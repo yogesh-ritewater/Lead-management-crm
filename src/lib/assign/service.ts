@@ -210,17 +210,15 @@ export async function takeBack(userId: number, day: string, actorId: number) {
     )
     .returning({ id: leads.id });
   if (back.length)
-    await db
-      .insert(leadEvents)
-      .values(
-        back.map((b) => ({
-          leadId: b.id,
-          userId: actorId,
-          type: "assigned" as const,
-          oldValue: String(userId),
-          newValue: "Unassigned (taken back)",
-        })),
-      );
+    await db.insert(leadEvents).values(
+      back.map((b) => ({
+        leadId: b.id,
+        userId: actorId,
+        type: "assigned" as const,
+        oldValue: String(userId),
+        newValue: "Unassigned (taken back)",
+      })),
+    );
   return back.length;
 }
 
@@ -254,17 +252,15 @@ export async function shareCallbacks(userId: number, day: string, actorId: numbe
         .returning({ id: leads.id });
       moved += done.length;
       if (done.length)
-        await tx
-          .insert(leadEvents)
-          .values(
-            done.map((d) => ({
-              leadId: d.id,
-              userId: actorId,
-              type: "assigned" as const,
-              oldValue: String(userId),
-              newValue: String(others[k].id),
-            })),
-          );
+        await tx.insert(leadEvents).values(
+          done.map((d) => ({
+            leadId: d.id,
+            userId: actorId,
+            type: "assigned" as const,
+            oldValue: String(userId),
+            newValue: String(others[k].id),
+          })),
+        );
     }
     return moved;
   });

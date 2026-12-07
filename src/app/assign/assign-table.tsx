@@ -14,7 +14,14 @@ import {
 } from "./actions";
 
 export function AssignTable({ rows, unassigned }: { rows: PlanRow[]; unassigned: number }) {
-  const [give, setGive] = useState<Record<number, number>>(() => Object.fromEntries(rows.map((r) => [r.id, r.toGive])));
+  const suggested = () => Object.fromEntries(rows.map((r) => [r.id, r.toGive]));
+  const [give, setGive] = useState<Record<number, number>>(suggested);
+  // When the server sends fresh numbers (after assigning, leave, take-back…), reset the boxes but keep the message.
+  const [seenRows, setSeenRows] = useState(rows);
+  if (seenRows !== rows) {
+    setSeenRows(rows);
+    setGive(suggested());
+  }
   const [over, setOver] = useState<OverTarget[] | null>(null);
   const [msg, setMsg] = useState<{ tone: "green" | "amber"; text: string } | null>(null);
   const [busy, start] = useTransition();
@@ -89,6 +96,7 @@ export function AssignTable({ rows, unassigned }: { rows: PlanRow[]; unassigned:
                       type="number"
                       min={0}
                       max={1000}
+                      key={r.target}
                       defaultValue={r.target}
                       aria-label={`${r.name} daily target`}
                       onBlur={(e) => {

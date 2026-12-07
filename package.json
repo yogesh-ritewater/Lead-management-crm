@@ -12,7 +12,8 @@
     "db:studio": "drizzle-kit studio",
     "db:seed": "tsx scripts/seed.ts",
     "db:up": "docker compose up -d",
-    "db:seed:demo": "tsx scripts/seed-demo.ts"
+    "db:seed:demo": "tsx scripts/seed-demo.ts",
+    "job:nightly": "tsx --conditions=react-server scripts/nightly.ts"
   },
   "dependencies": {
     "bcryptjs": "^3.0.3",

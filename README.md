@@ -14,6 +14,7 @@ npm run db:up            # starts PostgreSQL in Docker on 127.0.0.1:5434
 npm run db:migrate       # creates the 11 tables
 npm run db:seed          # 7 users, 36 districts, dropdown lists, 200 made-up leads
                          # every seeded user signs in with SEED_PASSWORD from .env
+npm run db:seed:demo     # optional: 3,000 unassigned leads + a realistic day for each telecaller
 npm run dev              # http://localhost:3000
 ```
 
@@ -35,6 +36,39 @@ Auth.js with email and password: the Credentials provider, passwords stored as b
 - `src/proxy.ts`: sends anyone not signed in to `/login`
 - `src/lib/dal.ts`: `requireUser("manager", "admin")` returns the signed-in user or redirects. Every page and server action must call it, because the proxy alone isn't enough.
 
+## Screens (week 3)
+
+| Screen | Who | What |
+|---|---|---|
+| `/assign` Assign today | Manager, Admin | One row per telecaller. New leads to give = target − callbacks − left from yesterday (− calls already made). Leave box, daily target, ↩ take back uncalled new leads, ⇄ share callbacks of someone on leave, over-target confirmation. |
+| `/leads/unassigned` | Manager, Admin | Last 1,000 / All tabs, source and district filters, 100 a page. View only. |
+| `/queue` My queue | Telecaller | Target card, 4 counters, tabs (Today's calls, Switched off, Call again, Appointment & interested, Lost, Marked as done), red target line. |
+| `/import` | Manager, Admin | Lead file upload with preview |
+
+`/` sends telecallers to `/queue` and everyone else to `/assign`. "Today" is the IST calendar day, and Sundays are skipped as working days (`src/lib/day.ts`).
+
+Assignment is safe when two people click at once: leads are picked with `FOR UPDATE SKIP LOCKED` and only updated while still unassigned. Check it with `npx tsx --conditions=react-server scripts/dev/race-test.ts`.
+
+## Lead page and calls (week 4)
+
+- `/leads/[id]` opens from the queue or the Unassigned list. Telecallers see only their own leads.
+- Every saved call needs an outcome. Some outcomes need more:
+  - Call back later and Interested need a next call date.
+  - Appointment booked needs a date, time slot, address and segment.
+  - Not interested and Not eligible need a reason.
+- No answer, Busy and Switched off set the next call automatically: the next working day, or 3 working days later from the 4th attempt.
+- When the lead has an appointment, the form becomes "Confirm tomorrow's appointment": Confirmed, Rescheduled or Cancelled.
+- Mark as done stays disabled until the call is saved, then opens the next lead in the queue.
+- Managers and admins can change a lead's owner and reopen a closed lead (it goes back to Unassigned).
+
+## Nightly job
+
+`npm run job:nightly` (optionally `-- YYYY-MM-DD`; the default is yesterday):
+- closes In progress leads as Unreachable after 6 or more unanswered calls spread over 7 or more days;
+- writes one `daily_stats` row per telecaller for that day, recounted from the calls.
+
+The same job runs at `GET /api/cron/nightly` with the header `Authorization: Bearer <CRON_SECRET>` (set `CRON_SECRET` in `.env`). Schedule one of them after midnight IST.
+
 ## Layout
 
 - `src/db/schema.ts` defines all tables (spec §6). Enforced in the database:
@@ -43,6 +77,7 @@ Auth.js with email and password: the Credentials provider, passwords stored as b
 - `src/db/index.ts` is the shared Drizzle client. It is server-only, so import it only from server components and actions.
 - `drizzle/` holds generated SQL migrations. Commit them.
 - `scripts/seed.ts` loads development seed data.
+- `src/lib/calls/rules.ts` holds the outcome rules; `src/lib/calls/service.ts` saves calls; `src/lib/jobs/nightly.ts` is the nightly job.
 
 ## Still to decide (spec §12)
 - Whether to add company Microsoft/Google login (an Auth.js provider can be added later)

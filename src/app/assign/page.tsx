@@ -36,7 +36,7 @@ async function AssignBody() {
           </>
         }
       />
-      <AssignTable key={JSON.stringify(rows)} rows={rows} unassigned={unassigned} />
+      <AssignTable rows={rows} unassigned={unassigned} />
     </>
   );
 }

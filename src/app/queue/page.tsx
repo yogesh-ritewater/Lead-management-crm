@@ -174,7 +174,9 @@ function LeadTable({
               )}
               <tr>
                 <td className={td}>
-                  {l.name ?? "—"}
+                  <Link href={`/leads/${l.id}`} className="font-medium text-blue-700 hover:underline dark:text-blue-400">
+                    {l.name ?? "Unnamed lead"}
+                  </Link>
                   {l.lastCalledAt && l.lastCalledAt >= dayStart && (
                     <span className="ml-2 rounded bg-green-100 px-1.5 py-0.5 text-xs font-medium text-green-800">
                       ✓ Called
