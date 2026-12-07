@@ -1,0 +1,116 @@
+// The telecaller's daily queue (spec v2 §4.3): today's calls in order, plus today's outcome tabs.
+import "server-only";
+import { and, asc, desc, eq, gte, inArray, lt, or, sql } from "drizzle-orm";
+import { appointments, calls, dailyStats, db, districts, leads, users } from "@/db";
+import { addWorkDays, istDayEnd, istDayStart } from "@/lib/day";
+
+export type QueueLead = {
+  id: number;
+  name: string | null;
+  mobile: string;
+  district: string | null;
+  source: string | null;
+  bill: string | null;
+  status: string;
+  lastOutcome: string | null;
+  lastCalledAt: Date | null;
+  nextCallAt: Date | null;
+  assignedAt: Date | null;
+  attempts: number;
+  doneOn: string | null;
+  apptSlot?: string | null;
+};
+
+/** Outcome tabs: today's leads grouped by what the customer said (spec v2 §4.3). */
+export const OUTCOME_TABS = [
+  { key: "switched", label: "Switched off", outcomes: ["Switched off"] },
+  { key: "again", label: "Call again", outcomes: ["No answer", "Busy", "Call back later", "Rescheduled", "Cancelled"] },
+  { key: "appt", label: "Appointment & interested", outcomes: ["Appointment booked", "Confirmed", "Interested"] },
+  {
+    key: "lost",
+    label: "Lost / not leads",
+    outcomes: ["Not interested", "Already installed", "Not eligible", "Wrong number"],
+  },
+] as const;
+
+const cols = {
+  id: leads.id,
+  name: sql<string | null>`coalesce(${leads.consumerName}, ${leads.firstName})`,
+  mobile: leads.mobile,
+  district: districts.name,
+  source: leads.leadSource,
+  bill: leads.billAmount,
+  status: leads.status,
+  lastOutcome: leads.lastOutcome,
+  lastCalledAt: leads.lastCalledAt,
+  nextCallAt: leads.nextCallAt,
+  assignedAt: leads.assignedAt,
+  attempts: leads.attempts,
+  doneOn: leads.doneOn,
+};
+
+export async function getQueue(userId: number, day: string) {
+  const start = istDayStart(day);
+  const end = istDayEnd(day);
+  const tomorrow = addWorkDays(day, 1);
+  const mine = eq(leads.ownerId, userId);
+  const callback = inArray(leads.status, ["In progress", "Callback scheduled"]);
+  const notTouchedToday = or(sql`${leads.lastCalledAt} is null`, lt(leads.lastCalledAt, start));
+
+  const base = () => db.select(cols).from(leads).leftJoin(districts, eq(districts.id, leads.districtId));
+
+  const [overdue, dueToday, confirm, fresh, touched, me, made] = await Promise.all([
+    base()
+      .where(and(mine, callback, lt(leads.nextCallAt, start), notTouchedToday))
+      .orderBy(asc(leads.nextCallAt)),
+    base()
+      .where(and(mine, callback, gte(leads.nextCallAt, start), lt(leads.nextCallAt, end), notTouchedToday))
+      .orderBy(asc(leads.nextCallAt)),
+    db
+      .select({ ...cols, apptSlot: appointments.timeSlot })
+      .from(appointments)
+      .innerJoin(leads, eq(leads.id, appointments.leadId))
+      .leftJoin(districts, eq(districts.id, leads.districtId))
+      .where(and(mine, eq(appointments.apptDate, tomorrow), eq(appointments.status, "booked"), notTouchedToday)),
+    // New leads: left from earlier days first, then today's; newest lead date first within each.
+    base()
+      .where(and(mine, eq(leads.status, "New")))
+      .orderBy(sql`${leads.assignedAt} >= ${start}`, desc(leads.leadDate), desc(leads.id)),
+    // Everything she called today (for the outcome tabs and Marked as done).
+    base()
+      .where(and(mine, gte(leads.lastCalledAt, start), lt(leads.lastCalledAt, end)))
+      .orderBy(desc(leads.lastCalledAt)),
+    db
+      .select({ name: users.name, target: users.dailyTarget, dayTarget: dailyStats.target })
+      .from(users)
+      .leftJoin(dailyStats, and(eq(dailyStats.userId, users.id), eq(dailyStats.date, day)))
+      .where(eq(users.id, userId)),
+    db.$count(calls, and(eq(calls.userId, userId), gte(calls.calledAt, start), lt(calls.calledAt, end))),
+  ]);
+
+  const done = touched.filter((l) => l.doneOn === day);
+  const savedNotDone = touched.filter((l) => l.doneOn !== day);
+  const tabs = OUTCOME_TABS.map((t) => ({
+    ...t,
+    leads: touched.filter(
+      (l) =>
+        (t.outcomes as readonly string[]).includes(l.lastOutcome ?? "") ||
+        (t.key === "lost" && l.status === "Unreachable"),
+    ),
+  }));
+
+  const target = me[0]?.dayTarget ?? me[0]?.target ?? 150;
+  const left = fresh.filter((l) => l.assignedAt && l.assignedAt < start).length;
+  const callbacks = overdue.length + dueToday.length + confirm.length;
+
+  return {
+    target,
+    callsMade: made,
+    sections: { savedNotDone, overdue, dueToday, confirm, fresh },
+    counts: { callbacks, left, newToday: fresh.length - left },
+    todaysCalls: savedNotDone.length + callbacks + fresh.length,
+    tabs,
+    done,
+    dayStart: start,
+  };
+}

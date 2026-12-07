@@ -249,17 +249,15 @@ export async function commitFile(file: File, fallbackSource: string | null, user
       reopened += rows.length;
       const byId = new Map(part.map((d) => [d.leadId!, d.status]));
       if (rows.length)
-        await tx
-          .insert(leadEvents)
-          .values(
-            rows.map((r) => ({
-              leadId: r.id,
-              userId,
-              type: "reopened" as const,
-              oldValue: byId.get(r.id),
-              newValue: "New (unassigned)",
-            })),
-          );
+        await tx.insert(leadEvents).values(
+          rows.map((r) => ({
+            leadId: r.id,
+            userId,
+            type: "reopened" as const,
+            oldValue: byId.get(r.id),
+            newValue: "New (unassigned)",
+          })),
+        );
     }
 
     const duplicatesTotal = a.duplicates.length + (a.fresh.length - inserted.length);

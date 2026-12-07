@@ -7,8 +7,14 @@ const ROLE_LABEL = { admin: "Admin", manager: "Calling Manager", telecaller: "Te
 /** Top bar with the menu for the signed-in user's role. Reads the session, so render it inside <Suspense>. */
 export async function AppHeader() {
   const me = await requireUser();
-  const links = [{ href: "/", label: "Home" }];
-  if (me.role !== "telecaller") links.push({ href: "/import", label: "Import leads" });
+  const links =
+    me.role === "telecaller"
+      ? [{ href: "/queue", label: "My queue" }]
+      : [
+          { href: "/assign", label: "Assign today" },
+          { href: "/leads/unassigned", label: "Unassigned leads" },
+          { href: "/import", label: "Import leads" },
+        ];
 
   return (
     <header className="flex items-center justify-between gap-4 border-b border-zinc-200 pb-3 text-sm dark:border-zinc-800">
