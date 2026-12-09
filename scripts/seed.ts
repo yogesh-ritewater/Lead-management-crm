@@ -14,11 +14,11 @@ const db = drizzle(pool, { schema });
 const { users, districts, lookupValues, states } = schema;
 
 const USERS: (typeof users.$inferInsert)[] = [
-  { name: "Vinay", email: "admin@example.com", role: "admin" },
-  { name: "Calling Manager", email: "manager@example.com", role: "manager" },
+  { name: "Vinay", email: "admin@ritewater.in", role: "admin" },
+  { name: "Calling Manager", email: "manager@ritewater.in", role: "manager" },
   ...["Naina", "Shivani", "Pallavi", "Anushree", "Bharti"].map((name) => ({
     name,
-    email: `${name.toLowerCase()}@example.com`,
+    email: `${name.toLowerCase()}@ritewater.in`,
     role: "telecaller" as const,
   })),
 ];

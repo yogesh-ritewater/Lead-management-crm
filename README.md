@@ -29,7 +29,7 @@ npm run dev              # http://localhost:3000
 
 ## Login
 
-Auth.js with email and password: the Credentials provider, passwords stored as bcrypt hashes in `users.password_hash`, and JWT sessions that last 12 hours. Seeded logins are `admin@`, `manager@`, `naina@`, `shivani@`, `pallavi@`, `anushree@` and `bharti@example.com`.
+Auth.js with email and password: the Credentials provider, passwords stored as bcrypt hashes in `users.password_hash`, and JWT sessions that last 12 hours. Seeded logins are `admin@`, `manager@`, `naina@`, `shivani@`, `pallavi@`, `anushree@` and `bharti@ritewater.in`.
 
 - `src/auth.config.ts`: shared settings and the role in the session (no database code)
 - `src/auth.ts`: the Credentials provider (checks the user is active and the password matches)
