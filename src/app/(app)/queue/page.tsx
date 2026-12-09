@@ -78,7 +78,7 @@ async function Body({ searchParams }: { searchParams: SP }) {
         <Fig
           label="Assigned leads"
           value={n(q.toCall)}
-          sub={`${q.counts.callbacks} callbacks · ${q.counts.left} from yesterday${q.counts.newToday ? ` · ${q.counts.newToday} new today` : ""}`}
+          sub={`${q.counts.callbacks} callbacks · ${q.counts.newToday} new today`}
         />
         <Sep />
         {/* Every lead she rang today, once each — new or old, hers or not. */}
