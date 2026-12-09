@@ -261,7 +261,8 @@ export async function markDone(leadId: number, me: CurrentUser): Promise<number 
   if (me.role !== "telecaller") return null;
   const q = await getQueue(me.id, today);
   const s = q.sections;
-  const next = [...s.overdue, ...s.dueToday, ...s.confirm, ...s.fresh].find((l) => l.id !== leadId);
+  // Same order as Today's calls: rescheduled calls, appointment confirmation, new assigned leads.
+  const next = [...s.dueToday, ...s.confirm, ...s.fresh].find((l) => l.id !== leadId);
   return next?.id ?? null;
 }
 

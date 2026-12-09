@@ -87,7 +87,7 @@ async function Body({ searchParams }: { searchParams: SP }) {
       <div className="flex flex-wrap items-center gap-x-6 gap-y-3 rounded-2xl border border-zinc-100 bg-white p-4 shadow-sm">
         <Fig label="Date" value={formatDay(day, true)} />
         <Sep />
-        <Fig label="All my leads" value={n(all.counts.all)} sub={`${n(today.todaysCalls)} left to call today`} />
+        <Fig label="All my leads" value={n(all.counts.all)} sub={`${n(today.toCall)} left to call today`} />
         <Sep />
         {/* Every lead she rang today, once each — new or old, hers or not. */}
         <Fig label="Called today" value={n(today.calledToday)} sub="leads, new or old" />

@@ -147,16 +147,21 @@ export async function getQueue(userId: number, day: string) {
 
   const target = me[0]?.dayTarget ?? me[0]?.target ?? 150;
   const left = fresh.filter((l) => l.assignedAt && l.assignedAt < start).length;
-  const callbacks = overdue.length + dueToday.length + confirm.length;
+  // Carried-over callbacks (next-call date already passed) are not shown in Today's calls for now,
+  // so they are left out of every count here too.
+  const callbacks = dueToday.length + confirm.length;
 
   return {
     target,
     callsMade: appMade + sheetMade,
     calledToday,
     shortfallReason: me[0]?.reason ?? null,
-    sections: { savedNotDone, overdue, dueToday, confirm, fresh },
+    sections: { savedNotDone, overdue, dueToday, confirm, fresh, madeToday: touched },
     counts: { callbacks, left, newToday: fresh.length - left },
-    todaysCalls: savedNotDone.length + callbacks + fresh.length,
+    // Leads still to call today: rescheduled calls due today, appointments to confirm, new assigned leads.
+    toCall: callbacks + fresh.length,
+    // Everything the Today's calls tab lists: the leads still to call plus the calls she made today.
+    todaysCalls: callbacks + fresh.length + touched.length,
     tabs,
     done,
     dayStart: start,

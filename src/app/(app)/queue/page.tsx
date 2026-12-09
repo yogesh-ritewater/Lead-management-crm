@@ -77,7 +77,7 @@ async function Body({ searchParams }: { searchParams: SP }) {
         <Sep />
         <Fig
           label="Assigned leads"
-          value={n(q.todaysCalls)}
+          value={n(q.toCall)}
           sub={`${q.counts.callbacks} callbacks · ${q.counts.left} from yesterday${q.counts.newToday ? ` · ${q.counts.newToday} new today` : ""}`}
         />
         <Sep />
@@ -126,28 +126,37 @@ async function Body({ searchParams }: { searchParams: SP }) {
 
 function TodayList({ q }: { q: Queue }) {
   const s = q.sections;
+  // A lead she calls moves from the first three sections into "Today's made calls".
+  // Carried-over callbacks (s.overdue) are hidden for now (user, 9 Dec 2026).
   const sections = [
-    { key: "saved", title: "Saved, not finished", leads: s.savedNotDone, red: false },
-    { key: "overdue", title: "1 · Carried-over callbacks", leads: s.overdue, red: true },
-    { key: "due", title: "2 · Callbacks due today", leads: s.dueToday, red: false },
-    { key: "confirm", title: "3 · Confirm tomorrow's appointments", leads: s.confirm, red: false },
-    { key: "new", title: "4 · New leads", leads: s.fresh, red: false },
-  ].filter((x) => x.leads.length || x.key !== "saved");
+    { key: "due", title: "1 · Rescheduled calls", leads: s.dueToday, red: false },
+    { key: "confirm", title: "2 · Appointment confirmation", leads: s.confirm, red: false },
+    { key: "new", title: "3 · New assigned leads", leads: s.fresh, red: false },
+    { key: "made", title: "4 · Today's made calls", leads: s.madeToday, red: false },
+  ];
 
   return (
     <div className="space-y-5">
       {sections.map((sec) => {
         return (
-          <section key={sec.key}>
-            <h2 className={`mb-2 text-sm font-semibold ${sec.red && sec.leads.length ? "text-red-600" : ""}`}>
+          // Click the heading to fold the table away (or open it again); empty sections start folded.
+          <details key={sec.key} open={sec.leads.length > 0} className="group">
+            <summary
+              className={`mb-2 flex w-fit cursor-pointer list-none items-center gap-1.5 rounded-md text-sm font-semibold select-none hover:opacity-80 [&::-webkit-details-marker]:hidden ${
+                sec.red && sec.leads.length ? "text-red-600" : ""
+              }`}
+            >
+              <svg viewBox="0 0 20 20" className="h-4 w-4 shrink-0 transition-transform group-open:rotate-90" fill="currentColor" aria-hidden>
+                <path d="M7.2 4.8a.75.75 0 0 1 1.06 0l4.67 4.67a.75.75 0 0 1 0 1.06l-4.67 4.67a.75.75 0 1 1-1.06-1.06L11.34 10 7.2 5.86a.75.75 0 0 1 0-1.06Z" />
+              </svg>
               {sec.title} ({sec.leads.length})
-            </h2>
+            </summary>
             <LeadTable
               leads={sec.leads}
               dayStart={q.dayStart}
               nextCol={sec.key !== "new"}
             />
-          </section>
+          </details>
         );
       })}
     </div>
