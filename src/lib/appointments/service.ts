@@ -28,7 +28,9 @@ export function apptLabel(a: { status: string; exportedAt: Date | null; confirme
   return "Booked";
 }
 
-const booker = sql<string | null>`(select u.name from users u where u.id = ${appointments.bookedBy})`;
+// The telecaller who booked it. Appointments copied from the sheet with no telecaller are stored as booked by
+// the admin (the column can't be empty); those show no name rather than the admin as a telecaller.
+const booker = sql<string | null>`(select u.name from users u where u.id = ${appointments.bookedBy} and u.role = 'telecaller')`;
 const leadName = sql<string | null>`coalesce(${leads.consumerName}, ${leads.firstName})`;
 
 /** Telecaller filter on Appointments: only appointments she booked. */
