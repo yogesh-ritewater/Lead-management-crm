@@ -10,7 +10,7 @@ import { activeStates, currentStateId } from "@/lib/state";
 
 const ROLE_LABEL = { admin: "Admin", manager: "Calling Manager", telecaller: "Telecaller" } as const;
 
-/** Top bar with the menu for the signed-in user's role. Reads the session, so render it inside <Suspense>. */
+/** Top bar with the menu for the signed-in user's role. Drawn once by src/app/(app)/layout.tsx, inside <Suspense>. */
 export async function AppHeader() {
   const me = await requireUser();
   const [states, stateId] = await Promise.all([activeStates(), currentStateId()]);
@@ -45,7 +45,7 @@ export async function AppHeader() {
     .toUpperCase();
 
   return (
-    <header className="-mt-6 mx-[calc(50%-50vw)] border-b border-navy bg-navy text-sm text-white shadow-md">
+    <header className="border-b border-navy bg-navy text-sm text-white shadow-md">
       <PageMemory />
       {me.role === "telecaller" && <ActivePing />}
       <div className="mx-auto flex max-w-7xl items-center justify-between gap-4 px-6 py-3">

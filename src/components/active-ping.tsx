@@ -2,7 +2,7 @@
 
 import { usePathname } from "next/navigation";
 import { useEffect } from "react";
-import { pingActive } from "@/app/leads/[id]/actions";
+import { pingActive } from "@/app/(app)/leads/[id]/actions";
 
 /**
  * A telecaller's pages other than a lead (My queue, All my leads) report "active" every 30 seconds while the tab

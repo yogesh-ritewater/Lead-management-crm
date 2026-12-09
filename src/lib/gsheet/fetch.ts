@@ -315,7 +315,7 @@ export async function applyFetch(plan: FetchPlan, userId: number, label: string)
     if (plan.fresh.length) {
       const [imp] = await tx
         .insert(imports)
-        .values({ ...(await nextBatch(tx)), fileName: `Google Sheet "RS Maha Leads" (${label})`, source: "Sheet migration", uploadedBy: userId, sheetSyncedAt: now, sheetRows: "came from the sheet", rowsTotal: plan.fresh.length, rowsNew: plan.fresh.length })
+        .values({ ...(await nextBatch(tx)), stateId: await stateIdByCode(SHEET_STATE), fileName: `Google Sheet "RS Maha Leads" (${label})`, source: "Sheet migration", uploadedBy: userId, sheetSyncedAt: now, sheetRows: "came from the sheet", rowsTotal: plan.fresh.length, rowsNew: plan.fresh.length })
         .returning({ id: imports.id });
       importId = imp.id;
       // First rows of a number before its repeats, so a repeat can point at its first lead.
