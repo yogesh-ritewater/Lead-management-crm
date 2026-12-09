@@ -1,18 +1,11 @@
-/** Grey placeholder shown while a page's data loads, so the screen never goes blank. */
+/**
+ * Shown while a page's data loads: one small spinner in the middle of the content area.
+ * It takes a fixed space, so the top bar and the page title don't move when the data arrives.
+ */
 export function PageSkeleton() {
   return (
-    <div className="mt-6 animate-pulse space-y-4" aria-busy="true" aria-label="Loading">
-      <div className="grid gap-4 sm:grid-cols-3">
-        {[0, 1, 2].map((i) => (
-          <div key={i} className="h-24 rounded-2xl bg-zinc-200/70" />
-        ))}
-      </div>
-      <div className="h-10 w-1/3 rounded-lg bg-zinc-200/70" />
-      <div className="space-y-2 rounded-2xl bg-white p-4 shadow-sm">
-        {[0, 1, 2, 3, 4, 5].map((i) => (
-          <div key={i} className="h-6 rounded bg-zinc-200/70" />
-        ))}
-      </div>
+    <div className="flex min-h-[60vh] items-center justify-center" role="status" aria-label="Loading">
+      <span className="h-9 w-9 animate-spin rounded-full border-[3px] border-zinc-200 border-t-brand" />
     </div>
   );
 }
