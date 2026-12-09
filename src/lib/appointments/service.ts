@@ -60,6 +60,10 @@ export async function listAppointments(tab: ApptTab, today = istDate(), bookedBy
       district: districts.name,
       segment: appointments.segment,
       bookedBy: booker,
+      // Who it's stored as booked by when that isn't a telecaller (sheet appointments with no telecaller
+      // are stored as booked by the admin), with their role, so the page can show them with a badge.
+      bookedByOther: sql<string | null>`(select u.name from users u where u.id = ${appointments.bookedBy} and u.role <> 'telecaller')`,
+      bookedByOtherRole: sql<"admin" | "manager" | null>`(select u.role::text from users u where u.id = ${appointments.bookedBy} and u.role <> 'telecaller')`,
       // The day it was booked: the app call that booked it, else the sheet's "Date of Calling", else when it was saved.
       bookedOn: sql<string>`coalesce(
         (select max((c.called_at at time zone 'Asia/Kolkata')::date) from calls c

@@ -131,7 +131,19 @@ function ApptTable({ rows, tab }: { rows: ApptRow[]; tab: ApptTab }) {
                 <td className={`${td} tabular-nums`}>{r.mobile}</td>
                 <td className={td}>{r.district ?? "—"}</td>
                 <td className={td}>{r.segment}</td>
-                <td className={td}>{r.bookedBy ?? "—"}</td>
+                <td className={td}>
+                  {r.bookedBy ??
+                    (r.bookedByOther ? (
+                      <span className="whitespace-nowrap">
+                        {r.bookedByOther}{" "}
+                        <span className="rounded bg-navy/10 px-1.5 py-0.5 text-[11px] font-medium text-navy">
+                          {r.bookedByOtherRole === "manager" ? "Manager" : "Admin"}
+                        </span>
+                      </span>
+                    ) : (
+                      "—"
+                    ))}
+                </td>
                 <td className={td}>
                   <span className={`rounded px-1.5 py-0.5 text-xs font-medium ${BADGE[label]}`}>{label}</span>
                   {r.exportId && label !== "Exported to SolarOps" && (
