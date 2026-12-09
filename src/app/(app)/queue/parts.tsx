@@ -23,7 +23,6 @@ const COLS = (nextCol?: boolean) => [
   { label: "District", w: "w-[9%]" },
   { label: "Source", w: "w-[7%]" },
   { label: "Bill ₹", w: "w-[6rem]", right: true },
-  { label: "Stage", w: "w-[12%]" },
   { label: "Last outcome", w: "w-[9%]" },
   { label: "Remarks", w: "" },
   { label: nextCol ? "Next call" : "Assigned", w: nextCol ? "w-[11rem]" : "w-[6rem]" },
@@ -100,7 +99,6 @@ export function LeadTable({
                   <td className={cell} title={l.district ?? undefined}>{l.district ?? dash}</td>
                   <td className={cell}>{l.source ?? dash}</td>
                   <td className={`${cell} text-right tabular-nums`}>{l.bill ? n(Number(l.bill)) : dash}</td>
-                  <td className={wrap}>{l.stage ?? dash}</td>
                   <td className={`${wrap} ${l.lastOutcome ? "" : "text-zinc-500"}`}>
                     {outcome ?? dash}
                   </td>
