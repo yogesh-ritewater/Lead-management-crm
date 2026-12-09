@@ -1,10 +1,11 @@
 "use client";
 
-import { useActionState, useState, useTransition } from "react";
+import { useActionState, useEffect, useRef, useState, useTransition } from "react";
 import { Alert } from "@/components/ui";
 import {
   addLookupAction,
   addUserAction,
+  deleteUserAction,
   resetPasswordAction,
   setActiveAction,
   setLookupActiveAction,
@@ -20,15 +21,53 @@ function Result({ state }: { state: AdminState }) {
   return state.ok ? <Alert tone="green">{state.message}</Alert> : <Alert tone="red">{state.error}</Alert>;
 }
 
-export function AddUserForm() {
-  const [state, action, busy] = useActionState(addUserAction, null);
+/** "+ Add user" button: the form opens in a popup and closes once the user is added. */
+export function AddUserButton() {
+  const ref = useRef<HTMLDialogElement>(null);
+  const [n, setN] = useState(0); // a fresh, empty form each time it opens
   return (
-    <form action={action} className="grid gap-3 sm:grid-cols-2 lg:grid-cols-6">
-      <label className="text-sm lg:col-span-1">
+    <>
+      <button
+        type="button"
+        className="btn"
+        onClick={() => {
+          setN((x) => x + 1);
+          ref.current?.showModal();
+        }}
+      >
+        + Add user
+      </button>
+      <dialog
+        ref={ref}
+        onClick={(e) => e.target === ref.current && ref.current.close()}
+        className="m-auto w-[min(42rem,calc(100vw-2rem))] rounded-2xl border border-zinc-200 p-0 shadow-xl backdrop:bg-black/40"
+      >
+        <div className="p-5">
+          <div className="mb-4 flex items-center justify-between">
+            <h2 className="text-lg font-semibold">Add a user</h2>
+            <button type="button" onClick={() => ref.current?.close()} aria-label="Close" className="rounded-md px-2 text-xl text-zinc-500 hover:bg-zinc-100">
+              ×
+            </button>
+          </div>
+          <AddUserForm key={n} onDone={() => ref.current?.close()} />
+        </div>
+      </dialog>
+    </>
+  );
+}
+
+export function AddUserForm({ onDone }: { onDone?: () => void }) {
+  const [state, action, busy] = useActionState(addUserAction, null);
+  useEffect(() => {
+    if (state?.ok) onDone?.();
+  }, [state, onDone]);
+  return (
+    <form action={action} className="grid gap-3 sm:grid-cols-2">
+      <label className="text-sm">
         Name *
         <input name="name" required className={input} />
       </label>
-      <label className="text-sm lg:col-span-2">
+      <label className="text-sm">
         Email *
         <input name="email" type="email" required className={input} />
       </label>
@@ -48,19 +87,24 @@ export function AddUserForm() {
         First password *
         <input name="password" type="password" required minLength={8} autoComplete="new-password" className={input} />
       </label>
-      <div className="flex items-end lg:col-span-6">
+      <div className="flex items-end justify-end gap-2 sm:col-span-2">
+        {onDone && (
+          <button type="button" onClick={onDone} className="btn-ghost">
+            Cancel
+          </button>
+        )}
         <button disabled={busy} className="btn">
           {busy ? "Adding…" : "Add user"}
         </button>
       </div>
-      <div className="sm:col-span-2 lg:col-span-6">
+      <div className="sm:col-span-2">
         <Result state={state} />
       </div>
     </form>
   );
 }
 
-export function UserControls({ id, role, isActive, self }: { id: number; role: string; isActive: boolean; self: boolean }) {
+export function UserControls({ id, name, role, isActive, self }: { id: number; name: string; role: string; isActive: boolean; self: boolean }) {
   const [busy, start] = useTransition();
   const [msg, setMsg] = useState<AdminState>(null);
   const [pw, setPw] = useState<string | null>(null);
@@ -100,6 +144,17 @@ export function UserControls({ id, role, isActive, self }: { id: number; role: s
         {!self && (
           <button disabled={busy} onClick={() => go(() => setActiveAction(id, !isActive))} className={small}>
             {isActive ? "Switch off" : "Switch on"}
+          </button>
+        )}
+        {!self && (
+          <button
+            disabled={busy}
+            onClick={() => {
+              if (window.confirm(`Delete ${name}? This can't be undone.`)) go(() => deleteUserAction(id));
+            }}
+            className="btn-sm rounded-lg border border-red-200 bg-white px-2.5 py-1 text-xs font-medium text-red-700 hover:bg-red-50"
+          >
+            Delete
           </button>
         )}
       </div>

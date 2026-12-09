@@ -91,7 +91,7 @@ async function Body({ params, searchParams }: { params: Params; searchParams: SP
     ["Attempts", L.attempts],
     ["Last outcome", L.lastOutcome ?? (L.lastCalledAt ? `Called ${formatDay(istDate(L.lastCalledAt))} (see history)` : "Not called yet")],
     ...(L.sheetRow
-      ? [["Google Sheet", `Row ${L.sheetRow} · stage "${L.sheetStage ?? ""}"`] as [string, React.ReactNode]]
+      ? [["Google Sheet", `${L.sheetRow >= 1_000_000 ? "Another tab" : `Row ${L.sheetRow}`} · stage "${L.sheetStage ?? ""}"`] as [string, React.ReactNode]]
       : []),
     ...(L.repeatOf
       ? [[
@@ -141,7 +141,7 @@ async function Body({ params, searchParams }: { params: Params; searchParams: SP
             </Alert>
           )}
 
-          <dl className="grid grid-cols-1 gap-x-6 gap-y-3 rounded-xl border border-zinc-200 bg-white shadow-sm p-4 text-sm sm:grid-cols-2 dark:border-zinc-800">
+          <dl className="grid grid-cols-1 gap-x-6 gap-y-3 rounded-2xl border border-zinc-100 bg-white shadow-sm p-4 text-sm sm:grid-cols-2 dark:border-zinc-800">
             {facts.map(([k, v]) => (
               <div key={k} className="flex gap-3">
                 <dt className="w-28 shrink-0 text-zinc-500">{k}</dt>
@@ -184,7 +184,7 @@ async function Body({ params, searchParams }: { params: Params; searchParams: SP
         </div>
 
         <aside className="space-y-4">
-          <div className="rounded-xl border border-zinc-200 bg-white shadow-sm p-4 dark:border-zinc-800">
+          <div className="rounded-2xl border border-zinc-100 bg-white shadow-sm p-4 dark:border-zinc-800">
             <CallForm
               leadId={L.id}
               confirmMode={d.confirmMode}

@@ -13,12 +13,14 @@ import {
   type ApptTab,
 } from "@/lib/appointments/service";
 import { requireUser } from "@/lib/dal";
-import { formatDay } from "@/lib/day";
+import { asc, eq } from "drizzle-orm";
+import { db, users } from "@/db";
+import { formatDay, istDate } from "@/lib/day";
 import { ExportButton, UpdatedButton } from "./export-button";
 
 export const metadata: Metadata = { title: "Appointments · Rite Solar Lead CRM" };
 
-type SP = Promise<{ tab?: string }>;
+type SP = Promise<{ tab?: string; user?: string }>;
 
 export default function AppointmentsPage({ searchParams }: { searchParams: SP }) {
   return (
@@ -45,9 +47,16 @@ const BADGE: Record<string, string> = {
 
 async function Body({ searchParams }: { searchParams: SP }) {
   await requireUser("manager", "admin");
-  const raw = (await searchParams).tab;
+  const sp = await searchParams;
+  const raw = sp.tab;
   const tab: ApptTab = APPT_TABS.some((t) => t.key === raw) ? (raw as ApptTab) : "export";
-  const counts = await appointmentCounts();
+  const tcs = await db.select({ id: users.id, name: users.name }).from(users).where(eq(users.role, "telecaller")).orderBy(asc(users.name));
+  const user = tcs.find((t) => t.id === Number(sp.user)) ?? null;
+  const counts = await appointmentCounts(istDate(), user?.id);
+  const href = (t: string) => {
+    const p = new URLSearchParams({ ...(t === "export" ? {} : { tab: t }), ...(user ? { user: String(user.id) } : {}) });
+    return `/appointments${p.size ? `?${p}` : ""}`;
+  };
 
   return (
     <>
@@ -56,11 +65,32 @@ async function Body({ searchParams }: { searchParams: SP }) {
         <ExportButton waiting={counts.export} />
       </div>
 
-      <div className="mt-5 tabs">
+      <form method="get" className="mt-5 flex flex-wrap items-center gap-2">
+        {tab !== "export" && <input type="hidden" name="tab" value={tab} />}
+        <label className="text-sm text-zinc-500" htmlFor="appt-user">
+          Telecaller
+        </label>
+        <select id="appt-user" name="user" defaultValue={user?.id ?? ""} className="field">
+          <option value="">Everyone</option>
+          {tcs.map((t) => (
+            <option key={t.id} value={t.id}>
+              {t.name}
+            </option>
+          ))}
+        </select>
+        <button className="btn">Show</button>
+        {user && (
+          <Link href={tab === "export" ? "/appointments" : `/appointments?tab=${tab}`} className="px-2 text-sm text-zinc-500 hover:underline">
+            Clear
+          </Link>
+        )}
+      </form>
+
+      <div className="mt-3 tabs">
         {APPT_TABS.map((t) => (
           <Link
             key={t.key}
-            href={t.key === "export" ? "/appointments" : `/appointments?tab=${t.key}`}
+            href={href(t.key)}
             className={`tab ${tab === t.key ? "tab-on" : t.key === "changed" && counts.changed ? "text-red-700" : ""}`}
           >
             {t.label} ({counts[t.key]})
@@ -68,14 +98,14 @@ async function Body({ searchParams }: { searchParams: SP }) {
         ))}
       </div>
 
-      <div className="mt-4">{tab === "files" ? <ExportFiles /> : <ApptTable rows={await listAppointments(tab)} tab={tab} />}</div>
+      <div className="mt-4">{tab === "files" ? <ExportFiles /> : <ApptTable rows={await listAppointments(tab, istDate(), user?.id)} tab={tab} />}</div>
     </>
   );
 }
 
 function ApptTable({ rows, tab }: { rows: ApptRow[]; tab: ApptTab }) {
   if (!rows.length) return <p className="text-sm text-zinc-500">Nothing here.</p>;
-  const head = ["Date", "Slot", "Customer", "Mobile", "District", "Segment", "Telecaller", "Status", ""];
+  const head = ["Appointment date", "Slot", "Booked on", "Customer", "Mobile", "District", "Segment", "Telecaller", "Status", ""];
   return (
     <div className={tableWrap}>
       <table className="w-full text-sm">
@@ -94,7 +124,8 @@ function ApptTable({ rows, tab }: { rows: ApptRow[]; tab: ApptTab }) {
             return (
               <tr key={r.id}>
                 <td className={`${td} whitespace-nowrap`}>{formatDay(r.apptDate, true)}</td>
-                <td className={`${td} whitespace-nowrap`}>{r.slot}</td>
+                <td className={`${td} whitespace-nowrap`}>{r.slot || <span className="text-zinc-300">—</span>}</td>
+                <td className={`${td} whitespace-nowrap text-zinc-600`}>{r.bookedOn ? formatDay(r.bookedOn) : "—"}</td>
                 <td className={td}>
                   <Link href={`/leads/${r.leadId}`} className="text-blue-700 hover:underline dark:text-blue-400">
                     {r.name ?? "Unnamed lead"}

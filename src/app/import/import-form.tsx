@@ -4,17 +4,17 @@ import { useRef, useState, useTransition } from "react";
 import { SheetSyncNote } from "@/components/sheet-sync-note";
 import { previewImport, saveImport, type CommitState, type PreviewState } from "./actions";
 
-const SOURCES = ["Raya", "VL", "Inbound", "Interakt", "Whatsapp", "MetaAdvt", "Website", "CP", "FE", "Employee"];
-
 type Tab = "new" | "dup" | "invalid";
 
-export function ImportForm() {
+/** states: the active states; current: the one chosen in the top bar (null = all states, so the user must pick). */
+export function ImportForm({ states, current }: { states: { id: number; name: string }[]; current: number | null }) {
   const formRef = useRef<HTMLFormElement>(null);
   const [preview, setPreview] = useState<PreviewState | null>(null);
   const [saved, setSaved] = useState<CommitState | null>(null);
   const [tab, setTab] = useState<Tab>("new");
   const [checking, startCheck] = useTransition();
   const [saving, startSave] = useTransition();
+  const [stateSel, setStateSel] = useState(current ? String(current) : "");
 
   const reset = () => {
     setPreview(null);
@@ -53,8 +53,30 @@ export function ImportForm() {
           e.preventDefault();
           check();
         }}
-        className="flex flex-wrap items-end gap-4 rounded-xl border border-zinc-200 bg-white shadow-sm p-4 dark:border-zinc-800"
+        className="flex flex-wrap items-end gap-4 rounded-2xl border border-zinc-100 bg-white shadow-sm p-4 dark:border-zinc-800"
       >
+        <label className="block">
+          <span className="text-sm font-medium">State</span>
+          <select
+            name="state"
+            required
+            value={stateSel}
+            onChange={(e) => {
+              setStateSel(e.target.value);
+              reset();
+            }}
+            className="mt-1 block rounded-md border border-zinc-300 px-2 py-2 text-sm dark:border-zinc-700 dark:bg-zinc-900"
+          >
+            <option value="" disabled>
+              Choose a state…
+            </option>
+            {states.map((s) => (
+              <option key={s.id} value={s.id}>
+                {s.name}
+              </option>
+            ))}
+          </select>
+        </label>
         <label className="block">
           <span className="text-sm font-medium">Lead file (.xlsx or .csv)</span>
           <input
@@ -66,25 +88,15 @@ export function ImportForm() {
             className="mt-1 block text-sm file:mr-3 file:rounded-md file:border-0 file:bg-blue-50 file:text-blue-700 file:font-medium file:px-3 file:py-2 dark:file:bg-zinc-800"
           />
         </label>
-        <label className="block">
-          <span className="text-sm font-medium">Source when the file leaves it blank</span>
-          <select
-            name="source"
-            onChange={reset}
-            className="mt-1 block rounded-md border border-zinc-300 px-3 py-2 text-sm dark:border-zinc-700 dark:bg-zinc-900"
-          >
-            <option value="">— none —</option>
-            {SOURCES.map((s) => (
-              <option key={s}>{s}</option>
-            ))}
-          </select>
-        </label>
         <button
           disabled={checking}
           className="btn"
         >
           {checking ? "Checking…" : "Check file"}
         </button>
+        <a href="/templates/Rite_Solar_Master_Lead_Template.xlsx" download className="btn-ghost ml-auto">
+          Download template
+        </a>
       </form>
 
       {preview && !preview.ok && <Alert tone="red">{preview.error}</Alert>}
@@ -109,7 +121,8 @@ export function ImportForm() {
           <div>
             <h2 className="text-lg font-semibold">{p.fileName}</h2>
             <p className="text-sm text-zinc-500">
-              {p.kind === "missed" ? "Missed-caller list" : "Daily lead file"} · {p.totalRows.toLocaleString("en-IN")}{" "}
+              {p.kind === "missed" ? "Missed-caller list" : "Daily lead file"} for{" "}
+              <b>{states.find((s) => String(s.id) === stateSel)?.name}</b> · {p.totalRows.toLocaleString("en-IN")}{" "}
               rows. Nothing is saved until you click Save.
             </p>
           </div>
@@ -209,7 +222,7 @@ export function ImportForm() {
 function Stat({ label, value, tone }: { label: string; value: number; tone?: "green" | "red" | "amber" }) {
   const color = tone === "green" ? "text-green-700" : tone === "red" ? "text-red-600" : tone === "amber" ? "text-amber-600" : "";
   return (
-    <div className="rounded-xl border border-zinc-200 bg-white shadow-sm p-3 dark:border-zinc-800">
+    <div className="rounded-2xl border border-zinc-100 bg-white shadow-sm p-3 dark:border-zinc-800">
       <div className="text-xs uppercase tracking-wide text-zinc-500">{label}</div>
       <div className={`mt-1 text-2xl font-semibold tabular-nums ${color}`}>{value.toLocaleString("en-IN")}</div>
     </div>
@@ -223,7 +236,7 @@ function Alert({ tone, children }: { tone: "red" | "green" | "amber"; children: 
     amber: "border-amber-200 bg-amber-50 text-amber-900",
   }[tone];
   return (
-    <p role={tone === "red" ? "alert" : "status"} className={`rounded-md border px-4 py-3 text-sm ${cls}`}>
+    <p role={tone === "red" ? "alert" : "status"} className={`rounded-md border px-3 py-2 text-sm ${cls}`}>
       {children}
     </p>
   );
@@ -244,7 +257,7 @@ function TabBtn({ on, onClick, children }: { on: boolean; onClick: () => void; c
 function Table({ head, rows, more = 0 }: { head: string[]; rows: React.ReactNode[][]; more?: number }) {
   if (!rows.length) return <p className="text-sm text-zinc-500">None.</p>;
   return (
-    <div className="overflow-x-auto rounded-xl border border-zinc-200 bg-white shadow-sm dark:border-zinc-800">
+    <div className="overflow-x-auto border border-zinc-100 bg-white shadow-sm dark:border-zinc-800">
       <table className="w-full text-sm">
         <thead className="bg-blue-50/70 text-left text-xs uppercase tracking-wide text-blue-900/70">
           <tr>

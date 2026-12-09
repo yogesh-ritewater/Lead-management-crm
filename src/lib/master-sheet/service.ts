@@ -1,5 +1,6 @@
 // Master sheet: turns the day's raw lead exports into rows for "RS Maha Leads" (columns A:M).
 // The file it makes is imported on "Import leads" as it is, and its rows can be pasted under the sheet's last row.
+import { inState } from "@/lib/state";
 import "server-only";
 import { and, eq, inArray, isNull } from "drizzle-orm";
 import ExcelJS from "exceljs";
@@ -52,7 +53,7 @@ const EXTRA: Record<string, string> = {
 };
 
 async function lookups(source: string): Promise<Omit<Lookups, "batchInfo"> & { loadBatch: (m: string[]) => Promise<Lookups["batchInfo"]> }> {
-  const all = await db.select({ name: districts.name, aliases: districts.aliases }).from(districts);
+  const all = await db.select({ name: districts.name, aliases: districts.aliases }).from(districts).where(await inState(districts.stateId));
   const byKey = new Map<string, string>();
   for (const d of all) {
     byKey.set(districtKey(d.name), d.name);

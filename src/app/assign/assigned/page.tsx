@@ -61,7 +61,7 @@ async function Body({ searchParams }: { searchParams: SP }) {
       </div>
       <PageTitle title="Who got which leads" sub={`${formatDay(day, true)} · ${n(total)} leads given out`} />
 
-      <form method="get" className="flex flex-wrap items-end gap-3 rounded-xl border border-zinc-200 bg-white p-4 shadow-sm">
+      <form method="get" className="flex flex-wrap items-end gap-3 rounded-2xl border border-zinc-100 bg-white p-4 shadow-sm">
         <label className="text-sm">
           <span className="block text-xs text-zinc-500">Day assigned</span>
           <input type="date" name="day" defaultValue={day} max={today} className={field} />

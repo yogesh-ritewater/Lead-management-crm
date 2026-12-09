@@ -14,7 +14,7 @@ import {
   todayFigures,
 } from "@/lib/dashboard/service";
 import { formatDay, istDate } from "@/lib/day";
-import { groupCounts } from "@/lib/review/service";
+import { needsDecisionCount } from "@/lib/review/service";
 
 export const metadata: Metadata = { title: "Dashboard · Rite Solar Lead CRM" };
 
@@ -34,8 +34,9 @@ export default function DashboardPage({ searchParams }: { searchParams: SP }) {
 }
 
 const isDay = (s?: string) => !!s && /^\d{4}-\d{2}-\d{2}$/.test(s);
-const minusDays = (day: string, k: number) => new Date(Date.parse(`${day}T00:00:00Z`) - k * 86400000).toISOString().slice(0, 10);
-const card = "rounded-xl border border-zinc-200 bg-white shadow-sm p-4 dark:border-zinc-800";
+// With no dates picked the range covers everything: from this day up to today.
+const EARLIEST = "2000-01-01";
+const card = "rounded-2xl border border-zinc-100 bg-white shadow-sm p-3 dark:border-zinc-800";
 const BY = [
   { key: "source", label: "Lead source" },
   { key: "district", label: "District" },
@@ -46,10 +47,12 @@ async function Body({ searchParams }: { searchParams: SP }) {
   await requireUser("manager", "admin");
   const sp = await searchParams;
   const today = istDate();
+  const hasRange = isDay(sp.from) || isDay(sp.to);
   const to = isDay(sp.to) ? sp.to! : today;
-  const from = isDay(sp.from) ? sp.from! : minusDays(to, 29);
+  const from = isDay(sp.from) ? sp.from! : EARLIEST;
   const by = BY.find((b) => b.key === sp.by)?.key ?? "source";
-  const qs = (extra: Record<string, string>) => `/dashboard?${new URLSearchParams({ from, to, by, ...extra })}`;
+  const qs = (extra: Record<string, string>) =>
+    `/dashboard?${new URLSearchParams({ ...(isDay(sp.from) ? { from } : {}), ...(isDay(sp.to) ? { to } : {}), by, ...extra })}`;
 
   const [t, age, fun, tcs, hist, back, split, sheet] = await Promise.all([
     todayFigures(today),
@@ -59,63 +62,44 @@ async function Body({ searchParams }: { searchParams: SP }) {
     targetHistory(today),
     backlog(today),
     breakdown(by, from, to),
-    groupCounts().then((c) => c.filter((g) => g.key !== "all")),
+    needsDecisionCount(),
   ]);
 
   return (
     <div className="space-y-6">
       <PageTitle title="Dashboard" sub={formatDay(today, true)} />
 
-      {sheet.some((g) => g.n > 0) && (
-        <section className="rounded-lg border border-amber-300 bg-amber-50/50 p-4 dark:border-amber-800 dark:bg-amber-950/20">
-          <div className="flex flex-wrap items-baseline justify-between gap-2">
-            <h2 className="font-semibold">Sheet leads to sort out</h2>
-            <Link href="/review" className="text-sm text-blue-700 underline dark:text-blue-400">
-              Open the list
-            </Link>
-          </div>
-          <p className="mt-1 text-sm text-zinc-600 dark:text-zinc-400">
-            Copied from the Google Sheet as written. Where the sheet left something out, the app left it blank, so these need a decision.
-          </p>
-          <div className="mt-3 grid grid-cols-2 gap-3 md:grid-cols-5">
-            {sheet.map((g) => (
-              <Link key={g.key} href={`/review?group=${g.key}`} className="rounded-xl border border-zinc-200 bg-white shadow-sm p-3 hover:border-amber-400 dark:border-zinc-800 dark:bg-zinc-950">
-                <div className="text-2xl font-semibold tabular-nums">{n(g.n)}</div>
-                <div className="text-xs text-zinc-500">{g.label}</div>
-              </Link>
-            ))}
-          </div>
-        </section>
+      {/* Sheet leads that need a decision: one line, one number. The breakdown is on the list itself. */}
+      {sheet > 0 && (
+        <Link
+          href="/review"
+          className="flex items-center gap-2 rounded-xl border border-amber-200 bg-amber-50/60 px-4 py-2.5 text-sm hover:border-amber-400 dark:border-amber-900 dark:bg-amber-950/20"
+        >
+          <span className="text-amber-900 dark:text-amber-300">
+            <b className="tabular-nums">{n(sheet)}</b> sheet leads need a decision
+          </span>
+          <span className="ml-auto text-xs text-blue-700 dark:text-blue-400">Sort them out →</span>
+        </Link>
       )}
 
       {/* Today */}
-      <div className="grid grid-cols-2 gap-3 md:grid-cols-5">
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
         <Tile label="New leads today" value={t.newLeads} />
         <Tile label="Callbacks due today" value={t.dueToday} />
-        <Tile label="Overdue callbacks" value={t.overdue} red={t.overdue > 0} />
+        <Tile
+          label="Overdue callbacks"
+          value={t.overdue}
+          red={t.overdue > 0}
+          sub={t.overdue > 0 ? `1–2d ${n(age.d1to2)} · 3–7d ${n(age.d3to7)} · 8+d ${n(age.d8plus)}` : "none overdue"}
+        />
         <Tile label="Calls made today" value={t.callsMade} />
-        <Tile label="Appointments booked today" value={t.appointments} />
-      </div>
-
-      <div className="grid gap-4 md:grid-cols-2">
-        <div className={card}>
-          <h2 className="mb-3 font-semibold">Overdue callbacks by age</h2>
-          <div className="grid grid-cols-3 gap-3 text-center">
-            <Age label="1–2 days" value={age.d1to2} />
-            <Age label="3–7 days" value={age.d3to7} />
-            <Age label="8+ days" value={age.d8plus} red />
-          </div>
-        </div>
-        <div className={card}>
-          <h2 className="mb-3 font-semibold">Backlog</h2>
-          <p className="text-3xl font-semibold tabular-nums">{n(back.waiting)}</p>
-          <p className="mt-1 text-sm text-zinc-500">
-            unassigned leads never called
-            {back.days != null
-              ? ` · about ${n(back.days)} working days at the current pace (${n(back.perDay)} first calls a day)`
-              : " · no first calls in the last 5 working days to estimate the pace"}
-          </p>
-        </div>
+        <Tile label="Appointments today" value={t.appointments} />
+        <Tile
+          label="Backlog"
+          value={back.waiting}
+          sub={back.days != null ? `≈ ${n(back.days)} working days to clear` : "never called, unassigned"}
+          title={`Unassigned leads never called${back.days != null ? ` · ${n(back.perDay)} first calls a day lately` : ""}`}
+        />
       </div>
 
       {/* Range */}
@@ -123,20 +107,23 @@ async function Body({ searchParams }: { searchParams: SP }) {
         <input type="hidden" name="by" value={by} />
         <label>
           From
-          <input name="from" type="date" defaultValue={from} max={today} className="ml-2 rounded-md border border-zinc-300 px-2 py-1 dark:border-zinc-700 dark:bg-zinc-900" />
+          <input name="from" type="date" defaultValue={isDay(sp.from) ? from : ""} max={today} className="ml-2 rounded-md border border-zinc-300 px-2 py-1 dark:border-zinc-700 dark:bg-zinc-900" />
         </label>
         <label>
           To
-          <input name="to" type="date" defaultValue={to} max={today} className="ml-2 rounded-md border border-zinc-300 px-2 py-1 dark:border-zinc-700 dark:bg-zinc-900" />
+          <input name="to" type="date" defaultValue={isDay(sp.to) ? to : ""} max={today} className="ml-2 rounded-md border border-zinc-300 px-2 py-1 dark:border-zinc-700 dark:bg-zinc-900" />
         </label>
         <button className="btn-ghost btn-sm">Show</button>
-        <span className="text-zinc-500">
-          {formatDay(from)} – {formatDay(to)}
-        </span>
+        <Link
+          href={`/dashboard?${new URLSearchParams({ by })}`}
+          className="inline-flex items-center gap-1 rounded-lg border border-zinc-300 bg-white px-2.5 py-1 text-xs font-medium text-zinc-600 shadow-sm transition-colors hover:border-red-300 hover:bg-red-50 hover:text-red-700 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-300"
+        >
+          <span aria-hidden>✕</span> Clear filter
+        </Link>
       </form>
 
       <div className={card}>
-        <h2 className="mb-3 font-semibold">Funnel (leads dated in this range)</h2>
+        <h2 className="mb-3 font-semibold">Funnel ({hasRange ? "leads dated in this range" : "all leads"})</h2>
         <div className="space-y-2">
           {fun.map((f) => (
             <div key={f.label} className="grid grid-cols-[180px_1fr_140px] items-center gap-3 text-sm">
@@ -153,7 +140,7 @@ async function Body({ searchParams }: { searchParams: SP }) {
       </div>
 
       <section>
-        <h2 className="mb-2 font-semibold">Telecallers ({formatDay(from)} – {formatDay(to)})</h2>
+        <h2 className="mb-2 font-semibold">Telecallers{hasRange ? ` (${isDay(sp.from) ? formatDay(from) : "start"} – ${formatDay(to)})` : ""}</h2>
         <Table
           head={["Telecaller", "Open leads now", "Calls made", "Connected", "Appointments", "Conversion", "Overdue now"]}
           rows={tcs.map((r) => [
@@ -238,20 +225,12 @@ async function Body({ searchParams }: { searchParams: SP }) {
   );
 }
 
-function Tile({ label, value, red }: { label: string; value: number; red?: boolean }) {
+function Tile({ label, value, red, sub, title }: { label: string; value: number; red?: boolean; sub?: string; title?: string }) {
   return (
-    <div className={card}>
+    <div className={card} title={title}>
       <div className="text-xs uppercase tracking-wide text-zinc-500">{label}</div>
-      <div className={`mt-1 text-2xl font-semibold tabular-nums ${red ? "text-red-600" : ""}`}>{n(value)}</div>
-    </div>
-  );
-}
-
-function Age({ label, value, red }: { label: string; value: number; red?: boolean }) {
-  return (
-    <div>
-      <div className={`text-2xl font-semibold tabular-nums ${red && value ? "text-red-600" : ""}`}>{n(value)}</div>
-      <div className="text-xs text-zinc-500">{label}</div>
+      <div className={`mt-0.5 text-xl font-semibold tabular-nums ${red ? "text-red-600" : ""}`}>{n(value)}</div>
+      {sub && <div className="mt-0.5 text-xs text-zinc-400">{sub}</div>}
     </div>
   );
 }

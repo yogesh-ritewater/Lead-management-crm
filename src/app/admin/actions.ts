@@ -1,7 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { addLookup, addUser, AdminError, resetPassword, setActive, setLookupActive, setRole } from "@/lib/admin/service";
+import { addLookup, addUser, AdminError, deleteUser, resetPassword, setActive, setLookupActive, setRole } from "@/lib/admin/service";
 import { requireUser } from "@/lib/dal";
 
 export type AdminState = { ok: true; message: string } | { ok: false; error: string } | null;
@@ -31,6 +31,11 @@ export async function addUserAction(_p: AdminState, f: FormData): Promise<AdminS
 export async function setActiveAction(userId: number, isActive: boolean): Promise<AdminState> {
   const me = await requireUser("admin");
   return run(() => setActive(userId, isActive, me.id), isActive ? "Account switched on." : "Account switched off.", "/admin/users");
+}
+
+export async function deleteUserAction(userId: number): Promise<AdminState> {
+  const me = await requireUser("admin");
+  return run(() => deleteUser(userId, me.id), "User deleted.", "/admin/users");
 }
 
 export async function setRoleAction(userId: number, role: string): Promise<AdminState> {

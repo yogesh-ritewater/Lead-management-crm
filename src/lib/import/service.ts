@@ -56,8 +56,9 @@ export type Analysis = {
 
 const today = () => new Date().toISOString().slice(0, 10);
 
-async function districtLookup() {
-  const all = await db.select().from(districts);
+/** District spellings of one state, so the same name in two states (Aurangabad) goes to the right one. */
+async function districtLookup(stateId: number) {
+  const all = await db.select().from(districts).where(eq(districts.stateId, stateId));
   const map = new Map<string, { id: number; name: string }>();
   for (const d of all) {
     map.set(districtKey(d.name), d);
@@ -66,9 +67,9 @@ async function districtLookup() {
   return map;
 }
 
-export async function analyzeFile(file: File, fallbackSource: string | null): Promise<Analysis> {
+export async function analyzeFile(file: File, fallbackSource: string | null, stateId: number): Promise<Analysis> {
   const { kind, rows } = await readLeadFile(file);
-  const districtMap = await districtLookup();
+  const districtMap = await districtLookup(stateId);
 
   const fresh: CleanLead[] = [];
   const duplicates: DuplicateRow[] = [];
@@ -199,8 +200,8 @@ export type CommitResult = {
   invalid: number;
 };
 
-export async function commitFile(file: File, fallbackSource: string | null, userId: number): Promise<CommitResult> {
-  const a = await analyzeFile(file, fallbackSource);
+export async function commitFile(file: File, fallbackSource: string | null, userId: number, stateId: number): Promise<CommitResult> {
+  const a = await analyzeFile(file, fallbackSource, stateId);
   const note = `Appeared again in ${a.fileName} on ${today().split("-").reverse().join("-")}`;
   const crmDupes = a.duplicates.filter((d) => d.where === "crm");
 
@@ -214,6 +215,7 @@ export async function commitFile(file: File, fallbackSource: string | null, user
           a.kind === "missed"
             ? "Missed inbound call"
             : (mostCommon(a.fresh.map((r) => r.leadSource)) ?? fallbackSource),
+        stateId,
         uploadedBy: userId,
         rowsTotal: a.totalRows,
         rowsInvalid: a.invalid.filter((x) => !x.kept).length,
@@ -226,6 +228,7 @@ export async function commitFile(file: File, fallbackSource: string | null, user
     const inserted: { id: number }[] = [];
     for (let i = 0; i < a.fresh.length; i += 1000) {
       const chunk = a.fresh.slice(i, i + 1000).map((r) => ({
+        stateId,
         mobile: r.mobile,
         mobileRaw: r.mobileRaw,
         otherMobiles: r.otherMobiles,

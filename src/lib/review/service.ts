@@ -1,11 +1,13 @@
 // "Sheet leads to sort out": leads copied from the Google Sheet as written, which the app can't work on
 // until the admin or manager decides something (no next-call date, no visit date, no number, a repeated number).
 import "server-only";
-import { and, asc, eq, inArray, isNotNull, isNull, ne, sql, type SQL } from "drizzle-orm";
+import { and, asc, eq, inArray, isNotNull, isNull, ne, or, sql, type SQL } from "drizzle-orm";
 import { db, leadEvents, leads, users } from "@/db";
 import type { CurrentUser } from "@/lib/dal";
 import { atIst } from "@/lib/calls/rules";
 import { addWorkDays } from "@/lib/day";
+import { dateWhere, type DateFilter } from "@/lib/queue/service";
+import { inState } from "@/lib/state";
 
 export class ReviewError extends Error {}
 
@@ -48,10 +50,17 @@ export const GROUPS = {
 export type Group = keyof typeof GROUPS;
 export const isGroup = (g: string | undefined): g is Group => !!g && g in GROUPS;
 
-export async function groupCounts() {
+export async function groupCounts(d?: DateFilter) {
   const keys = Object.keys(GROUPS) as Group[];
-  const counts = await Promise.all(keys.map((k) => db.$count(leads, GROUPS[k].where)));
+  const st = await inState();
+  const counts = await Promise.all(keys.map((k) => db.$count(leads, and(GROUPS[k].where, d && dateWhere(d), st))));
   return keys.map((k, i) => ({ key: k, label: GROUPS[k].label, n: counts[i] }));
+}
+
+/** How many leads are in at least one "needs a decision" list (each lead counted once). */
+export async function needsDecisionCount() {
+  const wheres = (Object.keys(GROUPS) as Group[]).filter((k) => k !== "all").map((k) => GROUPS[k].where!);
+  return db.$count(leads, and(or(...wheres), await inState()));
 }
 
 /**
@@ -75,11 +84,12 @@ export function leadSearch(q: string | undefined): SQL | undefined {
   return sql`(${sql.join(parts, sql` or `)})`;
 }
 
-export async function groupTotal(g: Group, q?: string) {
-  return db.$count(leads, and(GROUPS[g].where, leadSearch(q)));
+export async function groupTotal(g: Group, q?: string, d?: DateFilter) {
+  return db.$count(leads, and(GROUPS[g].where, leadSearch(q), d && dateWhere(d), await inState()));
 }
 
-export async function groupList(g: Group, page: number, size = 100, q?: string) {
+export async function groupList(g: Group, page: number, size = 100, q?: string, d?: DateFilter) {
+  const st = await inState();
   return db
     .select({
       id: leads.id,
@@ -91,6 +101,7 @@ export async function groupList(g: Group, page: number, size = 100, q?: string) 
       status: leads.status,
       owner: users.name,
       lastCalledAt: leads.lastCalledAt,
+      leadDate: sql<string | null>`coalesce(${leads.leadDate}, (${leads.createdAt} at time zone 'Asia/Kolkata')::date)::text`,
       districtRaw: leads.districtRaw,
       district: sql<string | null>`coalesce((select d.name from districts d where d.id = "leads"."district_id"), "leads"."district_raw")`,
       firstId: leads.repeatOf,
@@ -99,7 +110,7 @@ export async function groupList(g: Group, page: number, size = 100, q?: string) 
     })
     .from(leads)
     .leftJoin(users, eq(users.id, leads.ownerId))
-    .where(and(GROUPS[g].where, leadSearch(q)))
+    .where(and(GROUPS[g].where, leadSearch(q), d && dateWhere(d), st))
     .orderBy(asc(leads.sheetRow), asc(leads.id))
     .limit(size)
     .offset((page - 1) * size);
@@ -107,11 +118,12 @@ export async function groupList(g: Group, page: number, size = 100, q?: string) 
 
 /** "No next-call date" leads per telecaller, for the scheduling form. */
 export async function noDateByOwner() {
+  const st = await inState();
   return db
     .select({ ownerId: leads.ownerId, owner: users.name, n: sql<number>`count(*)`.mapWith(Number) })
     .from(leads)
     .leftJoin(users, eq(users.id, leads.ownerId))
-    .where(GROUPS.nodate.where)
+    .where(and(GROUPS.nodate.where, st))
     .groupBy(leads.ownerId, users.name)
     .orderBy(asc(users.name));
 }
@@ -123,11 +135,12 @@ export async function noDateByOwner() {
 export async function scheduleNoDate(ownerId: number | null, start: string, perDay: number, me: CurrentUser) {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(start)) throw new ReviewError("Pick a start date.");
   if (!Number.isInteger(perDay) || perDay < 1 || perDay > 1000) throw new ReviewError("Leads per day must be between 1 and 1000.");
+  const st = await inState();
   return db.transaction(async (tx) => {
     const list = await tx
       .select({ id: leads.id })
       .from(leads)
-      .where(and(GROUPS.nodate.where, ownerId ? eq(leads.ownerId, ownerId) : isNull(leads.ownerId)))
+      .where(and(GROUPS.nodate.where, ownerId ? eq(leads.ownerId, ownerId) : isNull(leads.ownerId), st))
       .orderBy(sql`${leads.status} = 'Callback scheduled' desc`, sql`${leads.lastCalledAt} asc nulls first`, asc(leads.id))
       .for("update");
     let day = addWorkDays(start, 0);

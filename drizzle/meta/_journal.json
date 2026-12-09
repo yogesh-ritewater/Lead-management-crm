@@ -78,6 +78,20 @@
       "when": 1796643145097,
       "tag": "0010_perf_indexes",
       "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1796720835194,
+      "tag": "0011_telecaller_districts",
+      "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1796810640086,
+      "tag": "0012_states",
+      "breakpoints": true
     }
   ]
 }

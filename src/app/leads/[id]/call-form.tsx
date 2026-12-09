@@ -1,9 +1,11 @@
 "use client";
 
 import { useState, useTransition } from "react";
+import { listContext } from "@/components/back-link";
 import { Alert } from "@/components/ui";
 import { CALL_OUTCOMES, CONFIRM_OUTCOMES, type Outcome } from "@/lib/calls/rules";
-import { reassignAction, reopenAction, saveCallAction, setMobileAction, type SaveState } from "./actions";
+import { useRouter } from "next/navigation";
+import { deleteLeadAction, reassignAction, reopenAction, saveCallAction, setMobileAction, type SaveState } from "./actions";
 
 const input =
   "mt-1 w-full rounded-md border border-zinc-300 px-3 py-2 text-sm dark:border-zinc-700 dark:bg-zinc-900";
@@ -46,7 +48,7 @@ export function CallForm(props: {
         reason: g("reason"),
         installer: g("installer"),
         remarks: g("remarks"),
-      });
+      }, listContext(props.leadId));
       setState(res);
       if (res.ok) setOutcome("");
     });
@@ -184,8 +186,9 @@ export function ManagerTools({
   closed: boolean;
 }) {
   const [busy, start] = useTransition();
+  const router = useRouter();
   return (
-    <div className="space-y-3 rounded-xl border border-zinc-200 bg-white shadow-sm p-4 text-sm dark:border-zinc-800">
+    <div className="space-y-3 rounded-2xl border border-zinc-100 bg-white shadow-sm p-4 text-sm dark:border-zinc-800">
       <label className="block">
         Owner
         <select
@@ -211,6 +214,21 @@ export function ManagerTools({
           Reopen lead (back to Unassigned)
         </button>
       )}
+      <button
+        disabled={busy}
+        onClick={() => {
+          if (!window.confirm(`Delete lead ${leadId} for good?\n\nIts calls, appointments and history are deleted too. This cannot be undone.`)) return;
+          start(async () => {
+            await deleteLeadAction(leadId);
+            if (window.history.length > 1) router.back();
+            else router.replace("/leads/unassigned");
+            router.refresh();
+          });
+        }}
+        className="inline-flex w-full items-center justify-center gap-1.5 rounded-lg border border-red-200 bg-white px-4 py-2 text-sm font-medium text-red-700 shadow-sm transition-colors hover:border-red-300 hover:bg-red-50 disabled:opacity-50 dark:border-red-900 dark:bg-zinc-900 dark:text-red-400"
+      >
+        {busy ? "Working…" : "Delete lead"}
+      </button>
     </div>
   );
 }

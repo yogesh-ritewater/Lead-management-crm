@@ -37,6 +37,22 @@ export function PageMemory() {
   return null;
 }
 
+/**
+ * The list this lead was opened from, when it was "All my leads": the next lead in it (as shown) and the page to
+ * return to. Save & next then follows that list instead of today's queue. Null for any other page.
+ */
+export function listContext(leadId: number): { next: number | null; back: string } | null {
+  const back = sessionStorage.getItem(KEY);
+  if (!back || !/^\/queue\/all(\?|$)/.test(back)) return null;
+  let ids: number[] = [];
+  try {
+    ids = JSON.parse(sessionStorage.getItem(LIST) ?? "[]") as number[];
+  } catch {}
+  const i = ids.indexOf(leadId);
+  if (i < 0) return null;
+  return { next: ids[i + 1] ?? null, back };
+}
+
 /** "← Back" to the page the lead was opened from; `fallback` when there is none (e.g. opened in a new tab). */
 export function BackLink({ fallback }: { fallback: string }) {
   const router = useRouter();

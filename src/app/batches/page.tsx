@@ -34,7 +34,7 @@ async function Body({ searchParams }: { searchParams: SP }) {
     <>
       <PageTitle title="Batches" />
 
-      <details className="mt-4 rounded-xl border border-zinc-200 bg-white shadow-sm p-4 dark:border-zinc-800">
+      <details className="mt-4 rounded-2xl border border-zinc-100 bg-white shadow-sm p-4 dark:border-zinc-800">
         <summary className="cursor-pointer text-sm font-medium">Record a batch sent for calling</summary>
         <div className="mt-4">
           <BatchForm districts={dists} platforms={PLATFORMS} today={istDate()} />

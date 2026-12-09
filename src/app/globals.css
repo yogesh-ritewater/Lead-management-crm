@@ -84,6 +84,12 @@ button:not(:disabled) {
   cursor: pointer;
 }
 
+/* Tables: a thin line between columns, so every table reads as a clear grid. */
+th + th,
+td + td {
+  border-left: 1px solid var(--color-zinc-200);
+}
+
 /* Tables: hover a row to follow it across. */
 tbody tr {
   transition: background-color 120ms;
@@ -101,10 +107,10 @@ body {
 @layer components {
   /* Tab bar: a white strip; the open tab is solid brand blue so it stands out at a glance. */
   .tabs {
-    @apply inline-flex max-w-full flex-wrap gap-1 rounded-lg border border-zinc-200 bg-white p-1 text-sm shadow-sm;
+    @apply inline-flex max-w-full flex-wrap gap-1 rounded-xl border border-zinc-100 bg-white p-1 text-sm shadow-sm;
   }
   .tab {
-    @apply rounded-md px-3.5 py-1.5 font-medium whitespace-nowrap text-zinc-600 transition-colors hover:bg-blue-50 hover:text-blue-700;
+    @apply rounded-lg px-3 py-1.5 font-medium whitespace-nowrap text-zinc-600 transition-colors hover:bg-blue-50 hover:text-blue-700;
   }
   .tab-on,
   .tab-on:hover {
@@ -113,13 +119,13 @@ body {
 
   /* Buttons: one main action per screen (.btn), everything else outlined (.btn-ghost). */
   .btn {
-    @apply inline-flex items-center justify-center gap-1.5 rounded-md bg-blue-600 px-4 py-2 text-sm font-medium text-white shadow-sm transition-colors hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-50;
+    @apply inline-flex items-center justify-center gap-1.5 rounded-lg bg-blue-600 px-4 py-2 text-sm font-medium text-white shadow-sm transition-colors hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-50;
   }
   .btn-ghost {
-    @apply inline-flex items-center justify-center gap-1.5 rounded-md border border-blue-200 bg-white px-4 py-2 text-sm font-medium text-blue-700 shadow-sm transition-colors hover:border-blue-300 hover:bg-blue-50 disabled:cursor-not-allowed disabled:opacity-50;
+    @apply inline-flex items-center justify-center gap-1.5 rounded-lg border border-blue-200 bg-white px-4 py-2 text-sm font-medium text-blue-700 shadow-sm transition-colors hover:border-blue-300 hover:bg-blue-50 disabled:cursor-not-allowed disabled:opacity-50;
   }
   .btn-danger {
-    @apply inline-flex items-center justify-center gap-1.5 rounded-md bg-red-600 px-4 py-2 text-sm font-medium text-white shadow-sm transition-colors hover:bg-red-700 disabled:cursor-not-allowed disabled:opacity-50;
+    @apply inline-flex items-center justify-center gap-1.5 rounded-lg bg-red-600 px-4 py-2 text-sm font-medium text-white shadow-sm transition-colors hover:bg-red-700 disabled:cursor-not-allowed disabled:opacity-50;
   }
   .btn-sm {
     @apply px-2.5 py-1 text-xs;
@@ -127,6 +133,6 @@ body {
 
   /* Form fields */
   .field {
-    @apply rounded-md border border-zinc-300 px-3 py-2 text-sm;
+    @apply rounded-lg border border-zinc-300 px-3 py-1.5 text-sm;
   }
 }

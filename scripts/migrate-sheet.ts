@@ -4,10 +4,12 @@
 //   - .xlsx or .csv download of the tab (columns A:AK, header row found by its "MOBILE" column), or
 //   - .json: an array of rows (columns A:AK) taken from row 4 down.
 //
-// Run:  npm run migrate:sheet -- <file> [--dry-run] [--today YYYY-MM-DD]
+// Run:  npm run migrate:sheet -- <file> [--dry-run] [--today YYYY-MM-DD] [--tab name] [--state MH]
 //   --dry-run     does everything in a transaction, runs the checks, then rolls back.
 //   --replace     first removes every lead an earlier sheet migration wrote (with its history), then writes afresh.
 //   --today       migration day (default: today in IST).
+//   --state       code of the state the leads belong to (default MH).
+//   --tab <name>  which tab of the .xlsx to read (default: "RS Maha Leads", else the first tab).
 //
 // Each row is copied as written: nothing is made up. A cell the sheet leaves blank stays blank, open leads
 // with no date in the sheet get no next-call date, and a number repeated on a later row is still its own
@@ -22,18 +24,20 @@ import path from "node:path";
 import ExcelJS from "exceljs";
 import Papa from "papaparse";
 import { and, eq, inArray, isNotNull, isNull, like, sql } from "drizzle-orm";
-import { appointments, calls, db, districts, imports, leadEvents, leads, users } from "@/db";
+import { appointments, calls, db, districts, imports, leadEvents, leads, states, users } from "@/db";
 import { istDate, istDayStart } from "@/lib/day";
 import { nextBatch } from "@/lib/import/batch";
 import { districtKey, readMobile } from "@/lib/import/normalize";
 
 // ---------- arguments ----------
 const args = process.argv.slice(2);
-const file = args.find((a) => !a.startsWith("--"));
+const file = args.find((a, i) => !a.startsWith("--") && args[i - 1] !== "--tab" && args[i - 1] !== "--today" && args[i - 1] !== "--state");
 const DRY = args.includes("--dry-run");
 const REPLACE = args.includes("--replace");
 const NOTES_ONLY = args.includes("--notes-only");
 const todayArg = args[args.indexOf("--today") + 1];
+const TAB = args.includes("--tab") ? args[args.indexOf("--tab") + 1] : undefined;
+const STATE_CODE = args.includes("--state") ? args[args.indexOf("--state") + 1] : "MH";
 const TODAY = args.includes("--today") && /^\d{4}-\d{2}-\d{2}$/.test(todayArg) ? todayArg : istDate();
 if (!file) {
   console.error("Usage: npm run migrate:sheet -- <sheet.xlsx|.csv|.json> [--dry-run] [--today YYYY-MM-DD]");
@@ -86,7 +90,8 @@ async function readRows(f: string): Promise<{ rows: Row[]; firstRow: number }> {
   else if (lower.endsWith(".xlsx")) {
     const wb = new ExcelJS.Workbook();
     await wb.xlsx.readFile(f);
-    const ws = wb.getWorksheet("RS Maha Leads") ?? wb.worksheets[0];
+    const ws = TAB ? wb.getWorksheet(TAB) : (wb.getWorksheet("RS Maha Leads") ?? wb.worksheets[0]);
+    if (!ws) throw new Error(`No tab named "${TAB}" in ${path.basename(f)}.`);
     grid = [];
     ws.eachRow({ includeEmpty: true }, (row, n) => {
       const vals: unknown[] = [];
@@ -223,8 +228,11 @@ async function main() {
   if (NOTES_ONLY) return addLaterNotes(rows);
   const now = new Date();
 
-  // Reference data from the database
-  const dRows = await db.select().from(districts);
+  // Reference data from the database. The leads go into one state (--state CODE, default MH); its districts only.
+  const [st] = await db.select({ id: states.id }).from(states).where(eq(states.code, STATE_CODE));
+  if (!st) throw new Error(`No state with code ${STATE_CODE}: add it under Admin → States first.`);
+  const stateId = st.id;
+  const dRows = await db.select().from(districts).where(eq(districts.stateId, stateId));
   const dByKey = new Map<string, number>();
   for (const d of dRows) {
     dByKey.set(districtKey(d.name), d.id);
@@ -371,11 +379,12 @@ async function main() {
 
       const [imp] = await tx
         .insert(imports)
-        .values({ ...(await nextBatch(tx)), fileName: `Google Sheet "RS Maha Leads" (${path.basename(file!)})`, source: "Sheet migration", uploadedBy: admin.id, sheetSyncedAt: now, sheetRows: "came from the sheet", rowsTotal: rows.length, rowsInvalid: stats.company, rowsDuplicate: stats.repeats })
+        .values({ ...(await nextBatch(tx)), fileName: `Google Sheet "RS Maha Leads" (${path.basename(file!)})`, source: "Sheet migration", stateId, uploadedBy: admin.id, sheetSyncedAt: now, sheetRows: "came from the sheet", rowsTotal: rows.length, rowsInvalid: stats.company, rowsDuplicate: stats.repeats })
         .returning({ id: imports.id });
 
       const idOf = new Map<M, number>();
       const values = (L: M) => ({
+        stateId,
         mobile: L.mobile, mobileRaw: L.mobileRaw, otherMobiles: L.otherMobiles, consumerName: L.consumerName, firstName: L.firstName,
         electricityConsumerNo: L.electricityConsumerNo, districtId: L.districtId, districtRaw: L.districtRaw, address: L.address, units: L.units,
         billAmount: L.billAmount, leadSource: L.leadSource, leadDate: L.leadDate, waStatus: L.waStatus, priority: L.priority, segment: L.segment,

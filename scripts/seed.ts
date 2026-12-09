@@ -1,16 +1,17 @@
-// Seeds a development database: users, the 36 Maharashtra districts, dropdown lists
-// and 200 made-up leads. Safe to re-run: existing rows are left alone.
+// Seeds a development database: users, the 36 Maharashtra districts and the dropdown lists. No leads: those
+// come from Import leads. States (and the Madhya Pradesh and Bihar districts) are added by migration 0012.
+// Safe to re-run: existing rows are left alone.
 // Run: npm run db:seed
 import "dotenv/config";
 import { drizzle } from "drizzle-orm/node-postgres";
 import { Pool } from "pg";
 import bcrypt from "bcryptjs";
-import { isNull } from "drizzle-orm";
+import { eq, isNull } from "drizzle-orm";
 import * as schema from "../src/db/schema";
 
 const pool = new Pool({ connectionString: process.env.DATABASE_URL });
 const db = drizzle(pool, { schema });
-const { users, districts, lookupValues, leads } = schema;
+const { users, districts, lookupValues, states } = schema;
 
 const USERS: (typeof users.$inferInsert)[] = [
   { name: "Vinay", email: "admin@example.com", role: "admin" },
@@ -101,11 +102,6 @@ const LOOKUPS: Record<string, string[]> = {
   time_slot: ["10AM-12PM", "12PM-2PM", "2PM-4PM", "4PM-6PM"],
 };
 
-// Small deterministic random generator so every seed gives the same sample data.
-let s = 42;
-const rnd = () => (s = (s * 1664525 + 1013904223) % 4294967296) / 4294967296;
-const pick = <T>(a: T[]) => a[Math.floor(rnd() * a.length)];
-
 async function main() {
   await db.insert(users).values(USERS).onConflictDoNothing();
   // Development logins: every seeded user gets SEED_PASSWORD (only where no password is set yet).
@@ -114,39 +110,19 @@ async function main() {
     const hash = await bcrypt.hash(seedPassword, 10);
     await db.update(users).set({ passwordHash: hash }).where(isNull(users.passwordHash));
   }
+  await db.insert(states).values({ name: "Maharashtra", code: "MH" }).onConflictDoNothing();
+  const [mh] = await db.select({ id: states.id }).from(states).where(eq(states.code, "MH"));
   await db
     .insert(districts)
-    .values(DISTRICTS.map((name) => ({ name, aliases: ALIASES[name] ?? [] })))
+    .values(DISTRICTS.map((name) => ({ stateId: mh.id, name, aliases: ALIASES[name] ?? [] })))
     .onConflictDoNothing();
   await db
     .insert(lookupValues)
     .values(Object.entries(LOOKUPS).flatMap(([list, vals]) => vals.map((value, i) => ({ list, value, sortOrder: i }))))
     .onConflictDoNothing();
 
-  const dist = await db.select({ id: districts.id }).from(districts);
-  const FIRST = ["Rakesh", "Sunita", "Amit", "Priya", "Sanjay", "Meena", "Vijay", "Kavita", "Rahul", "Anita"];
-  const LAST = ["Patil", "Jadhav", "Shinde", "Kulkarni", "Deshmukh", "Pawar", "More", "Joshi"];
-  const now = new Date();
-  const sample = Array.from({ length: 200 }, (_, i) => {
-    const first = pick(FIRST);
-    const leadDate = new Date(now.getTime() - Math.floor(rnd() * 30) * 86400000);
-    return {
-      mobile: `9${String(100000000 + i * 4999).padStart(9, "0")}`, // made-up numbers
-      firstName: first,
-      consumerName: `${first} ${pick(LAST)}`,
-      districtId: pick(dist).id,
-      units: String(100 + Math.floor(rnd() * 900)),
-      billAmount: String(1000 + Math.floor(rnd() * 14000)),
-      leadSource: pick(LOOKUPS.lead_source),
-      leadDate: leadDate.toISOString().slice(0, 10),
-      status: "New" as const,
-      nextCallAt: now, // open leads must have a next call date
-    };
-  });
-  await db.insert(leads).values(sample).onConflictDoNothing();
-
-  const [u, d, l] = await Promise.all([db.$count(users), db.$count(districts), db.$count(leads)]);
-  console.log(`Seeded: ${u} users, ${d} districts, ${l} leads`);
+  const [u, d, st] = await Promise.all([db.$count(users), db.$count(districts), db.$count(states)]);
+  console.log(`Seeded: ${u} users, ${st} states, ${d} districts`);
 }
 
 main()

@@ -130,11 +130,16 @@ Daily imports work the same way: a lead whose number can't be read is saved, not
 ## Assigning leads (Assign today)
 
 1. Pick the **Lead date** range (From – To) and click **Apply**. Only unassigned leads that came in on those dates are given out. With no dates, all unassigned leads count. Leads with no lead date are left out when a range is set; the page says how many.
-2. Type how many new leads each telecaller gets, and pick a district if she should get only that district. The district list shows how many leads each district has in the dates.
-3. The page checks the numbers as you type. It blocks the buttons and says why when a district or the whole range doesn't have enough leads, for example: "Only 102 leads are available in Nagpur for 03 Oct 2026 – 04 Oct 2026. You asked for 150 (Anushree 150)."
-4. Click **Preview list** to see the exact leads each person would get, or download them as CSV. **Assign these leads** gives out exactly that list.
-5. Or click **Assign** to give them out straight away (it still asks first if someone goes over the daily target).
+**Once, then whenever the team changes:** open **Set districts** (link under the Assign today table, or `/assign/districts`) and tick the districts each telecaller covers. A district can have more than one telecaller. Click **Save districts**. The **Her districts** column on Assign today shows what is saved.
 
-Assigning is all or nothing. If another manager takes some of the leads in the meantime, nothing is assigned, and the page asks you to check the refreshed numbers and try again. A lead always has one owner, so it can never sit in two lists.
+2. Type how many new leads each telecaller gets (the box is filled with her room left under the daily target).
+3. The leads are given out by district, newest lead date first:
+   - a lead from a district someone covers goes to her; when two people cover it, they share it evenly;
+   - leads with no district, or from a district nobody being given leads today covers (for example she is on leave), are shared equally among everyone being given leads.
+   A covered district's extra leads stay unassigned for the next day rather than going to someone else.
+4. Click **Assign N leads**. It first shows the exact leads each person would get and how many came from her districts (you can download them as CSV). A red line names anyone who would go over the daily target.
+5. Click **Assign these leads** to give out exactly that list, or **Close** to change the numbers.
+
+If there are not enough leads, everyone still gets what there is, and the message says who got fewer, for example "Bharti got 80 of 150". Two managers can never give out the same lead: a lead always has one owner, so it can never sit in two lists.
 
 **See who got which leads** lists every lead given out on a day: who got it, who assigned it, and who has it now if it was moved later. The **Given today** number on each row opens that person's list.

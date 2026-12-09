@@ -3,24 +3,28 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 
-/** Menu links; the current page is underlined in brand blue. */
+/** Menu links on the navy bar; the current page sits on a lighter pill. */
 export function NavLinks({ links }: { links: { href: string; label: string }[] }) {
   const path = usePathname();
+  // Only the closest match is current: on /queue/all, "All my leads" is lit, not "My queue" as well.
+  const current = links
+    .filter((l) => path === l.href || path.startsWith(`${l.href}/`))
+    .sort((a, b) => b.href.length - a.href.length)[0]?.href;
   return (
     <>
       {links.map((l) => {
-        const on = path === l.href || path.startsWith(`${l.href}/`);
+        const on = l.href === current;
         return (
           <Link
             key={l.href}
             href={l.href}
             aria-current={on ? "page" : undefined}
-            className={`relative whitespace-nowrap rounded-md px-3 py-2 transition-colors ${
-              on ? "bg-white/10 font-medium text-white" : "text-blue-100/80 hover:bg-white/5 hover:text-white"
+            className={`relative whitespace-nowrap rounded-lg px-3 py-2 transition-colors ${
+              on ? "bg-white/15 font-medium text-white" : "text-blue-100/85 hover:bg-white/10 hover:text-white"
             }`}
           >
             {l.label}
-            {on && <span className="absolute inset-x-3 bottom-0.5 h-0.5 rounded-full bg-brand" />}
+            
           </Link>
         );
       })}

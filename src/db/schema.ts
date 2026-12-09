@@ -99,16 +99,32 @@ export const users = pgTable("users", {
   ...timestamps,
 });
 
-export const districts = pgTable("districts", {
+/** A state the business works in. Every district and every lead belongs to one. Admin adds more from Admin → States. */
+export const states = pgTable("states", {
   id: serial("id").primaryKey(),
   name: text("name").notNull().unique(),
-  zone: text("zone"),
-  aliases: text("aliases")
-    .array()
-    .notNull()
-    .default(sql`'{}'::text[]`),
-  masterContacts: integer("master_contacts"), // contacts in the master consumer data, entered by admin (spec 4.6)
+  code: text("code").notNull().unique(), // short label, e.g. "MH"
+  isActive: boolean("is_active").notNull().default(true),
 });
+
+export const districts = pgTable(
+  "districts",
+  {
+    id: serial("id").primaryKey(),
+    stateId: integer("state_id")
+      .notNull()
+      .references(() => states.id),
+    name: text("name").notNull(),
+    zone: text("zone"),
+    aliases: text("aliases")
+      .array()
+      .notNull()
+      .default(sql`'{}'::text[]`),
+    masterContacts: integer("master_contacts"), // contacts in the master consumer data, entered by admin (spec 4.6)
+  },
+  // The same district name may exist in two states (e.g. Aurangabad in Maharashtra and in Bihar).
+  (t) => [uniqueIndex("districts_state_name_uq").on(t.stateId, t.name)],
+);
 
 export const imports = pgTable("imports", {
   id: serial("id").primaryKey(),
@@ -117,6 +133,7 @@ export const imports = pgTable("imports", {
   batchDate: date("batch_date").notNull(), // IST day of the import
   fileName: text("file_name").notNull(),
   source: text("source"),
+  stateId: integer("state_id").references(() => states.id), // the state the file's leads went into
   uploadedBy: integer("uploaded_by").references(() => users.id),
   uploadedAt: timestamp("uploaded_at", { withTimezone: true }).notNull().defaultNow(),
   rowsTotal: integer("rows_total").notNull().default(0),
@@ -181,6 +198,10 @@ export const leads = pgTable(
     consumerName: text("consumer_name"),
     firstName: text("first_name"),
     electricityConsumerNo: text("electricity_consumer_no"),
+    // The state the lead belongs to. Kept on the lead itself, as a lead may have no district yet.
+    stateId: integer("state_id")
+      .notNull()
+      .references(() => states.id),
     districtId: integer("district_id").references(() => districts.id),
     districtRaw: text("district_raw"), // spelling from the file when it matched no district (admin review)
     address: text("address"),
@@ -220,6 +241,7 @@ export const leads = pgTable(
     index("leads_queue_idx").on(t.ownerId, t.status, t.nextCallAt),
     index("leads_status_date_idx").on(t.status, t.leadDate),
     index("leads_district_idx").on(t.districtId),
+    index("leads_state_status_idx").on(t.stateId, t.status),
     index("leads_source_idx").on(t.leadSource),
     index("leads_batch_idx").on(t.batchId),
     index("leads_repeat_of_idx").on(t.repeatOf),
@@ -350,3 +372,21 @@ export const callerPresence = pgTable("caller_presence", {
   since: timestamp("since", { withTimezone: true }).notNull().defaultNow(), // when she opened this lead
   seenAt: timestamp("seen_at", { withTimezone: true }).notNull().defaultNow(), // last report from her page
 });
+
+/**
+ * The districts each telecaller covers (the team is organised by district). Assign today gives her new leads
+ * from these districts first; leads with no district, or from a district nobody working today covers, are shared
+ * equally. A district may have more than one telecaller.
+ */
+export const telecallerDistricts = pgTable(
+  "telecaller_districts",
+  {
+    userId: integer("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    districtId: integer("district_id")
+      .notNull()
+      .references(() => districts.id, { onDelete: "cascade" }),
+  },
+  (t) => [primaryKey({ columns: [t.userId, t.districtId] }), index("telecaller_districts_district_idx").on(t.districtId)],
+);

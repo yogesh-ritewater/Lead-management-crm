@@ -40,9 +40,9 @@ Auth.js with email and password: the Credentials provider, passwords stored as b
 
 | Screen | Who | What |
 |---|---|---|
-| `/assign` Assign today | Manager, Admin | One row per telecaller. New leads to give = target − callbacks and leads still in the list (− calls already made). Daily target, ↩ take back uncalled new leads, over-target confirmation. |
+| `/assign` Assign today | Manager, Admin | One row per telecaller. New leads to give = target − callbacks and leads still in the list (− calls already made). Leads go by district: each telecaller's districts (`/assign/districts`) first, the rest shared equally. Daily target, ↩ take back uncalled new leads, one Assign button that shows the list before giving it out. |
 | `/leads/unassigned` | Manager, Admin | Last 1,000 / All tabs, source and district filters, 100 a page. View only. |
-| `/queue` My queue | Telecaller | Target card, 4 counters, tabs (Today's calls, Switched off, Call again, Appointment & interested, Lost, Marked as done), red target line. |
+| `/queue` My queue | Telecaller | Target card, tabs (Today's calls, Switched off, Call again, Appointment & interested, Lost, Marked as done). |
 | `/import` | Manager, Admin | Lead file upload with preview |
 
 `/` sends telecallers to `/queue` and everyone else to `/assign`. "Today" is the IST calendar day, and Sundays are skipped as working days (`src/lib/day.ts`).

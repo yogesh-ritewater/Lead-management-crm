@@ -26,7 +26,7 @@ export default function AssignPage({ searchParams }: { searchParams: SP }) {
   );
 }
 
-const field = "rounded-md border border-zinc-300 px-2 py-1.5 text-sm";
+const field = "w-40 rounded-md border border-zinc-300 px-2 py-1.5 text-sm text-zinc-700";
 
 async function AssignBody({ searchParams }: { searchParams: SP }) {
   await requireUser("manager", "admin");
@@ -46,35 +46,37 @@ async function AssignBody({ searchParams }: { searchParams: SP }) {
         title="Assign today"
         sub={
           <>
-            {formatDay(day, true)} · <b className="text-zinc-700">{avail.total.toLocaleString("en-IN")}</b> unassigned
-            leads {error ? "across all dates" : rangeLabel(range)}
+            {formatDay(day, true)} · <b className="font-semibold text-blue-600">{avail.total.toLocaleString("en-IN")}</b>{" "}
+            unassigned leads {error ? "across all dates" : rangeLabel(range)}
           </>
         }
       />
 
-      <form method="get" className="mt-5 flex flex-wrap items-end gap-3 rounded-xl border border-zinc-200 bg-white p-4 shadow-sm">
-        <div>
-          <div className="text-sm font-medium">Lead date</div>
+      <form
+        method="get"
+        className="mt-4 flex flex-wrap items-end gap-x-4 gap-y-2 rounded-xl border border-zinc-100 bg-white px-4 py-3 shadow-sm"
+      >
+        <div className="mr-4 self-center">
+          <div className="text-sm font-semibold text-zinc-900">Lead date</div>
           <div className="text-xs text-zinc-500">Give out only leads that came in on these dates</div>
         </div>
         <label className="text-sm">
-          <span className="block text-xs text-zinc-500">From</span>
+          <span className="mb-0.5 block text-xs text-zinc-600">From</span>
           <input type="date" name="from" defaultValue={sp.from ?? ""} max={day} className={field} />
         </label>
         <label className="text-sm">
-          <span className="block text-xs text-zinc-500">To</span>
+          <span className="mb-0.5 block text-xs text-zinc-600">To</span>
           <input type="date" name="to" defaultValue={sp.to ?? ""} max={day} className={field} />
         </label>
-        <button className="btn">
-          Apply
-        </button>
+        <div className="hidden h-9 w-px self-center bg-zinc-200 sm:block" />
+        <button className="btn">Apply</button>
         {(hasRange || error) && (
-          <Link href="/assign" className="px-2 py-2 text-sm text-zinc-500 hover:underline">
+          <Link href="/assign" className="self-center text-sm text-zinc-500 hover:underline">
             Clear dates
           </Link>
         )}
         {hasRange && !error && avail.noDate > 0 && (
-          <span className="text-xs text-zinc-500">
+          <span className="basis-full text-xs text-zinc-500">
             {avail.noDate.toLocaleString("en-IN")} unassigned leads have no lead date, so they are left out.
           </span>
         )}

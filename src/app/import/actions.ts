@@ -6,6 +6,7 @@ import { requireUser } from "@/lib/dal";
 import { syncConfigured, syncImport, syncPending, type SyncResult } from "@/lib/gsheet/sync";
 import { ImportFileError } from "@/lib/import/read-file";
 import { analyzeFile, commitFile, type Analysis, type CommitResult } from "@/lib/import/service";
+import { activeStates } from "@/lib/state";
 
 const PREVIEW_ROWS = 100;
 
@@ -13,19 +14,21 @@ export type PreviewState =
   | { ok: true; preview: Omit<Analysis, "fresh"> & { freshCount: number; fresh: Analysis["fresh"] } }
   | { ok: false; error: string };
 
-function readForm(form: FormData) {
+async function readForm(form: FormData) {
+  const stateId = Number(form.get("state"));
+  if (!(await activeStates()).some((s) => s.id === stateId)) throw new ImportFileError("Choose the state these leads belong to.");
   const file = form.get("file");
   if (!(file instanceof File) || file.size === 0) throw new ImportFileError("Choose a lead file first.");
   const source = String(form.get("source") ?? "").trim() || null;
-  return { file, source };
+  return { file, source, stateId };
 }
 
 /** Step 1: check the file and show what would happen. Nothing is saved. */
 export async function previewImport(form: FormData): Promise<PreviewState> {
   await requireUser("manager", "admin");
   try {
-    const { file, source } = readForm(form);
-    const a = await analyzeFile(file, source);
+    const { file, source, stateId } = await readForm(form);
+    const a = await analyzeFile(file, source, stateId);
     return {
       ok: true,
       preview: {
@@ -49,8 +52,8 @@ export type CommitState = { ok: true; result: CommitResult; sheet: SyncResult | 
 export async function saveImport(form: FormData): Promise<CommitState> {
   const me = await requireUser("manager", "admin");
   try {
-    const { file, source } = readForm(form);
-    const result = await commitFile(file, source, me.id);
+    const { file, source, stateId } = await readForm(form);
+    const result = await commitFile(file, source, me.id, stateId);
     await linkLeadsToBatches(); // new leads whose numbers were in a calling batch
     // The new leads go into the Google Sheet too, so it keeps holding every lead.
     const sheet = syncConfigured() ? await syncImport(result.importId, me.id) : null;

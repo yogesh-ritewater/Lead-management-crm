@@ -9,7 +9,7 @@ export type Availability = {
   districts: { id: number; name: string; n: number }[]; // the same, per district (leads with no district are only in total)
 };
 
-export type Ask = { userId: number; name: string; count: number; districtId: number | null };
+export type Ask = { userId: number; name: string; count: number };
 
 const DAY_RE = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -38,12 +38,9 @@ export function rangeLabel(r: DateRange) {
   return "across all dates";
 }
 
-const listNames = (asks: Ask[]) => asks.map((a) => `${a.name} ${a.count}`).join(", ");
-
 /**
- * Everything that would make the plan impossible. Empty = it can be assigned in full.
- * District asks are filled first from their district; "All districts" asks share what is left,
- * so the overall total must fit too.
+ * Everything that would make the plan impossible: bad numbers, someone twice, or more leads asked for than
+ * there are. (Leads are then given by district; see pick() in the assign service.)
  */
 export function planErrors(asks: Ask[], avail: Availability, range: DateRange): string[] {
   const errors: string[] = [];
@@ -58,19 +55,6 @@ export function planErrors(asks: Ask[], avail: Availability, range: DateRange): 
   for (const a of wanted) {
     if (seen.has(a.userId)) errors.push(`${a.name} appears twice in the plan.`);
     seen.add(a.userId);
-  }
-
-  const byDistrict = new Map<number, Ask[]>();
-  for (const a of wanted.filter((a) => a.districtId)) byDistrict.set(a.districtId!, [...(byDistrict.get(a.districtId!) ?? []), a]);
-  for (const [id, list] of byDistrict) {
-    const d = avail.districts.find((x) => x.id === id);
-    const asked = list.reduce((s, a) => s + a.count, 0);
-    const have = d?.n ?? 0;
-    if (asked > have)
-      errors.push(
-        `Only ${have.toLocaleString("en-IN")} leads are available in ${d?.name ?? "the district chosen"} ${where}. ` +
-          `You asked for ${asked.toLocaleString("en-IN")} (${listNames(list)}).`,
-      );
   }
 
   const total = wanted.reduce((s, a) => s + a.count, 0);

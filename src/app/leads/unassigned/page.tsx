@@ -4,8 +4,11 @@ import { Suspense } from "react";
 import { and, asc, desc, eq, inArray, isNotNull, isNull, type SQL } from "drizzle-orm";
 import { db, districts, imports, leads } from "@/db";
 import { AppHeader } from "@/components/app-header";
+import { BulkDeleteBar, RowCheck } from "@/components/bulk-delete";
+import { ScrollTable } from "@/components/scroll-table";
 import { PageTitle, n, tableWrap, tbodyCls, td, th, theadCls } from "@/components/ui";
 import { requireUser } from "@/lib/dal";
+import { districtOptions, inState } from "@/lib/state";
 import { formatDay } from "@/lib/day";
 
 export const metadata: Metadata = { title: "Unassigned leads · Rite Solar Lead CRM" };
@@ -38,8 +41,9 @@ async function Body({ searchParams }: { searchParams: SP }) {
   const batchId = Number(sp.batch) || null;
 
   // Leads whose number could not be read are kept apart until someone types the right number.
-  const unassigned = and(isNull(leads.ownerId), eq(leads.status, "New"), isNotNull(leads.mobile), isNull(leads.repeatOf));
-  const noNumber = isNull(leads.mobile);
+  const st = await inState();
+  const unassigned = and(isNull(leads.ownerId), eq(leads.status, "New"), isNotNull(leads.mobile), isNull(leads.repeatOf), st);
+  const noNumber = and(isNull(leads.mobile), st);
   const base = tab === "nonum" ? noNumber : unassigned;
   const filters: SQL[] = [];
   if (sp.source) filters.push(eq(leads.leadSource, sp.source));
@@ -87,8 +91,8 @@ async function Body({ searchParams }: { searchParams: SP }) {
       .limit(PAGE)
       .offset((page - 1) * PAGE),
     db.selectDistinct({ s: leads.leadSource }).from(leads).where(base).orderBy(asc(leads.leadSource)),
-    db.select({ id: districts.id, name: districts.name }).from(districts).orderBy(asc(districts.name)),
-    db.select({ id: imports.id, no: imports.batchNo }).from(imports).orderBy(desc(imports.id)).limit(200),
+    districtOptions(),
+    db.select({ id: imports.id, no: imports.batchNo }).from(imports).where(await inState(imports.stateId)).orderBy(desc(imports.id)).limit(200),
   ]);
 
   const qs = (o: Record<string, string | number | undefined>) => {
@@ -179,11 +183,12 @@ async function Body({ searchParams }: { searchParams: SP }) {
         </p>
       )}
 
-      <div className={tableWrap}>
+      <BulkDeleteBar />
+      <ScrollTable className={tableWrap}>
         <table className="w-full text-sm">
           <thead className={theadCls}>
             <tr>
-              {["Lead ID", "Lead date", "Name", tab === "nonum" ? "Written in the file" : "Mobile", "District", "Source", "Units", "Bill ₹"].map((h) => (
+              {["", "Lead ID", "Lead date", "Name", tab === "nonum" ? "Written in the file" : "Mobile", "District", "Source", "Units", "Bill ₹"].map((h) => (
                 <th key={h} className={th}>
                   {h}
                 </th>
@@ -193,6 +198,9 @@ async function Body({ searchParams }: { searchParams: SP }) {
           <tbody className={tbodyCls}>
             {rows.map((r) => (
               <tr key={r.id}>
+                <td className={`${td} w-8`}>
+                  <RowCheck id={r.id} />
+                </td>
                 <td className={`${td} tabular-nums text-zinc-500`}>{r.id}</td>
                 <td className={td}>{r.leadDate ? formatDay(r.leadDate) : "—"}</td>
                 <td className={td}>
@@ -213,14 +221,14 @@ async function Body({ searchParams }: { searchParams: SP }) {
             ))}
             {!rows.length && (
               <tr>
-                <td colSpan={8} className="px-3 py-6 text-center text-zinc-500">
+                <td colSpan={9} className="px-3 py-6 text-center text-zinc-500">
                   No unassigned leads match.
                 </td>
               </tr>
             )}
           </tbody>
         </table>
-      </div>
+      </ScrollTable>
 
       {pages > 1 && (
         <div className="flex items-center justify-end gap-3 text-sm">

@@ -20,13 +20,8 @@ export function SheetFetch() {
   const todo = s ? s.changed + s.fresh : 0;
 
   return (
-    <section className="rounded-xl border border-zinc-200 bg-white p-4 shadow-sm">
+    <section className="rounded-2xl border border-zinc-100 bg-white p-4 shadow-sm">
       <h2 className="text-lg font-semibold">Calling updates from the sheet</h2>
-      <p className="text-sm text-zinc-500">
-        In Google Sheets open &quot;RS Maha Leads&quot; and choose File → Download → Microsoft Excel (.xlsx), then upload it here.
-        What telecallers wrote (date of calling, telecaller, stage, follow-up, remarks, visit date) is brought into the CRM, and rows
-        the CRM doesn&apos;t have are added. A lead with a newer call in the CRM keeps the CRM&apos;s result.
-      </p>
       <div className="mt-3 flex flex-wrap items-center gap-2">
         <input
           type="file"
@@ -63,7 +58,7 @@ export function SheetFetch() {
           )}
           {s.byField.length > 0 && <p className="text-xs text-zinc-500">{s.byField.map(([k, v]) => `${k} ${v}`).join(" · ")}</p>}
           {s.sample.length > 0 && (
-            <div className="max-h-80 overflow-auto rounded-md border border-zinc-200">
+            <div className="max-h-80 overflow-auto border border-zinc-100">
               <table className="w-full text-xs">
                 <thead className="sticky top-0 bg-zinc-50 text-left text-zinc-500">
                   <tr>

@@ -4,7 +4,7 @@ import { AppHeader } from "@/components/app-header";
 import { PageTitle, tableWrap, tbodyCls, td, th, theadCls } from "@/components/ui";
 import { listUsers } from "@/lib/admin/service";
 import { requireUser } from "@/lib/dal";
-import { AddUserForm, UserControls } from "../forms";
+import { AddUserButton, UserControls } from "../forms";
 
 export const metadata: Metadata = { title: "Users · Rite Solar Lead CRM" };
 
@@ -28,13 +28,13 @@ async function Body() {
   const list = await listUsers();
   return (
     <>
-      <PageTitle title="Users" />
-      <details className="mt-4 rounded-xl border border-zinc-200 bg-white shadow-sm p-4 dark:border-zinc-800">
-        <summary className="cursor-pointer text-sm font-medium">Add a user</summary>
-        <div className="mt-4">
-          <AddUserForm />
+      <div className="flex items-center justify-between gap-4">
+        <PageTitle title="Users" />
+        {/* Same top gap as the title (mt-5), so the button sits level with it, clear of the top bar. */}
+        <div className="mt-5">
+          <AddUserButton />
         </div>
-      </details>
+      </div>
       <div className={`mt-4 ${tableWrap}`}>
         <table className="w-full text-sm">
           <thead className={theadCls}>
@@ -60,7 +60,7 @@ async function Body() {
                 </td>
                 <td className={td}>{!u.isActive ? "Switched off" : u.canLogIn ? "Active" : "No password yet"}</td>
                 <td className={td}>
-                  <UserControls id={u.id} role={u.role} isActive={u.isActive} self={u.id === me.id} />
+                  <UserControls id={u.id} name={u.name} role={u.role} isActive={u.isActive} self={u.id === me.id} />
                 </td>
               </tr>
             ))}

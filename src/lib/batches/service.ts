@@ -1,4 +1,5 @@
 // Calling batches sent to Raya / VL / Interakt, their platform reports, and contacts used per district (spec 4.6, file 7B).
+import { districtOptions as stateDistricts, inState } from "@/lib/state";
 import "server-only";
 import { asc, desc, eq, sql } from "drizzle-orm";
 import { batchContacts, batchReports, batches, db, districts, users } from "@/db";
@@ -68,7 +69,7 @@ export async function createBatch(input: NewBatch, userId: number) {
   let districtId = input.districtId;
   if (!districtId && fileDistricts.size) {
     const top = [...fileDistricts.entries()].sort((a, b) => b[1] - a[1])[0][0];
-    const all = await db.select({ id: districts.id, name: districts.name, aliases: districts.aliases }).from(districts);
+    const all = await db.select({ id: districts.id, name: districts.name, aliases: districts.aliases }).from(districts).where(await inState(districts.stateId));
     const key = districtKey(top);
     districtId = all.find((d) => districtKey(d.name) === key || d.aliases.some((a) => districtKey(a) === key))?.id ?? null;
   }
@@ -127,6 +128,7 @@ export async function listBatches() {
     .from(batches)
     .leftJoin(districts, eq(districts.id, batches.districtId))
     .leftJoin(users, eq(users.id, batches.createdBy))
+    .where(await inState(districts.stateId))
     .orderBy(desc(batches.sentOn), desc(batches.id))
     .limit(500);
 }
@@ -187,6 +189,7 @@ export async function districtUsage() {
         where b.district_id = "districts"."id")`.mapWith(Number),
     })
     .from(districts)
+    .where(await inState(districts.stateId))
     .orderBy(asc(districts.name));
 }
 
@@ -195,6 +198,7 @@ export async function setMasterContacts(districtId: number, value: number | null
   await db.update(districts).set({ masterContacts: value }).where(eq(districts.id, districtId));
 }
 
+/** The chosen state's districts (every state's when none is chosen). */
 export async function districtOptions() {
-  return db.select({ id: districts.id, name: districts.name }).from(districts).orderBy(asc(districts.name));
+  return stateDistricts();
 }

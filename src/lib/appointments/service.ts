@@ -1,4 +1,5 @@
 // Appointments list and the SolarOps export (spec 4.5, file format 7D).
+import { andState, inState } from "@/lib/state";
 import "server-only";
 import { and, asc, desc, eq, gte, inArray, isNotNull, isNull, ne, sql } from "drizzle-orm";
 import Papa from "papaparse";
@@ -30,13 +31,17 @@ export function apptLabel(a: { status: string; exportedAt: Date | null; confirme
 const booker = sql<string | null>`(select u.name from users u where u.id = ${appointments.bookedBy})`;
 const leadName = sql<string | null>`coalesce(${leads.consumerName}, ${leads.firstName})`;
 
-export async function listAppointments(tab: ApptTab, today = istDate()) {
-  const where =
+/** Telecaller filter on Appointments: only appointments she booked. */
+const byBooker = (userId?: number | null) => (userId ? eq(appointments.bookedBy, userId) : undefined);
+
+export async function listAppointments(tab: ApptTab, today = istDate(), bookedBy?: number | null) {
+  const tabWhere =
     tab === "export"
       ? TO_EXPORT
       : tab === "changed"
         ? isNotNull(appointments.changedAfterExport)
         : and(gte(appointments.apptDate, today), ne(appointments.status, "cancelled"));
+  const where = and(tabWhere, byBooker(bookedBy), await inState());
   return db
     .select({
       id: appointments.id,
@@ -53,6 +58,12 @@ export async function listAppointments(tab: ApptTab, today = istDate()) {
       district: districts.name,
       segment: appointments.segment,
       bookedBy: booker,
+      // The day it was booked: the app call that booked it, else the sheet's "Date of Calling", else when it was saved.
+      bookedOn: sql<string>`coalesce(
+        (select max((c.called_at at time zone 'Asia/Kolkata')::date) from calls c
+          where c.lead_id = ${leads.id} and c.outcome = 'Appointment booked' and c.called_at <= ${appointments.createdAt} + interval '1 minute'),
+        ${leads.sheetCalledOn},
+        (${appointments.createdAt} at time zone 'Asia/Kolkata')::date)::text`,
     })
     .from(appointments)
     .innerJoin(leads, eq(leads.id, appointments.leadId))
@@ -65,7 +76,7 @@ export async function listAppointments(tab: ApptTab, today = istDate()) {
     .limit(1000);
 }
 
-export async function appointmentCounts(today = istDate()) {
+export async function appointmentCounts(today = istDate(), bookedBy?: number | null) {
   const [r] = await db
     .select({
       export: sql<number>`count(*) filter (where ${TO_EXPORT})`.mapWith(Number),
@@ -74,7 +85,9 @@ export async function appointmentCounts(today = istDate()) {
       ),
       changed: sql<number>`count(*) filter (where ${appointments.changedAfterExport} is not null)`.mapWith(Number),
     })
-    .from(appointments);
+    .from(appointments)
+    .innerJoin(leads, eq(leads.id, appointments.leadId))
+    .where(and(byBooker(bookedBy), await inState()));
   const [f] = await db.select({ n: sql<number>`count(*)`.mapWith(Number) }).from(solaropsExports);
   return { ...r, files: f.n };
 }
@@ -95,16 +108,18 @@ class NothingToExport extends Error {}
  * Rows locked by an export running at the same moment are skipped, so each appointment is exported exactly once.
  * Returns the export id, or null when there was nothing to export.
  */
+/** Exports the chosen state's appointments (all states when none is chosen). */
 export async function createExport(userId: number): Promise<number | null> {
+  const st = await andState("l");
   try {
     return await db.transaction(async (tx) => {
       const [exp] = await tx.insert(solaropsExports).values({ exportedBy: userId }).returning({ id: solaropsExports.id });
       const done = await tx.execute<{ id: number; lead_id: number }>(sql`
         update appointments set status = 'exported', exported_at = now(), export_id = ${exp.id}, updated_at = now()
         where id in (
-          select id from appointments
-          where status in ('booked', 'confirmed', 'rescheduled') and exported_at is null
-          for update skip locked
+          select a.id from appointments a join leads l on l.id = a.lead_id
+          where a.status in ('booked', 'confirmed', 'rescheduled') and a.exported_at is null ${st}
+          for update of a skip locked
         )
         returning id, lead_id`);
       if (!done.rows.length) throw new NothingToExport();

@@ -13,7 +13,7 @@ Work through **Today's calls** from the top. The order is fixed:
 3. **Appointments to confirm**: visits booked for tomorrow.
 4. **New leads.**
 
-The red dashed line marks the target. Leads below it move to tomorrow if you don't reach them.
+Leads you don't reach today move to tomorrow.
 
 ## Each call
 
@@ -48,3 +48,12 @@ If you end the day under 150 calls, type the reason in the box under the card (f
 - You only see your own leads.
 - A closed lead can only be reopened by the manager.
 - A lead that isn't answered 6 or more times over 7 or more days closes on its own as Unreachable.
+
+## All my leads
+
+**All my leads** (next to My queue in the menu) shows every lead you have, not just today's calls. The tabs are the same as on My queue: Switched off, Call again, Appointment & interested, Lost / not leads and Marked as done, plus **All leads**.
+
+- **Search** by name, mobile or district.
+- **Date filter**: pick *Lead date* or *Last called*, set From and To, then press **Show**. Press **Clear** to see everything again.
+- 100 leads per page; use **Next →** for more. Click a name to open the lead.
+- **Calling from this list**: open a lead from All my leads and press **Save & next lead**. The next lead *in the same list* opens (same tab, filters and order), not the next one from My queue. After the last lead on the page you come back to the list. **← Back** on a lead also returns to the same tab and filters.

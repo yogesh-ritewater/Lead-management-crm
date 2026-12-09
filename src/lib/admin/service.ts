@@ -2,7 +2,7 @@
 import "server-only";
 import bcrypt from "bcryptjs";
 import { asc, eq, sql } from "drizzle-orm";
-import { db, lookupValues, users } from "@/db";
+import { callerPresence, dailyStats, db, lookupValues, telecallerDistricts, users } from "@/db";
 
 export class AdminError extends Error {}
 
@@ -58,6 +58,28 @@ export async function setRole(userId: number, role: string, meId: number) {
   if (!ROLES.includes(role as Role)) throw new AdminError("Choose a role.");
   if (userId === meId) throw new AdminError("You can't change your own role.");
   await db.update(users).set({ role: role as Role }).where(eq(users.id, userId));
+}
+
+/**
+ * Deletes an account for good. Only one with no work in the app: a lead, call, appointment, import or history
+ * entry that names them keeps them, so the record stays true. Those accounts are switched off instead.
+ */
+export async function deleteUser(userId: number, meId: number) {
+  if (userId === meId) throw new AdminError("You can't delete your own account.");
+  try {
+    await db.transaction(async (tx) => {
+      // Settings that belong only to the account go with it.
+      await tx.delete(telecallerDistricts).where(eq(telecallerDistricts.userId, userId));
+      await tx.delete(callerPresence).where(eq(callerPresence.userId, userId));
+      await tx.delete(dailyStats).where(eq(dailyStats.userId, userId));
+      await tx.delete(users).where(eq(users.id, userId));
+    });
+  } catch (e) {
+    const code = (e as { code?: string; cause?: { code?: string } }).code ?? (e as { cause?: { code?: string } }).cause?.code;
+    if (code === "23503")
+      throw new AdminError("This user has leads, calls or history in the app, so the account can't be deleted. Switch it off instead.");
+    throw e;
+  }
 }
 
 export async function resetPassword(userId: number, password: string) {

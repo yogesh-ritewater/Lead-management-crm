@@ -318,6 +318,26 @@ export async function reopen(leadId: number, me: CurrentUser) {
   await db.insert(leadEvents).values({ leadId, userId: me.id, type: "reopened", oldValue: L.status, newValue: "New (unassigned)" });
 }
 
+/**
+ * Manager/admin: delete a lead for good, with its calls, appointments and history.
+ * Leads that pointed to it as "same number as an earlier row" are unlinked, not deleted.
+ */
+export async function deleteLeads(leadIds: number[]) {
+  const wanted = [...new Set(leadIds.filter((x) => Number.isInteger(x) && x > 0))].slice(0, 1000);
+  if (!wanted.length) return 0;
+  return db.transaction(async (tx) => {
+    const ids = (await tx.select({ id: leads.id }).from(leads).where(inArray(leads.id, wanted)).for("update")).map((x) => x.id);
+    if (!ids.length) return 0;
+    await tx.update(leads).set({ repeatOf: null }).where(inArray(leads.repeatOf, ids));
+    await tx.update(callerPresence).set({ leadId: null }).where(inArray(callerPresence.leadId, ids));
+    await tx.delete(leadEvents).where(inArray(leadEvents.leadId, ids));
+    await tx.delete(calls).where(inArray(calls.leadId, ids));
+    await tx.delete(appointments).where(inArray(appointments.leadId, ids));
+    await tx.delete(leads).where(inArray(leads.id, ids));
+    return ids.length;
+  });
+}
+
 export const nextWorkDay = () => addWorkDays(istDate(), 1);
 
 /** Records that a telecaller has this lead open (called by her lead page every 30 seconds). */
@@ -337,6 +357,24 @@ export async function notePresence(userId: number, leadId: number) {
 }
 
 /** She left the lead page: no lead open, unless she has already opened another one. */
+/**
+ * She has the CRM open on a page that is not a lead (My queue, All my leads): active, but not on a call.
+ * Leaving a lead already clears it; this keeps "last seen" fresh while she is between leads.
+ */
+export async function noteActive(userId: number) {
+  await db
+    .insert(callerPresence)
+    .values({ userId, leadId: null })
+    .onConflictDoUpdate({
+      target: callerPresence.userId,
+      set: {
+        leadId: null,
+        seenAt: sql`now()`,
+        since: sql`case when ${callerPresence.leadId} is null and ${callerPresence.seenAt} > now() - interval '90 seconds' then ${callerPresence.since} else now() end`,
+      },
+    });
+}
+
 export async function clearPresence(userId: number, leadId: number) {
   await db
     .update(callerPresence)

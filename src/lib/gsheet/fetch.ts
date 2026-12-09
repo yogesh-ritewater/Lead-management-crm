@@ -10,6 +10,9 @@
 // The CRM wins when it has a call on or after the sheet's Date of Calling: then status, owner, next call and
 // appointment are left alone and the row is listed as "kept the CRM's call". Remarks and follow-up are told
 // apart from what the CRM already has by the earlier history notes, so running it again changes nothing.
+import { stateIdByCode } from "@/lib/state";
+/** The state of the sheet tab this refresh reads ("RS Maha Leads"). */
+const SHEET_STATE = "MH";
 import "server-only";
 import { eq, like, ne, sql } from "drizzle-orm";
 import { appointments, calls, db, districts, imports, leadEvents, leads, users } from "@/db";
@@ -95,7 +98,9 @@ export async function planFetch(sheet: SheetRows, today = istDate()): Promise<Fe
     .orderBy(appointments.id))
     liveAppt.set(a.leadId, a);
 
-  const dRows = await db.select().from(districts);
+  // "RS Maha Leads" is the Maharashtra tab: its leads and district spellings are Maharashtra's.
+  const stateId = await stateIdByCode(SHEET_STATE);
+  const dRows = await db.select().from(districts).where(eq(districts.stateId, stateId));
   const dByKey = new Map<string, number>();
   for (const d of dRows) {
     dByKey.set(districtKey(d.name), d.id);
@@ -165,6 +170,7 @@ export async function planFetch(sheet: SheetRows, today = istDate()): Promise<Fe
         repeatOfMobile: !repeatOf && plan.fresh.some((f) => f.mobile === mob) ? mob : null,
         note: sheetNote(r, called),
         values: {
+          stateId,
           mobile: x.mobile,
           mobileRaw: readMobile(cell(r, "mob")).raw,
           otherMobiles: readMobile(cell(r, "mob")).others.join(", ") || null,

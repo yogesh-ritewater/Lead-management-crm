@@ -1,6 +1,7 @@
 // Reads a lead file (.xlsx or .csv) into plain row objects keyed by field name.
 // The header row is found by name, not position (spec section 7: Excel headers are on row 3).
 import ExcelJS from "exceljs";
+import JSZip from "jszip";
 import Papa from "papaparse";
 
 export type FileKind = "daily" | "missed";
@@ -97,11 +98,17 @@ export async function readGrid(file: File): Promise<unknown[][]> {
     return Papa.parse<string[]>(buf.toString("utf8").replace(/^﻿/, ""), { skipEmptyLines: false }).data;
   }
   if (name.endsWith(".xlsx")) {
-    const wb = new ExcelJS.Workbook();
+    let wb = new ExcelJS.Workbook();
     try {
       await wb.xlsx.load(buf as unknown as ArrayBuffer);
     } catch {
-      throw new ImportFileError("This file could not be read as an Excel (.xlsx) file.");
+      // ExcelJS can't read cell notes written by some tools (openpyxl, Google Sheets): drop the notes and try again.
+      try {
+        wb = new ExcelJS.Workbook();
+        await wb.xlsx.load((await withoutNotes(buf)) as unknown as ArrayBuffer);
+      } catch {
+        throw new ImportFileError("This file could not be read as an Excel (.xlsx) file.");
+      }
     }
     const ws = wb.worksheets[0];
     if (!ws) throw new ImportFileError("The Excel file has no sheets.");
@@ -119,4 +126,16 @@ export async function readGrid(file: File): Promise<unknown[][]> {
 
 export async function readLeadFile(file: File): Promise<ReadResult> {
   return fromGrid(await readGrid(file), 1);
+}
+
+/** The same .xlsx without cell notes (comments and their drawings), which ExcelJS fails on when the path is absolute. */
+async function withoutNotes(buf: Buffer): Promise<Buffer> {
+  const zip = await JSZip.loadAsync(buf);
+  for (const path of Object.keys(zip.files)) {
+    if (/^xl\/worksheets\/_rels\/.+\.rels$/.test(path)) {
+      const xml = await zip.file(path)!.async("string");
+      zip.file(path, xml.replace(/<Relationship\b[^>]*\/(?:comments|vmlDrawing)"[^>]*\/>/g, ""));
+    }
+  }
+  return zip.generateAsync({ type: "nodebuffer" });
 }

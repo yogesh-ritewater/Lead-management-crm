@@ -3,8 +3,9 @@
 import "server-only";
 import { and, asc, desc, eq, gte, inArray, isNotNull, isNull, lt, lte, sql, type SQL } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
-import { appointments, callerPresence, dailyStats, db, districts, leadEvents, leads, users } from "@/db";
+import { appointments, callerPresence, dailyStats, db, districts, leadEvents, leads, states, telecallerDistricts, users } from "@/db";
 import { addWorkDays, istDayEnd, istDayStart } from "@/lib/day";
+import { currentStateId, inState } from "@/lib/state";
 import type { Availability, DateRange } from "./rules";
 
 /** Open statuses that come back as callbacks on their next call date. */
@@ -26,6 +27,7 @@ export type PlanRow = {
   callsMade: number;
   room: number; // target − calls made − already in list
   toGive: number; // suggested: room, or 0 on leave
+  districts: string[]; // the districts she covers (Telecaller districts)
 };
 
 export async function getPlan(day: string): Promise<{ rows: PlanRow[]; unassigned: number }> {
@@ -59,14 +61,14 @@ export async function getPlan(day: string): Promise<{ rows: PlanRow[]; unassigne
       ),
     })
     .from(leads)
-    .where(inArray(leads.ownerId, ids))
+    .where(and(inArray(leads.ownerId, ids), await inState()))
     .groupBy(leads.ownerId);
 
   const confirmCounts = await db
     .select({ owner: leads.ownerId, n: sql<number>`count(*)`.mapWith(Number) })
     .from(appointments)
     .innerJoin(leads, eq(leads.id, appointments.leadId))
-    .where(and(inArray(leads.ownerId, ids), eq(appointments.apptDate, tomorrow), inArray(appointments.status, ["booked", "rescheduled", "exported"]), isNull(appointments.confirmedAt)))
+    .where(and(inArray(leads.ownerId, ids), await inState(), eq(appointments.apptDate, tomorrow), inArray(appointments.status, ["booked", "rescheduled", "exported"]), isNull(appointments.confirmedAt)))
     .groupBy(leads.ownerId);
 
   // App calls plus the call recorded in the Google Sheet (one per lead, counted on its "Called on" day).
@@ -85,6 +87,13 @@ export async function getPlan(day: string): Promise<{ rows: PlanRow[]; unassigne
       where c.user_id = any(${`{${ids.join(",")}}`}::int[])
       group by c.user_id`)
   ).rows.map((r) => ({ user: Number(r.user), today: Number(r.today), prev: Number(r.prev) }));
+
+  const covers = await db
+    .select({ userId: telecallerDistricts.userId, name: districts.name })
+    .from(telecallerDistricts)
+    .innerJoin(districts, eq(districts.id, telecallerDistricts.districtId))
+    .where(and(inArray(telecallerDistricts.userId, ids), await inState(districts.stateId)))
+    .orderBy(asc(districts.name));
 
   const stats = await db
     .select()
@@ -120,6 +129,7 @@ export async function getPlan(day: string): Promise<{ rows: PlanRow[]; unassigne
       callsMade,
       room,
       toGive: onLeave ? 0 : room,
+      districts: covers.filter((c) => c.userId === t.id).map((c) => c.name),
     };
   });
   return { rows, unassigned: await countUnassigned() };
@@ -127,35 +137,39 @@ export async function getPlan(day: string): Promise<{ rows: PlanRow[]; unassigne
 
 export async function countUnassigned() {
   // Leads without a valid number wait under Unassigned → Needs a number until someone fixes it.
-  return db.$count(leads, and(isNull(leads.ownerId), eq(leads.status, "New"), isNotNull(leads.mobile), isNull(leads.repeatOf)));
+  return db.$count(leads, and(isNull(leads.ownerId), eq(leads.status, "New"), isNotNull(leads.mobile), isNull(leads.repeatOf), await inState()));
 }
 
-/** Unassigned, callable leads whose lead date falls in the range. Leads with no lead date only count when there is no range. */
-function poolWhere(range: DateRange, districtId?: number | null): SQL {
+/**
+ * Unassigned, callable leads whose lead date falls in the range, in one state (null = every state).
+ * Leads with no lead date only count when there is no range.
+ */
+function poolWhere(range: DateRange, stateId: number | null): SQL {
   return and(
+    stateId ? eq(leads.stateId, stateId) : undefined,
     isNull(leads.ownerId),
     eq(leads.status, "New"),
     isNotNull(leads.mobile),
     isNull(leads.repeatOf),
     range.from ? gte(leads.leadDate, range.from) : undefined,
     range.to ? lte(leads.leadDate, range.to) : undefined,
-    districtId ? eq(leads.districtId, districtId) : undefined,
   )!;
 }
 
 /** Unassigned leads in the range: in all, per district, and how many have no lead date (left out by a range). */
 export async function availability(range: DateRange): Promise<Availability & { noDate: number }> {
   const hasRange = !!(range.from || range.to);
+  const sid = await currentStateId();
   const [total, perDistrict, noDate] = await Promise.all([
-    db.$count(leads, poolWhere(range)),
+    db.$count(leads, poolWhere(range, sid)),
     db
       .select({ id: districts.id, name: districts.name, n: sql<number>`count(*)`.mapWith(Number) })
       .from(leads)
       .innerJoin(districts, eq(districts.id, leads.districtId))
-      .where(poolWhere(range))
+      .where(poolWhere(range, sid))
       .groupBy(districts.id, districts.name)
       .orderBy(asc(districts.name)),
-    hasRange ? db.$count(leads, and(poolWhere({ from: null, to: null }), isNull(leads.leadDate))) : Promise.resolve(0),
+    hasRange ? db.$count(leads, and(poolWhere({ from: null, to: null }, sid), isNull(leads.leadDate))) : Promise.resolve(0),
   ]);
   return { total, districts: perDistrict, noDate };
 }
@@ -163,70 +177,77 @@ export async function availability(range: DateRange): Promise<Availability & { n
 export class AssignError extends Error {}
 
 type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
-export type PlanItem = { userId: number; count: number; districtId: number | null };
-
 const intArray = (ids: number[]) => sql`${`{${ids.join(",")}}`}::int[]`;
 
+export type PlanItem = { userId: number; count: number };
+export type Picked = { byUser: Map<number, number[]>; own: Map<number, number> };
+
 /**
- * Picks the leads for a plan, newest lead date first. A person with a district gets leads from that district only;
- * everyone else is dealt one at a time in turn from what is left, so they get a fair mix.
+ * Picks the leads for a plan, newest lead date first, by district:
+ *  1. a lead from a district someone in the plan covers (Telecaller districts) goes to her; when two people
+ *     cover it, to whoever has more room left, so they share it evenly;
+ *  2. leads with no district, or from a district nobody in the plan covers, are dealt one at a time in turn
+ *     to everyone who still has room.
+ * A covered district's leads never go to someone else: when its people are full they wait for the next day.
+ * Gives up to each person's number; fewer when there are not enough leads (own = how many came from her districts).
  * With lock = true the rows are locked (SKIP LOCKED) so two managers never pick the same lead.
- * Throws AssignError when the plan cannot be filled in full: nothing is given out half-way.
  */
-async function pick(tx: Tx, plan: PlanItem[], range: DateRange, lock: boolean) {
-  const take = async (limit: number, districtId: number | null, skip: number[]) =>
-    limit <= 0
-      ? []
-      : (
-          await tx.execute<{ id: number }>(sql`
-            select id from leads
-            where owner_id is null and status = 'New' and mobile is not null and repeat_of is null
-              ${range.from ? sql`and lead_date >= ${range.from}` : sql``}
-              ${range.to ? sql`and lead_date <= ${range.to}` : sql``}
-              ${districtId ? sql`and district_id = ${districtId}` : sql``}
-              ${skip.length ? sql`and id <> all(${intArray(skip)})` : sql``}
-            order by lead_date desc nulls last, id desc
-            limit ${limit}
-            ${lock ? sql`for update skip locked` : sql``}`)
-        ).rows.map((r) => Number(r.id));
+async function pick(tx: Tx, plan: PlanItem[], range: DateRange, lock: boolean, stateId: number | null): Promise<Picked> {
+  const wanted = plan.filter((p) => p.count > 0);
+  const byUser = new Map<number, number[]>(wanted.map((p) => [p.userId, []]));
+  const own = new Map<number, number>(wanted.map((p) => [p.userId, 0]));
+  if (!wanted.length) return { byUser, own };
+  const ids = wanted.map((p) => p.userId);
 
-  const short = (have: number, want: number) =>
-    new AssignError(
-      lock
-        ? `Only ${have} of the ${want} leads could be reserved. Someone else may be assigning right now, or leads changed. Nothing was assigned; the numbers are refreshed, check them and try again.`
-        : `Only ${have} of the ${want} leads are available now. The numbers are refreshed.`,
-    );
+  const links = await tx
+    .select({ userId: telecallerDistricts.userId, districtId: telecallerDistricts.districtId })
+    .from(telecallerDistricts)
+    .where(inArray(telecallerDistricts.userId, ids));
+  const cover = new Map<number, number[]>();
+  for (const l of links) cover.set(l.districtId, [...(cover.get(l.districtId) ?? []), l.userId]);
 
-  const byUser = new Map<number, number[]>();
-  const taken: number[] = [];
-  // District picks first, so the mixed deal doesn't use up a district someone asked for.
-  for (const p of plan.filter((p) => p.districtId && p.count > 0)) {
-    const got = await take(p.count, p.districtId, taken);
-    if (got.length < p.count) throw short(got.length, p.count);
-    byUser.set(p.userId, got);
-    taken.push(...got);
+  const pool = (
+    await tx.execute<{ id: number; district_id: number | null }>(sql`
+      select id, district_id from leads
+      where owner_id is null and status = 'New' and mobile is not null and repeat_of is null
+        ${range.from ? sql`and lead_date >= ${range.from}` : sql``}
+        ${range.to ? sql`and lead_date <= ${range.to}` : sql``}
+        ${stateId ? sql`and state_id = ${stateId}` : sql``}
+      order by lead_date desc nulls last, id desc
+      ${lock ? sql`for update skip locked` : sql``}`)
+  ).rows;
+
+  const left = new Map(wanted.map((p) => [p.userId, p.count]));
+  const shared: number[] = [];
+  for (const r of pool) {
+    const owners = r.district_id ? cover.get(Number(r.district_id)) : undefined;
+    if (!owners) {
+      shared.push(Number(r.id));
+      continue;
+    }
+    let to: number | null = null;
+    for (const u of owners) if ((left.get(u) ?? 0) > 0 && (to === null || left.get(u)! > left.get(to)!)) to = u;
+    if (to === null) continue; // her district, but she is full today
+    byUser.get(to)!.push(Number(r.id));
+    left.set(to, left.get(to)! - 1);
+    own.set(to, own.get(to)! + 1);
   }
-  const mixed = plan.filter((p) => !p.districtId && p.count > 0);
-  const want = mixed.reduce((s, p) => s + p.count, 0);
-  const ids = await take(want, null, taken);
-  if (ids.length < want) throw short(ids.length, want);
-
-  // Deal in turn: round 1 gives one to each person, round 2 the next, …
-  const left = new Map(mixed.map((p) => [p.userId, p.count]));
-  for (let i = 0; i < ids.length;) {
-    for (const p of mixed) {
-      if (i >= ids.length) break;
-      if ((left.get(p.userId) ?? 0) > 0) {
-        byUser.set(p.userId, [...(byUser.get(p.userId) ?? []), ids[i++]]);
+  // Deal the rest in turn: round 1 gives one to each person with room, round 2 the next, …
+  let i = 0;
+  while (i < shared.length && wanted.some((p) => left.get(p.userId)! > 0)) {
+    for (const p of wanted) {
+      if (i >= shared.length) break;
+      if (left.get(p.userId)! > 0) {
+        byUser.get(p.userId)!.push(shared[i++]);
         left.set(p.userId, left.get(p.userId)! - 1);
       }
     }
   }
-  return byUser;
+  return { byUser, own };
 }
 
 /** Writes owners for exact lead ids. Every lead must still be unassigned, callable and in the range, or nothing is written. */
-async function give(tx: Tx, byUser: Map<number, number[]>, actorId: number, range: DateRange) {
+async function give(tx: Tx, byUser: Map<number, number[]>, actorId: number, range: DateRange, stateId: number | null) {
   const all = [...byUser.values()].flat();
   if (new Set(all).size !== all.length) throw new AssignError("The same lead is in two lists. Nothing was assigned: preview again.");
   const now = new Date();
@@ -236,7 +257,7 @@ async function give(tx: Tx, byUser: Map<number, number[]>, actorId: number, rang
     const done = await tx
       .update(leads)
       .set({ ownerId: userId, assignedAt: now })
-      .where(and(inArray(leads.id, leadIds), poolWhere(range)))
+      .where(and(inArray(leads.id, leadIds), poolWhere(range, stateId)))
       .returning({ id: leads.id });
     if (done.length !== leadIds.length)
       throw new AssignError(
@@ -252,16 +273,21 @@ async function give(tx: Tx, byUser: Map<number, number[]>, actorId: number, rang
 
 /** Assigns a plan in full, or throws AssignError and assigns nothing. */
 export async function assignLeads(plan: PlanItem[], range: DateRange, actorId: number) {
-  return db.transaction(async (tx) => give(tx, await pick(tx, plan, range, true), actorId, range));
+  const sid = await currentStateId();
+  return db.transaction(async (tx) => {
+    const p = await pick(tx, plan, range, true, sid);
+    return { given: await give(tx, p.byUser, actorId, range, sid), own: p.own };
+  });
 }
 
 /** Assigns exactly the leads the manager saw in the preview, or throws AssignError and assigns nothing. */
 export async function assignExact(lists: { userId: number; leadIds: number[] }[], range: DateRange, actorId: number) {
+  const sid = await currentStateId();
   return db.transaction(async (tx) => {
     const ids = lists.flatMap((l) => l.leadIds);
     // Lock the rows first, so a second manager waits instead of racing.
     if (ids.length) await tx.execute(sql`select id from leads where id = any(${intArray(ids)}) for update`);
-    return give(tx, new Map(lists.map((l) => [l.userId, l.leadIds])), actorId, range);
+    return give(tx, new Map(lists.map((l) => [l.userId, l.leadIds])), actorId, range, sid);
   });
 }
 
@@ -276,7 +302,8 @@ export type PreviewLead = {
 
 /** The leads a plan would give each person, without assigning anything. */
 export async function previewLeads(plan: PlanItem[], range: DateRange) {
-  const byUser = await db.transaction(async (tx) => pick(tx, plan, range, false));
+  const sid = await currentStateId();
+  const { byUser, own } = await db.transaction(async (tx) => pick(tx, plan, range, false, sid));
   const ids = [...byUser.values()].flat();
   const rows = ids.length
     ? await db
@@ -295,6 +322,7 @@ export async function previewLeads(plan: PlanItem[], range: DateRange) {
   const byId = new Map(rows.map((r) => [r.id, r]));
   return [...byUser].map(([userId, list]) => ({
     userId,
+    own: own.get(userId) ?? 0,
     leads: list.map((id) => byId.get(id)).filter((x): x is PreviewLead => !!x),
   }));
 }
@@ -373,6 +401,7 @@ export async function takeBack(userId: number, day: string, actorId: number) {
         eq(leads.status, "New"),
         eq(leads.attempts, 0),
         lt(leads.assignedAt, istDayStart(day)),
+        await inState(),
       ),
     )
     .returning({ id: leads.id });
@@ -403,6 +432,7 @@ export async function shareCallbacks(userId: number, day: string, actorId: numbe
         eq(leads.ownerId, userId),
         inArray(leads.status, [...CALLBACK_STATUSES]),
         lt(leads.nextCallAt, istDayEnd(day)),
+        await inState(),
       ),
     )
     .orderBy(asc(leads.nextCallAt));
@@ -433,20 +463,77 @@ export async function shareCallbacks(userId: number, day: string, actorId: numbe
   });
 }
 
-export type NowCalling = { userId: number; leadId: number; name: string | null; since: string; seenAt: string };
+/**
+ * One row per telecaller: her latest page report today (on a lead = leadId, active between calls = leadId null,
+ * none today = seenAt null) and when she last saved a call in the app (any day).
+ */
+export type NowCalling = {
+  userId: number;
+  leadId: number | null;
+  name: string | null;
+  since: string | null;
+  seenAt: string | null;
+  lastCallAt: string | null;
+};
 
-/** The lead each telecaller has open (or last had open today), from her lead page's reports. */
 export async function nowCalling(day: string): Promise<NowCalling[]> {
   const r = await db
     .select({
-      userId: callerPresence.userId,
+      userId: users.id,
       leadId: callerPresence.leadId,
       name: sql<string | null>`coalesce(${leads.consumerName}, ${leads.firstName})`,
       since: callerPresence.since,
       seenAt: callerPresence.seenAt,
+      lastCallAt: sql<string | null>`(select max(c.called_at) from calls c where c.user_id = ${users.id})`,
     })
-    .from(callerPresence)
-    .innerJoin(leads, eq(leads.id, callerPresence.leadId))
-    .where(gte(callerPresence.seenAt, istDayStart(day)));
-  return r.map((x) => ({ ...x, leadId: x.leadId!, since: x.since.toISOString(), seenAt: x.seenAt.toISOString() }));
+    .from(users)
+    .leftJoin(callerPresence, and(eq(callerPresence.userId, users.id), gte(callerPresence.seenAt, istDayStart(day))))
+    .leftJoin(leads, eq(leads.id, callerPresence.leadId))
+    .where(eq(users.role, "telecaller"));
+  const iso = (d: Date | string | null) => (d ? new Date(d).toISOString() : null);
+  return r.map((x) => ({ ...x, since: iso(x.since), seenAt: iso(x.seenAt), lastCallAt: iso(x.lastCallAt) }));
+}
+
+/** Every district with its unassigned and total leads, and who covers it, for the Telecaller districts page. */
+export async function districtCover() {
+  // All states: each district carries its state code, as two states can share a name (Aurangabad).
+  const one = await currentStateId();
+  const [list, links, tcs] = await Promise.all([
+    db
+      .select({
+        id: districts.id,
+        name: one ? districts.name : sql<string>`${districts.name} || ' (' || ${states.code} || ')'`,
+        unassigned: sql<number>`count(${leads.id}) filter (where ${leads.ownerId} is null and ${leads.status} = 'New' and ${leads.mobile} is not null and ${leads.repeatOf} is null)`.mapWith(Number),
+        total: sql<number>`count(${leads.id})`.mapWith(Number),
+      })
+      .from(districts)
+      .innerJoin(states, eq(states.id, districts.stateId))
+      .leftJoin(leads, eq(leads.districtId, districts.id))
+      .where(one ? eq(districts.stateId, one) : eq(states.isActive, true))
+      .groupBy(districts.id, districts.name, states.id, states.code)
+      .orderBy(asc(states.id), asc(districts.name)),
+    db.select().from(telecallerDistricts).where(inArray(telecallerDistricts.districtId, db.select({ id: districts.id }).from(districts).where(await inState(districts.stateId)))),
+    db
+      .select({ id: users.id, name: users.name })
+      .from(users)
+      .where(and(eq(users.role, "telecaller"), eq(users.isActive, true)))
+      .orderBy(asc(users.name)),
+  ]);
+  return { districts: list, links, telecallers: tcs };
+}
+
+/** Replaces who covers which district, for the districts on the page (the chosen state); other states' links stay. */
+export async function saveDistrictCover(links: { userId: number; districtId: number }[]) {
+  const { telecallers, districts: ds } = await districtCover();
+  const okUser = new Set(telecallers.map((t) => t.id));
+  const okDistrict = new Set(ds.map((d) => d.id));
+  const rows = links.filter((l) => okUser.has(l.userId) && okDistrict.has(l.districtId));
+  await db.transaction(async (tx) => {
+    if (okUser.size && okDistrict.size)
+      await tx
+        .delete(telecallerDistricts)
+        .where(and(inArray(telecallerDistricts.userId, [...okUser]), inArray(telecallerDistricts.districtId, [...okDistrict])));
+    if (rows.length) await tx.insert(telecallerDistricts).values(rows).onConflictDoNothing();
+  });
+  return rows.length;
 }

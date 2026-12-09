@@ -9,7 +9,7 @@ const input = "mt-1 w-full rounded-md border border-zinc-300 px-3 py-2 text-sm d
 export function ScheduleForm({ owners, today }: { owners: { ownerId: number | null; owner: string | null; n: number }[]; today: string }) {
   const [state, action, busy] = useActionState(scheduleAction, null);
   return (
-    <form action={action} className="grid items-end gap-3 rounded-xl border border-zinc-200 bg-white shadow-sm p-4 sm:grid-cols-4 dark:border-zinc-800">
+    <form action={action} className="grid items-end gap-3 rounded-2xl border border-zinc-100 bg-white shadow-sm p-4 sm:grid-cols-4 dark:border-zinc-800">
       <label className="text-sm">
         Telecaller
         <select name="owner" className={input}>

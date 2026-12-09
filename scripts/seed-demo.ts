@@ -41,7 +41,9 @@ async function main() {
     console.log("Demo data is already loaded. Nothing to do.");
     return;
   }
-  const dist = (await db.select({ id: districts.id }).from(districts)).map((d) => d.id);
+  // Demo leads go into one state, spread over its districts.
+  const dist = (await db.select({ id: districts.id, stateId: districts.stateId }).from(districts)).filter((d, _, all) => d.stateId === all[0].stateId);
+  const stateId = dist[0].stateId;
   const tcs = await db.select().from(users).where(eq(users.role, "telecaller"));
   const today = istDate();
   const yesterday = addWorkDays(today, -1);
@@ -52,10 +54,11 @@ async function main() {
   const lead = (extra: Partial<typeof leads.$inferInsert>, daysAgo = Math.floor(rnd() * 60)) => {
     const first = pick(FIRST);
     return {
+      stateId,
       mobile: String(mob++),
       firstName: first,
       consumerName: `${first} ${pick(LAST)}`,
-      districtId: pick(dist),
+      districtId: pick(dist).id,
       units: String(100 + Math.floor(rnd() * 900)),
       billAmount: String(1000 + Math.floor(rnd() * 14000)),
       leadSource: pick(SOURCES),

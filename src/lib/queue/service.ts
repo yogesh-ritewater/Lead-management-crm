@@ -1,4 +1,5 @@
 // The telecaller's daily queue (spec v2 §4.3): today's calls in order, plus today's outcome tabs.
+import { inState } from "@/lib/state";
 import "server-only";
 import { and, asc, desc, eq, gte, inArray, isNotNull, isNull, lt, or, sql } from "drizzle-orm";
 import { appointments, calls, dailyStats, db, districts, leads, users } from "@/db";
@@ -19,6 +20,9 @@ export type QueueLead = {
   attempts: number;
   doneOn: string | null;
   apptSlot?: string | null;
+  stage: string | null;
+  remarks: string | null;
+  bucket: string;
 };
 
 /** Outcome tabs: today's leads grouped by what the customer said (spec v2 §4.3). */
@@ -32,6 +36,31 @@ export const OUTCOME_TABS = [
     outcomes: ["Not interested", "Already installed", "Not eligible", "Wrong number"],
   },
 ] as const;
+
+/** Latest remark: from her last call in the app, else the "Telecaller Remarks" copied from the Google Sheet. */
+const REMARKS = sql<string | null>`coalesce(
+    (select c.remarks from calls c where c.lead_id = "leads"."id" and nullif(trim(c.remarks), '') is not null order by c.called_at desc limit 1),
+    (select substring(e.new_value from 'remarks: "(.*?)"(?: · (?:field expert |lead date "|units "|bill "|follow-up ")|$)')
+       from lead_events e where e.lead_id = "leads"."id" and e.new_value like 'From the Google Sheet:%' order by e.at desc limit 1))`;
+
+/**
+ * Which outcome tab a lead belongs to: switched, again, appt, lost (or new = never called).
+ * An outcome saved in the app decides first. Leads called in the Google Sheet have none, so the sheet's stage
+ * decides (Lost / Already Installed / Appointment Fixed), and for "Assigned" or a blank stage the remark does:
+ * "Switch off" → Switched off; "Wrong no", "Invalid", "Out of service", "Not required" → Lost; anything else
+ * ("Not answer", "Busy", "Call back") → Call again. Used by My queue and All my leads alike.
+ */
+const BUCKET = sql<string>`case
+  when ${leads.status} in ('Not interested', 'Already installed', 'Not eligible', 'Unreachable', 'Wrong number', 'Duplicate')
+    or ${leads.lastOutcome} in ('Not interested', 'Already installed', 'Not eligible', 'Wrong number') then 'lost'
+  when ${leads.status} in ('Appointment booked', 'Exported to SolarOps')
+    or ${leads.lastOutcome} in ('Appointment booked', 'Confirmed', 'Interested') then 'appt'
+  when ${leads.lastOutcome} = 'Switched off' then 'switched'
+  when ${leads.lastOutcome} is not null then 'again'
+  when ${leads.lastCalledAt} is null and ${leads.status} = 'New' then 'new'
+  when coalesce(${REMARKS}, '') ~* '(switc|swich|swtich|swith off)' then 'switched'
+  when coalesce(${REMARKS}, '') ~* '(out[[:space:]]*of[[:space:]]*(service|network|coverage|range)|wrong|invalid|not[[:space:]]*(required|interested|intrested|eligible)|no[[:space:]]*need)' then 'lost'
+  else 'again' end`;
 
 const cols = {
   id: leads.id,
@@ -47,6 +76,12 @@ const cols = {
   assignedAt: leads.assignedAt,
   attempts: leads.attempts,
   doneOn: leads.doneOn,
+  // Pipeline stage as written in the Google Sheet.
+  stage: leads.sheetStage,
+  // Latest remark: from her last call in the app, else the "Telecaller Remarks" copied from the sheet.
+  remarks: REMARKS,
+  // Which outcome tab the lead belongs to (see BUCKET).
+  bucket: BUCKET,
 };
 
 export async function getQueue(userId: number, day: string) {
@@ -54,7 +89,9 @@ export async function getQueue(userId: number, day: string) {
   const end = istDayEnd(day);
   const tomorrow = addWorkDays(day, 1);
   // A lead without a number, or a repeated sheet row, waits on the Dashboard's "Sheet leads to sort out".
-  const mine = and(eq(leads.ownerId, userId), isNotNull(leads.mobile), isNull(leads.repeatOf));
+  // Her leads in the chosen state. The day's call count and target stay across all states: they are hers.
+  const st = await inState();
+  const mine = and(eq(leads.ownerId, userId), isNotNull(leads.mobile), isNull(leads.repeatOf), st);
   const callback = inArray(leads.status, ["In progress", "Callback scheduled"]);
   const notTouchedToday = or(sql`${leads.lastCalledAt} is null`, lt(leads.lastCalledAt, start));
 
@@ -77,9 +114,9 @@ export async function getQueue(userId: number, day: string) {
     base()
       .where(and(mine, eq(leads.status, "New")))
       .orderBy(sql`${leads.assignedAt} >= ${start}`, desc(leads.leadDate), desc(leads.id)),
-    // Everything she called today (for the outcome tabs and Marked as done).
+    // Everything she called today (for the outcome tabs and Marked as done), repeated rows and no-number leads too.
     base()
-      .where(and(mine, gte(leads.lastCalledAt, start), lt(leads.lastCalledAt, end)))
+      .where(and(eq(leads.ownerId, userId), gte(leads.lastCalledAt, start), lt(leads.lastCalledAt, end), st))
       .orderBy(desc(leads.lastCalledAt)),
     db
       .select({ name: users.name, target: users.dailyTarget, dayTarget: dailyStats.target, reason: dailyStats.shortfallReason })
@@ -93,14 +130,20 @@ export async function getQueue(userId: number, day: string) {
 
   const done = touched.filter((l) => l.doneOn === day);
   const savedNotDone = touched.filter((l) => l.doneOn !== day);
-  const tabs = OUTCOME_TABS.map((t) => ({
-    ...t,
-    leads: touched.filter(
-      (l) =>
-        (t.outcomes as readonly string[]).includes(l.lastOutcome ?? "") ||
-        (t.key === "lost" && l.status === "Unreachable"),
-    ),
-  }));
+  const tabs = OUTCOME_TABS.map((t) => ({ ...t, leads: touched.filter((l) => l.bucket === t.key) }));
+
+  // Leads she called today, each counted once however many times she rang it: any lead at all —
+  // new or old, assigned to her or not — from calls logged in the app plus Google Sheet calls for the day.
+  // (callsMade, by contrast, counts every call, so a lead rung twice counts twice there.)
+  const calledRows = await db.execute(sql`
+    select count(*) as n from (
+      select ${calls.leadId} as lead_id from ${calls}
+        where ${calls.userId} = ${userId} and ${calls.calledAt} >= ${start} and ${calls.calledAt} < ${end}
+      union
+      select ${leads.id} from ${leads}
+        where ${leads.sheetCallerId} = ${userId} and ${leads.sheetCalledOn} = ${day}
+    ) x`);
+  const calledToday = Number((calledRows.rows[0] as { n?: unknown } | undefined)?.n ?? 0);
 
   const target = me[0]?.dayTarget ?? me[0]?.target ?? 150;
   const left = fresh.filter((l) => l.assignedAt && l.assignedAt < start).length;
@@ -109,6 +152,7 @@ export async function getQueue(userId: number, day: string) {
   return {
     target,
     callsMade: appMade + sheetMade,
+    calledToday,
     shortfallReason: me[0]?.reason ?? null,
     sections: { savedNotDone, overdue, dueToday, confirm, fresh },
     counts: { callbacks, left, newToday: fresh.length - left },
@@ -127,3 +171,101 @@ export async function setShortfallReason(userId: number, day: string, reason: st
     .values({ userId, date: day, target: u?.target ?? 150, shortfallReason: reason })
     .onConflictDoUpdate({ target: [dailyStats.userId, dailyStats.date], set: { shortfallReason: reason } });
 }
+
+// ---------- "All my leads": every lead she owns, in the same tabs as My queue ----------
+
+
+export const ALL_TABS = [
+  { key: "all", label: "All leads" },
+  ...OUTCOME_TABS.map((t) => ({ key: t.key as string, label: t.label as string })),
+  { key: "done", label: "Marked as done" },
+] as const;
+export type AllTab = (typeof ALL_TABS)[number]["key"];
+export const isAllTab = (t: string | undefined): t is AllTab => ALL_TABS.some((x) => x.key === t);
+
+/** Search: name, mobile (4+ digits) or district. */
+function mineSearch(q: string) {
+  const s = q.trim().slice(0, 100);
+  if (!s) return undefined;
+  const like = `%${s.replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
+  const digits = s.replace(/\D/g, "");
+  return or(
+    sql`coalesce(${leads.consumerName}, ${leads.firstName}, '') ilike ${like}`,
+    sql`coalesce(${districts.name}, ${leads.districtRaw}, '') ilike ${like}`,
+    ...(digits.length >= 4 ? [sql`${leads.mobile} like ${`%${digits}%`}`] : []),
+  );
+}
+
+/** Date filter on All my leads: by the lead's date (import day when the sheet gave none) or the day she last called it. */
+export type DateFilter = { by: "lead" | "called"; from: string | null; to: string | null };
+
+export function dateWhere(d: DateFilter) {
+  if (!d.from && !d.to) return undefined;
+  const col =
+    d.by === "called"
+      ? sql`(${leads.lastCalledAt} at time zone 'Asia/Kolkata')::date`
+      : sql`coalesce(${leads.leadDate}, (${leads.createdAt} at time zone 'Asia/Kolkata')::date)`;
+  return and(d.from ? sql`${col} >= ${d.from}::date` : undefined, d.to ? sql`${col} <= ${d.to}::date` : undefined);
+}
+
+/**
+ * Her leads for "All my leads": every callable lead, plus any lead she has already called even when it is a
+ * repeated sheet row or has no number (those stay out of the queue, but a call made on them must still show).
+ */
+function mineOrCalled(userId: number) {
+  return and(
+    eq(leads.ownerId, userId),
+    or(and(isNotNull(leads.mobile), isNull(leads.repeatOf)), isNotNull(leads.lastCalledAt)),
+  );
+}
+
+export async function getAllMine(userId: number, tab: AllTab, q: string, dates: DateFilter, page: number, size = 100) {
+  const mine = and(mineOrCalled(userId), await inState());
+  const search = and(mineSearch(q), dateWhere(dates));
+  const inTab =
+    tab === "all" ? undefined : tab === "done" ? isNotNull(leads.doneOn) : sql`(${BUCKET}) = ${tab}`;
+
+  const [countRows, list] = await Promise.all([
+    db
+      .select({
+        all: sql<number>`count(*)`.mapWith(Number),
+        switched: sql<number>`count(*) filter (where (${BUCKET}) = 'switched')`.mapWith(Number),
+        again: sql<number>`count(*) filter (where (${BUCKET}) = 'again')`.mapWith(Number),
+        appt: sql<number>`count(*) filter (where (${BUCKET}) = 'appt')`.mapWith(Number),
+        lost: sql<number>`count(*) filter (where (${BUCKET}) = 'lost')`.mapWith(Number),
+        done: sql<number>`count(*) filter (where ${leads.doneOn} is not null)`.mapWith(Number),
+      })
+      .from(leads)
+      .leftJoin(districts, eq(districts.id, leads.districtId))
+      .where(and(mine, search)),
+    db
+      .select(cols)
+      .from(leads)
+      .leftJoin(districts, eq(districts.id, leads.districtId))
+      .where(and(mine, search, inTab))
+      // Next call soonest first (callbacks waiting at the top), then the most recently called.
+      .orderBy(sql`${leads.nextCallAt} asc nulls last`, sql`${leads.lastCalledAt} desc nulls last`, desc(leads.id))
+      .limit(size)
+      .offset((page - 1) * size),
+  ]);
+  const counts = countRows[0] ?? { all: 0, switched: 0, again: 0, appt: 0, lost: 0, done: 0 };
+  return { counts: counts as Record<AllTab, number>, leads: list };
+}
+
+/** Earliest and latest lead date and last-called day among her leads, to pre-fill the date filter on All my leads. */
+export async function myDateRange(userId: number) {
+  const [r] = await db
+    .select({
+      leadMin: sql<string | null>`min(coalesce(${leads.leadDate}, (${leads.createdAt} at time zone 'Asia/Kolkata')::date))::text`,
+      leadMax: sql<string | null>`max(coalesce(${leads.leadDate}, (${leads.createdAt} at time zone 'Asia/Kolkata')::date))::text`,
+      calledMin: sql<string | null>`min((${leads.lastCalledAt} at time zone 'Asia/Kolkata')::date)::text`,
+      calledMax: sql<string | null>`max((${leads.lastCalledAt} at time zone 'Asia/Kolkata')::date)::text`,
+    })
+    .from(leads)
+    .where(and(mineOrCalled(userId), await inState()));
+  return {
+    lead: { from: r?.leadMin ?? null, to: r?.leadMax ?? null },
+    called: { from: r?.calledMin ?? null, to: r?.calledMax ?? null },
+  };
+}
+export type MyDateRange = Awaited<ReturnType<typeof myDateRange>>;

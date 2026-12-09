@@ -65,7 +65,7 @@ export function MasterSheetForm() {
           e.preventDefault();
           check();
         }}
-        className="flex flex-wrap items-end gap-4 rounded-xl border border-zinc-200 bg-white shadow-sm p-4 dark:border-zinc-800"
+        className="flex flex-wrap items-end gap-4 rounded-2xl border border-zinc-100 bg-white shadow-sm p-4 dark:border-zinc-800"
       >
         <label className="block">
           <span className="text-sm font-medium">Raw export files (.xlsx or .csv, several at once)</span>
@@ -115,7 +115,7 @@ export function MasterSheetForm() {
 
       {p && (
         <section className="space-y-4">
-          <div className="overflow-x-auto rounded-xl border border-zinc-200 bg-white shadow-sm dark:border-zinc-800">
+          <div className="overflow-x-auto border border-zinc-100 bg-white shadow-sm dark:border-zinc-800">
             <table className="w-full text-sm">
               <thead className="bg-blue-50/70 text-left text-xs uppercase tracking-wide text-blue-900/70">
                 <tr>
@@ -228,7 +228,7 @@ export function MasterSheetForm() {
 function Stat({ label, value, tone }: { label: string; value: number; tone?: "green" | "red" }) {
   const color = tone === "green" ? "text-green-700" : tone === "red" ? "text-red-600" : "";
   return (
-    <div className="rounded-xl border border-zinc-200 bg-white shadow-sm p-3 dark:border-zinc-800">
+    <div className="rounded-2xl border border-zinc-100 bg-white shadow-sm p-3 dark:border-zinc-800">
       <div className="text-xs uppercase tracking-wide text-zinc-500">{label}</div>
       <div className={`mt-1 text-2xl font-semibold tabular-nums ${color}`}>{n(value)}</div>
     </div>
@@ -238,7 +238,7 @@ function Stat({ label, value, tone }: { label: string; value: number; tone?: "gr
 function Alert({ tone, children }: { tone: "red" | "green"; children: React.ReactNode }) {
   const cls = tone === "red" ? "border-red-200 bg-red-50 text-red-800" : "border-green-200 bg-green-50 text-green-800";
   return (
-    <p role={tone === "red" ? "alert" : "status"} className={`rounded-md border px-4 py-3 text-sm ${cls}`}>
+    <p role={tone === "red" ? "alert" : "status"} className={`rounded-md border px-3 py-2 text-sm ${cls}`}>
       {children}
     </p>
   );
@@ -259,7 +259,7 @@ function TabBtn({ on, onClick, children }: { on: boolean; onClick: () => void; c
 function Table({ head, rows, more = 0 }: { head: string[]; rows: React.ReactNode[][]; more?: number }) {
   if (!rows.length) return <p className="text-sm text-zinc-500">None.</p>;
   return (
-    <div className="overflow-x-auto rounded-xl border border-zinc-200 bg-white shadow-sm dark:border-zinc-800">
+    <div className="overflow-x-auto border border-zinc-100 bg-white shadow-sm dark:border-zinc-800">
       <table className="w-full text-sm">
         <thead className="bg-blue-50/70 text-left text-xs uppercase tracking-wide text-blue-900/70">
           <tr>
