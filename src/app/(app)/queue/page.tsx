@@ -63,12 +63,6 @@ async function Body({ searchParams }: { searchParams: SP }) {
             <h1 className="mt-1 text-2xl font-semibold tracking-tight text-zinc-900">{owner.name}&apos;s list</h1>
             <p className="text-sm text-zinc-500">What she has to call today, in her order. You are viewing it; nothing here changes her list.</p>
           </div>
-          <Link
-            href={`/assign/assigned?user=${owner.id}`}
-            className="btn-ghost"
-          >
-            Leads given to her today →
-          </Link>
         </div>
       )}
       {/* Target card: one row */}

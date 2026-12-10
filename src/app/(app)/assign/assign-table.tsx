@@ -168,7 +168,6 @@ export function AssignTable({
                 "Now",
                 "Daily target",
                 "Yesterday",
-                "Already in list",
                 "Given today",
                 "New leads to give",
                 "Her districts",
@@ -245,20 +244,11 @@ export function AssignTable({
                     {r.yesterday.made} / {r.yesterday.target}
                   </td>
                   <td className={`${cell} tabular-nums`}>
-                    <Link
-                      href={`/queue?user=${r.id}`}
-                      className="font-medium text-blue-600 hover:underline"
-                      title={`Open ${r.name}'s list`}
-                    >
-                      {r.alreadyInList}
-                    </Link>
-                  </td>
-                  <td className={`${cell} tabular-nums`}>
                     {r.newToday > 0 ? (
                       <Link
-                        href={`/assign/assigned?user=${r.id}`}
+                        href={`/queue?user=${r.id}`}
                         className="font-medium text-blue-600 hover:underline"
-                        title="See the leads"
+                        title={`Open ${r.name}'s list`}
                       >
                         {r.newToday}
                       </Link>
