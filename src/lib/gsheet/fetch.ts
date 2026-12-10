@@ -72,7 +72,7 @@ export async function planFetch(sheet: SheetRows, today = istDate()): Promise<Fe
   const all = await db
     .select({
       id: leads.id, mobile: leads.mobile, sheetRow: leads.sheetRow, status: leads.status, ownerId: leads.ownerId, nextCallAt: leads.nextCallAt,
-      sheetStage: leads.sheetStage, sheetCalledOn: leads.sheetCalledOn, segment: leads.segment, address: leads.address,
+      sheetStage: leads.sheetStage, sheetCalledOn: leads.sheetCalledOn, sheetCallerId: leads.sheetCallerId, segment: leads.segment, address: leads.address,
       lastCalledAt: leads.lastCalledAt, lastOutcome: leads.lastOutcome, repeatOf: leads.repeatOf,
     })
     .from(leads);
@@ -199,6 +199,8 @@ export async function planFetch(sheet: SheetRows, today = istDate()): Promise<Fe
     const set: LeadUpdate["set"] = {};
     const calledChanged = !!called && called !== (L.sheetCalledOn ?? "");
     const stageChanged = stage !== (L.sheetStage ?? "");
+    // Same call date, but the sheet now names another telecaller for it (a corrected name): credit the call to her.
+    const callerChanged = !calledChanged && !!called && !!owner && owner !== L.sheetCallerId;
     const ownerChanged = !!owner && owner !== L.ownerId && !seen.includes(`telecaller ${tcRaw}`);
     const fuChanged = !!fu && !seen.includes(`follow-up "${fu}"`);
     const remChanged = !!rem && !seen.includes(`remarks: "${rem}"`);
@@ -214,7 +216,7 @@ export async function planFetch(sheet: SheetRows, today = istDate()): Promise<Fe
     const crmDay0 = crmCall.get(L.id);
     const outcome = sheetDay0 && !(crmDay0 && crmDay0 >= sheetDay0) ? sheetOutcome(stage, rem) : null;
     const outcomeChanged = !!outcome && outcome !== L.lastOutcome;
-    if (!calledChanged && !stageChanged && !ownerChanged && !fuChanged && !remChanged && !segChanged && !apptReallyChanged && !numberAdded && !outcomeChanged) continue;
+    if (!calledChanged && !callerChanged && !stageChanged && !ownerChanged && !fuChanged && !remChanged && !segChanged && !apptReallyChanged && !numberAdded && !outcomeChanged) continue;
     if (outcomeChanged) {
       ch.push({ field: "Outcome", from: L.lastOutcome ?? "", to: outcome! });
       set.lastOutcome = outcome;
@@ -233,6 +235,10 @@ export async function planFetch(sheet: SheetRows, today = istDate()): Promise<Fe
       set.sheetCalledOn = called;
       set.sheetCallerId = owner ?? null;
       if (!L.lastCalledAt || L.lastCalledAt < atHour(called, 12)) set.lastCalledAt = atHour(called, 12);
+    }
+    if (callerChanged) {
+      ch.push({ field: "Called by (sheet)", from: nameOf.get(L.sheetCallerId ?? -1) ?? "", to: tcName(tcRaw) });
+      set.sheetCallerId = owner;
     }
     if (stageChanged) { ch.push({ field: "Stage (sheet)", from: L.sheetStage ?? "", to: stage }); set.sheetStage = stage || null; }
     if (segChanged) { ch.push({ field: "Segment", from: L.segment ?? "", to: seg }); set.segment = seg; }
