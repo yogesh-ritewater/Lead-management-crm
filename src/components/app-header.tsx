@@ -35,6 +35,7 @@ export async function AppHeader() {
           { href: "/admin/users", label: "Users", hint: "Logins, roles, passwords" },
           { href: "/admin/states", label: "States and districts", hint: "Add states and their districts" },
           { href: "/admin/lists", label: "Dropdown lists", hint: "Lead sources, reasons, slots" },
+          { href: "/admin/log", label: "Activity log", hint: "Who did what, day by day" },
         ]
       : [];
 
