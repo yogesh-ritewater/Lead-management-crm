@@ -330,29 +330,6 @@ export function AssignTable({
       )}
 
       <div className="flex flex-wrap items-center justify-end gap-x-3 gap-y-2">
-        <span className="mr-auto inline-flex min-w-0 flex-1 basis-96 items-center gap-2 text-sm text-zinc-600">
-          <svg
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth={1.8}
-            className="h-5 w-5 shrink-0 text-zinc-500"
-            aria-hidden
-          >
-            <circle cx="12" cy="12" r="9" />
-            <path d="M12 11v5M12 8h.01" strokeLinecap="round" />
-          </svg>
-          <span>
-            Given in blocks, newest first, in this table&apos;s order. Someone with
-            districts set gets only her districts&apos; leads and unmapped ones.{" "}
-            <Link
-              href="/assign/districts"
-              className="font-medium text-blue-600 hover:underline"
-            >
-              Set districts
-            </Link>
-          </span>
-        </span>
         <span className="text-sm text-zinc-600">
           {n(total)} of {n(avail.total)} available {rangeLabel(range)}
         </span>
