@@ -2,16 +2,18 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { BackLink, LeadPager } from "@/components/back-link";
 import { notFound } from "next/navigation";
-import { Suspense } from "react";
 import { Alert, n } from "@/components/ui";
 import { getLeadDetail } from "@/lib/calls/service";
 import { requireUser } from "@/lib/dal";
 import { addWorkDays, formatDay, istDate } from "@/lib/day";
 import { CallForm, FixNumber, ManagerTools } from "./call-form";
 import { Presence } from "./presence";
-import { PageSkeleton } from "@/components/page-skeleton";
 
 export const metadata: Metadata = { title: "Lead · Rite Solar Lead CRM" };
+
+// Moving to the next lead waits for it on the current page (no loading screen in between); the loading
+// boundary is in ../layout.tsx and only shows when a lead is first opened.
+export const instant = false;
 
 type Params = Promise<{ id: string }>;
 type SP = Promise<{ from?: string }>;
@@ -19,9 +21,8 @@ type SP = Promise<{ from?: string }>;
 export default function LeadPage({ params, searchParams }: { params: Params; searchParams: SP }) {
   return (
     <main className="mx-auto w-full max-w-7xl px-6 pb-6">
-      <Suspense fallback={<PageSkeleton />}>
-        <Body params={params} searchParams={searchParams} />
-      </Suspense>
+      {/* Loading boundary: in ../layout.tsx, so moving to the next lead keeps this one on screen. */}
+      <Body params={params} searchParams={searchParams} />
     </main>
   );
 }

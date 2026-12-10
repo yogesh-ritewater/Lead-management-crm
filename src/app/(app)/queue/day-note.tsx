@@ -18,7 +18,7 @@ export function DayNote({ note, past }: { note: string | null; past: { day: stri
 
   return (
     <>
-      <button type="button" className="btn-ghost" onClick={() => ref.current?.showModal()}>
+      <button type="button" className="btn-ghost px-3 text-xs xl:text-sm" onClick={() => ref.current?.showModal()}>
         📝 Daily report{current ? " ✓" : ""}
       </button>
       <dialog

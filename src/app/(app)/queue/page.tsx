@@ -96,26 +96,28 @@ async function Body({ searchParams }: { searchParams: SP }) {
         </p>
       )}
 
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="tabs">
+      {/* One row: tabs on the left, buttons on the right. Text and padding shrink on narrower screens so it
+          still fits; only a phone-sized screen lets the buttons drop under the tabs. */}
+      <div className="flex flex-wrap items-center justify-between gap-2 lg:flex-nowrap">
+        <div className="tabs min-w-0 lg:flex-nowrap">
           {tabs.map((t) => (
             <Link
               key={t.key}
               href={link(t.key)}
-              className={`tab ${tab === t.key ? "tab-on" : ""}`}
+              className={`tab px-2 text-xs xl:px-2.5 xl:text-[13px] 2xl:px-3 2xl:text-sm ${tab === t.key ? "tab-on" : ""}`}
             >
               {t.label} ({t.count})
             </Link>
           ))}
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex shrink-0 items-center gap-2">
           <a
             href={`/queue/export?${new URLSearchParams({ tab, ...(owner ? { user: String(owner.id) } : {}) })}`}
             download
-            className="btn-ghost"
+            className="btn-ghost px-3 text-xs xl:text-sm"
             title="Download this tab as an Excel file"
           >
-            ⬇ Export Excel
+            ⬇ Excel
           </a>
           {!owner && <DayNote note={q.shortfallReason} past={past} />}
         </div>
