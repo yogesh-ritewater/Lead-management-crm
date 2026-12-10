@@ -200,8 +200,9 @@ export type Picked = { byUser: Map<number, number[]>; own: Map<number, number> }
  * With lock = true the rows are locked (SKIP LOCKED) so two managers never pick the same lead.
  */
 /**
- * Assigning again on the same day: the leads given to these people today that they have not called yet.
+ * "Clear today's leads, then assign": the leads given to these people today that they have not called yet.
  * They are taken back first (see clearToday) and go into the pool again, so the fresh set may include them.
+ * With "Assign more" nothing is cleared and the new leads are added on top.
  */
 function redoToday(userIds: number[]) {
   return sql`owner_id = any(${intArray(userIds)}) and status = 'New' and attempts = 0 and last_called_at is null
@@ -228,7 +229,14 @@ async function clearToday(tx: Tx, userIds: number[], actorId: number) {
   return back.length;
 }
 
-async function pick(tx: Tx, plan: PlanItem[], range: DateRange, lock: boolean, stateId: number | null): Promise<Picked> {
+async function pick(
+  tx: Tx,
+  plan: PlanItem[],
+  range: DateRange,
+  lock: boolean,
+  stateId: number | null,
+  clearUsers: number[] = [],
+): Promise<Picked> {
   const wanted = plan.filter((p) => p.count > 0);
   const byUser = new Map<number, number[]>(wanted.map((p) => [p.userId, []]));
   const own = new Map<number, number>(wanted.map((p) => [p.userId, 0]));
@@ -246,7 +254,7 @@ async function pick(tx: Tx, plan: PlanItem[], range: DateRange, lock: boolean, s
     // A lead with no lead date counts as unmapped (no district), so it is shared out in turn.
     await tx.execute<{ id: number; district_id: number | null }>(sql`
       select id, case when lead_date is null then null else district_id end as district_id from leads
-      where (owner_id is null or (${redoToday(ids)}))
+      where (owner_id is null ${clearUsers.length ? sql`or (${redoToday(clearUsers)})` : sql``})
         and status = 'New' and mobile is not null and repeat_of is null
         ${range.from ? sql`and (lead_date >= ${range.from} or lead_date is null)` : sql``}
         ${range.to ? sql`and (lead_date <= ${range.to} or lead_date is null)` : sql``}
@@ -300,24 +308,29 @@ async function give(tx: Tx, byUser: Map<number, number[]>, actorId: number, rang
 }
 
 /** Assigns a plan in full, or throws AssignError and assigns nothing. */
-export async function assignLeads(plan: PlanItem[], range: DateRange, actorId: number) {
+export async function assignLeads(plan: PlanItem[], range: DateRange, actorId: number, clearUsers: number[] = []) {
   const sid = await currentStateId();
   return db.transaction(async (tx) => {
-    const p = await pick(tx, plan, range, true, sid);
-    await clearToday(tx, [...p.byUser.keys()], actorId);
+    const p = await pick(tx, plan, range, true, sid, clearUsers);
+    await clearToday(tx, clearUsers, actorId);
     return { given: await give(tx, p.byUser, actorId, range, sid), own: p.own };
   });
 }
 
 /** Assigns exactly the leads the manager saw in the preview, or throws AssignError and assigns nothing. */
-export async function assignExact(lists: { userId: number; leadIds: number[] }[], range: DateRange, actorId: number) {
+export async function assignExact(
+  lists: { userId: number; leadIds: number[] }[],
+  range: DateRange,
+  actorId: number,
+  clearUsers: number[] = [],
+) {
   const sid = await currentStateId();
   return db.transaction(async (tx) => {
     const ids = lists.flatMap((l) => l.leadIds);
     // Lock the rows first, so a second manager waits instead of racing.
     if (ids.length) await tx.execute(sql`select id from leads where id = any(${intArray(ids)}) for update`);
-    // Assigning again today: everyone in the preview first gives back today's uncalled leads.
-    await clearToday(tx, lists.map((l) => l.userId), actorId);
+    // "Clear today's leads, then assign": those people first give back today's uncalled leads.
+    await clearToday(tx, clearUsers, actorId);
     return give(tx, new Map(lists.map((l) => [l.userId, l.leadIds])), actorId, range, sid);
   });
 }
@@ -332,9 +345,9 @@ export type PreviewLead = {
 };
 
 /** The leads a plan would give each person, without assigning anything. */
-export async function previewLeads(plan: PlanItem[], range: DateRange) {
+export async function previewLeads(plan: PlanItem[], range: DateRange, clearUsers: number[] = []) {
   const sid = await currentStateId();
-  const { byUser, own } = await db.transaction(async (tx) => pick(tx, plan, range, false, sid));
+  const { byUser, own } = await db.transaction(async (tx) => pick(tx, plan, range, false, sid, clearUsers));
   const ids = [...byUser.values()].flat();
   const rows = ids.length
     ? await db

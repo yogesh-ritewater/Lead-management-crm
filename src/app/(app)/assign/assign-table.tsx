@@ -63,6 +63,11 @@ export function AssignTable({
     Object.fromEntries(rows.map((r) => [r.id, String(r.toGive)]));
   const [give, setGive] = useState<Record<number, string>>(suggested);
   // When the server sends fresh numbers (after assigning, leave, take-back…), reset the boxes but keep the message.
+  // Someone who already got leads today: the manager picks, once per person, "clear today's leads, then
+  // assign" or "assign more" (added on top). Asked in a popup when she clicks that person's box.
+  const [choice, setChoice] = useState<Record<number, "clear" | "more">>({});
+  const [asking, setAsking] = useState<PlanRow | null>(null);
+  const clearUsers = () => rows.filter((r) => choice[r.id] === "clear").map((r) => r.id);
   const [seenRows, setSeenRows] = useState(rows);
   if (seenRows !== rows) {
     setSeenRows(rows);
@@ -104,7 +109,7 @@ export function AssignTable({
 
   const openPreview = () =>
     start(async () => {
-      const res = await previewAssign(entries(), range.from, range.to);
+      const res = await previewAssign(entries(), range.from, range.to, clearUsers());
       if (res.kind === "error")
         return setMsg({
           tone: "red",
@@ -126,6 +131,7 @@ export function AssignTable({
           })),
           range.from,
           range.to,
+          clearUsers(),
         ),
       ),
     );
@@ -138,13 +144,6 @@ export function AssignTable({
 
   return (
     <div className="mt-4 space-y-4">
-      {rows.some((r) => r.uncalledToday > 0) && (
-        <Alert tone="amber">
-          You have already assigned today&apos;s leads ({rows.reduce((a, r) => a + r.uncalledToday, 0).toLocaleString("en-IN")} not
-          called yet). To assign more, type the numbers and assign again: it first clears today&apos;s uncalled leads
-          for those telecallers, then gives the fresh set. Leads she has already called stay with her.
-        </Alert>
-      )}
       {msg && (
         <Alert tone={msg.tone}>
           {msg.text}
@@ -264,6 +263,7 @@ export function AssignTable({
                       disabled={r.onLeave}
                       aria-label={`New leads to give ${r.name}`}
                       aria-invalid={bad}
+                      onFocus={() => r.newToday > 0 && !choice[r.id] && setAsking(r)}
                       onChange={(e) =>
                         setGive({ ...give, [r.id]: e.target.value })
                       }
@@ -273,6 +273,16 @@ export function AssignTable({
                           : "border-zinc-300 bg-white"
                       }`}
                     />
+                    {choice[r.id] && (
+                      <button
+                        type="button"
+                        onClick={() => setAsking(r)}
+                        className="ml-2 text-xs text-blue-700 hover:underline"
+                        title="Change"
+                      >
+                        {choice[r.id] === "clear" ? "Clear first" : "Add more"}
+                      </button>
+                    )}
                   </td>
                   <td
                     className={`${cell} max-w-48 truncate`}
@@ -355,6 +365,16 @@ export function AssignTable({
         </button>
       </div>
 
+      {asking && (
+        <AgainDialog
+          row={asking}
+          onPick={(c) => {
+            setChoice({ ...choice, [asking.id]: c });
+            setAsking(null);
+          }}
+          onClose={() => setAsking(null)}
+        />
+      )}
       {preview && (
         <PreviewDialog
           lists={preview}
@@ -635,6 +655,62 @@ function PreviewDialog({
                 : `Assign these ${total.toLocaleString("en-IN")} leads`}
             </button>
           </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/** Clicking the leads box of someone who already got leads today: clear today's uncalled leads first, or add more. */
+function AgainDialog({
+  row,
+  onPick,
+  onClose,
+}: {
+  row: PlanRow;
+  onPick: (c: "clear" | "more") => void;
+  onClose: () => void;
+}) {
+  const called = row.newToday - row.uncalledToday;
+  return (
+    <div
+      role="dialog"
+      aria-modal
+      className="fixed inset-0 z-30 flex items-center justify-center bg-black/40 p-4"
+      onClick={(e) => e.target === e.currentTarget && onClose()}
+    >
+      <div className="w-full max-w-md rounded-xl bg-white p-5 shadow-xl">
+        <h2 className="text-lg font-semibold">{row.name} already got leads today</h2>
+        <ul className="mt-3 space-y-1 text-sm text-zinc-700">
+          <li>
+            Given today: <b>{row.newToday}</b>
+          </li>
+          <li>
+            Not called yet: <b>{row.uncalledToday}</b>
+          </li>
+          <li>
+            Already called: <b>{Math.max(0, called)}</b> (these stay with her either way)
+          </li>
+        </ul>
+        <p className="mt-3 text-sm text-zinc-600">
+          <b>Clear and assign</b>: today&apos;s {row.uncalledToday} uncalled leads go back to Unassigned, then she gets
+          the number you type as a fresh set.
+          <br />
+          <b>Assign more</b>: she keeps today&apos;s leads and gets the new ones on top.
+        </p>
+        <div className="mt-5 flex flex-wrap justify-end gap-2">
+          <button
+            type="button"
+            className="btn-ghost"
+            disabled={row.uncalledToday === 0}
+            title={row.uncalledToday === 0 ? "Nothing to clear: she has called all of today's leads" : undefined}
+            onClick={() => onPick("clear")}
+          >
+            Clear today&apos;s old leads, then assign
+          </button>
+          <button type="button" className="btn" onClick={() => onPick("more")}>
+            Assign more
+          </button>
         </div>
       </div>
     </div>

@@ -93,14 +93,23 @@ function doneMessage(
 }
 
 /** The exact leads each person would get, so the manager can check them before assigning. */
-export async function previewAssign(entries: Entry[], from: string | null, to: string | null): Promise<PreviewResult> {
+/** Only active telecallers' ids, from the people the manager chose "Clear today's leads, then assign" for. */
+const cleanIds = (ids: unknown) => (Array.isArray(ids) ? ids.filter((x): x is number => Number.isInteger(x) && x > 0) : []);
+
+export async function previewAssign(
+  entries: Entry[],
+  from: string | null,
+  to: string | null,
+  clearUsers: number[] = [],
+): Promise<PreviewResult> {
   await requireUser("manager", "admin");
   const c = await checked(entries, from, to);
   if (!c.ok) return { kind: "error", errors: c.errors };
   const items = toItems(c.asks);
   if (!items.length) return { kind: "error", errors: ["Type how many leads to give before previewing."] };
   try {
-    const lists = await previewLeads(items, c.range);
+    const clear = cleanIds(clearUsers).filter((id) => c.plan.some((p) => p.row.id === id));
+    const lists = await previewLeads(items, c.range, clear);
     return {
       kind: "preview",
       lists: lists.map((l) => {
@@ -112,8 +121,8 @@ export async function previewAssign(entries: Entry[], from: string | null, to: s
           own: l.own,
           asked: items.find((i) => i.userId === l.userId)?.count ?? 0,
           // Today's uncalled leads are taken back before the fresh set is given.
-          wouldHave: p.row.alreadyInList - p.row.uncalledToday + p.row.callsMade + l.leads.length,
-          clears: p.row.uncalledToday,
+          wouldHave: p.row.alreadyInList - (clear.includes(l.userId) ? p.row.uncalledToday : 0) + p.row.callsMade + l.leads.length,
+          clears: clear.includes(l.userId) ? p.row.uncalledToday : 0,
           target: p.row.target,
           leads: l.leads,
         };
@@ -126,7 +135,12 @@ export async function previewAssign(entries: Entry[], from: string | null, to: s
 }
 
 /** Assigns exactly the previewed leads. Refused in full if any of them was taken or changed since the preview. */
-export async function assignPreviewed(lists: { userId: number; leadIds: number[] }[], from: string | null, to: string | null) {
+export async function assignPreviewed(
+  lists: { userId: number; leadIds: number[] }[],
+  from: string | null,
+  to: string | null,
+  clearUsers: number[] = [],
+) {
   const me = await requireUser("manager", "admin");
   const { range, error } = readRange(from, to);
   if (error) return { kind: "error", errors: [error] } satisfies AssignResult;
@@ -140,7 +154,8 @@ export async function assignPreviewed(lists: { userId: number; leadIds: number[]
   }
   if (errors.length) return { kind: "error", errors: [...new Set(errors)] } satisfies AssignResult;
   try {
-    const given = await assignExact(lists, range, me.id);
+    const clear = cleanIds(clearUsers).filter((id) => rows.some((r) => r.id === id));
+    const given = await assignExact(lists, range, me.id, clear);
     return doneMessage(given, new Map(rows.map((r) => [r.id, r.name])));
   } catch (e) {
     if (e instanceof AssignError) {
