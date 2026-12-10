@@ -129,7 +129,8 @@ export async function getQueue(userId: number, day: string) {
     db.$count(leads, and(eq(leads.sheetCallerId, userId), eq(leads.sheetCalledOn, day))),
   ]);
 
-  const done = touched.filter((l) => l.doneOn === day);
+  // Marked as done = every lead she called today, whatever the outcome.
+  const done = touched;
   const savedNotDone = touched.filter((l) => l.doneOn !== day);
   const tabs = OUTCOME_TABS.map((t) => ({ ...t, leads: touched.filter((l) => l.bucket === t.key) }));
 
@@ -235,11 +236,14 @@ function mineOrCalled(userId: number) {
   );
 }
 
+/** Marked as done on All my leads: every lead she has called (in the app or in the sheet), whatever the outcome. */
+const CALLED = sql`(${leads.lastCalledAt} is not null or ${leads.sheetCalledOn} is not null or ${leads.doneOn} is not null)`;
+
 export async function getAllMine(userId: number, tab: AllTab, q: string, dates: DateFilter, page: number, size = 100) {
   const mine = and(mineOrCalled(userId), await inState());
   const search = and(mineSearch(q), dateWhere(dates));
   const inTab =
-    tab === "all" ? undefined : tab === "done" ? isNotNull(leads.doneOn) : sql`(${BUCKET}) = ${tab}`;
+    tab === "all" ? undefined : tab === "done" ? CALLED : sql`(${BUCKET}) = ${tab}`;
 
   const [countRows, list] = await Promise.all([
     db
@@ -249,7 +253,7 @@ export async function getAllMine(userId: number, tab: AllTab, q: string, dates: 
         again: sql<number>`count(*) filter (where (${BUCKET}) = 'again')`.mapWith(Number),
         appt: sql<number>`count(*) filter (where (${BUCKET}) = 'appt')`.mapWith(Number),
         lost: sql<number>`count(*) filter (where (${BUCKET}) = 'lost')`.mapWith(Number),
-        done: sql<number>`count(*) filter (where ${leads.doneOn} is not null)`.mapWith(Number),
+        done: sql<number>`count(*) filter (where ${CALLED})`.mapWith(Number),
       })
       .from(leads)
       .leftJoin(districts, eq(districts.id, leads.districtId))
