@@ -17,7 +17,6 @@ import {
   currentCalls,
   previewAssign,
   shareTheirCallbacks,
-  takeBackLeads,
   updateTarget,
   type AssignResult,
   type PreviewResult,
@@ -94,10 +93,8 @@ export function AssignTable({
   const blocked = busy || total === 0 || errors.length > 0;
 
   const entries = () => rows.map((r) => ({ userId: r.id, give: count(r) }));
-  // The last column only holds ↩ take back / ⇄ share buttons; leave it out when nobody has one.
-  const hasActions = rows.some(
-    (r) => r.leftFromYesterday > 0 || (r.onLeave && r.callbacks > 0),
-  );
+  // The last column only holds the ⇄ share-callbacks button (someone on leave); leave it out when nobody has one.
+  const hasActions = rows.some((r) => r.onLeave && r.callbacks > 0);
 
   const show = (res: AssignResult) => {
     if (res.kind === "error")
@@ -310,22 +307,6 @@ export function AssignTable({
                   </td>
                   {hasActions && (
                     <td className={`${cell} space-x-1`}>
-                      {r.leftFromYesterday > 0 && (
-                        <button
-                          disabled={busy}
-                          title={`Take back ${r.leftFromYesterday} uncalled new leads (back to Unassigned)`}
-                          onClick={() =>
-                            act(
-                              () => takeBackLeads(r.id),
-                              (v) =>
-                                `Took back ${v} uncalled new leads from ${r.name}.`,
-                            )
-                          }
-                          className={smallBtn}
-                        >
-                          ↩ {r.leftFromYesterday}
-                        </button>
-                      )}
                       {r.onLeave && r.callbacks > 0 && (
                         <button
                           disabled={busy}
