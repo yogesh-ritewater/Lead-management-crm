@@ -138,6 +138,13 @@ export function AssignTable({
 
   return (
     <div className="mt-4 space-y-4">
+      {rows.some((r) => r.uncalledToday > 0) && (
+        <Alert tone="amber">
+          You have already assigned today&apos;s leads ({rows.reduce((a, r) => a + r.uncalledToday, 0).toLocaleString("en-IN")} not
+          called yet). To assign more, type the numbers and assign again: it first clears today&apos;s uncalled leads
+          for those telecallers, then gives the fresh set. Leads she has already called stay with her.
+        </Alert>
+      )}
       {msg && (
         <Alert tone={msg.tone}>
           {msg.text}
@@ -494,6 +501,16 @@ function PreviewDialog({
             Check the list, then click Assign. Nothing is assigned yet. Lead
             date {rangeLabel(range)}. Each lead appears in one list only.
           </p>
+          {lists.some((l) => l.clears > 0) && (
+            <p className="mt-2 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-800">
+              Assigning again today: first clears today&apos;s uncalled leads (
+              {lists
+                .filter((l) => l.clears > 0)
+                .map((l) => `${l.name} ${l.clears}`)
+                .join(", ")}
+              ), then gives these lists. Leads already called stay with her.
+            </p>
+          )}
           {lists.some((l) => l.wouldHave > l.target) && (
             <p className="mt-2 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">
               Over the daily target:{" "}

@@ -29,7 +29,7 @@ export type PreviewResult =
   | { kind: "error"; errors: string[] }
   | {
       kind: "preview";
-      lists: { userId: number; name: string; districts: string[]; own: number; asked: number; wouldHave: number; target: number; leads: PreviewLead[] }[];
+      lists: { userId: number; name: string; districts: string[]; own: number; asked: number; wouldHave: number; clears: number; target: number; leads: PreviewLead[] }[];
     };
 
 /**
@@ -111,7 +111,9 @@ export async function previewAssign(entries: Entry[], from: string | null, to: s
           districts: p.row.districts,
           own: l.own,
           asked: items.find((i) => i.userId === l.userId)?.count ?? 0,
-          wouldHave: p.row.alreadyInList + p.row.callsMade + l.leads.length,
+          // Today's uncalled leads are taken back before the fresh set is given.
+          wouldHave: p.row.alreadyInList - p.row.uncalledToday + p.row.callsMade + l.leads.length,
+          clears: p.row.uncalledToday,
           target: p.row.target,
           leads: l.leads,
         };
