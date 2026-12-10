@@ -73,7 +73,7 @@ export async function planFetch(sheet: SheetRows, today = istDate()): Promise<Fe
     .select({
       id: leads.id, mobile: leads.mobile, sheetRow: leads.sheetRow, status: leads.status, ownerId: leads.ownerId, nextCallAt: leads.nextCallAt,
       sheetStage: leads.sheetStage, sheetCalledOn: leads.sheetCalledOn, sheetCallerId: leads.sheetCallerId, segment: leads.segment, address: leads.address,
-      lastCalledAt: leads.lastCalledAt, lastOutcome: leads.lastOutcome, repeatOf: leads.repeatOf,
+      lastCalledAt: leads.lastCalledAt, lastOutcome: leads.lastOutcome, repeatOf: leads.repeatOf, doneOn: leads.doneOn,
     })
     .from(leads);
   const byRow = new Map(all.filter((l) => l.sheetRow != null).map((l) => [l.sheetRow!, l]));
@@ -201,7 +201,12 @@ export async function planFetch(sheet: SheetRows, today = istDate()): Promise<Fe
     const stageChanged = stage !== (L.sheetStage ?? "");
     // Same call date, but the sheet now names another telecaller for it (a corrected name): credit the call to her.
     const callerChanged = !calledChanged && !!called && !!owner && owner !== L.sheetCallerId;
-    const ownerChanged = !!owner && owner !== L.ownerId && !seen.includes(`telecaller ${tcRaw}`);
+    // A call the sheet dates today belongs to the telecaller who made it, even if the lead was given to someone
+    // else in the app after the sheet first named her (otherwise it shows in the wrong person's list).
+    const ownerChanged = !!owner && owner !== L.ownerId && (!seen.includes(`telecaller ${tcRaw}`) || called === today);
+    // The calling cells were emptied in the sheet (no date, telecaller or stage) though the row still has its
+    // number: the call no longer counts. A call saved in the app is kept.
+    const calledCleared = !called && !tcRaw && !stage && !!x.mobile && !!L.sheetCalledOn && !crmCall.get(L.id);
     const fuChanged = !!fu && !seen.includes(`follow-up "${fu}"`);
     const remChanged = !!rem && !seen.includes(`remarks: "${rem}"`);
     const segChanged = !!seg && seg !== (L.segment ?? "");
@@ -216,7 +221,7 @@ export async function planFetch(sheet: SheetRows, today = istDate()): Promise<Fe
     const crmDay0 = crmCall.get(L.id);
     const outcome = sheetDay0 && !(crmDay0 && crmDay0 >= sheetDay0) ? sheetOutcome(stage, rem) : null;
     const outcomeChanged = !!outcome && outcome !== L.lastOutcome;
-    if (!calledChanged && !callerChanged && !stageChanged && !ownerChanged && !fuChanged && !remChanged && !segChanged && !apptReallyChanged && !numberAdded && !outcomeChanged) continue;
+    if (!calledChanged && !calledCleared && !callerChanged && !stageChanged && !ownerChanged && !fuChanged && !remChanged && !segChanged && !apptReallyChanged && !numberAdded && !outcomeChanged) continue;
     if (outcomeChanged) {
       ch.push({ field: "Outcome", from: L.lastOutcome ?? "", to: outcome! });
       set.lastOutcome = outcome;
@@ -235,6 +240,13 @@ export async function planFetch(sheet: SheetRows, today = istDate()): Promise<Fe
       set.sheetCalledOn = called;
       set.sheetCallerId = owner ?? null;
       if (!L.lastCalledAt || L.lastCalledAt < atHour(called, 12)) set.lastCalledAt = atHour(called, 12);
+    }
+    if (calledCleared) {
+      ch.push({ field: "Called on (sheet)", from: dmy(L.sheetCalledOn!), to: "(erased in the sheet)" });
+      set.sheetCalledOn = null;
+      set.sheetCallerId = null;
+      set.lastCalledAt = null;
+      if (L.doneOn === L.sheetCalledOn) { set.doneOn = null; set.doneBy = null; }
     }
     if (callerChanged) {
       ch.push({ field: "Called by (sheet)", from: nameOf.get(L.sheetCallerId ?? -1) ?? "", to: tcName(tcRaw) });
