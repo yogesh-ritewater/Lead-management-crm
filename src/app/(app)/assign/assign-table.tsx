@@ -16,7 +16,6 @@ import {
   assignPreviewed,
   currentCalls,
   previewAssign,
-  shareTheirCallbacks,
   updateTarget,
   type AssignResult,
   type PreviewResult,
@@ -24,8 +23,6 @@ import {
 
 type Preview = Extract<PreviewResult, { kind: "preview" }>["lists"];
 
-const smallBtn =
-  "rounded-md border border-zinc-300 px-2 py-1 text-xs hover:bg-zinc-100 disabled:opacity-50";
 // Assign today's table: white card, soft lines, compact cells.
 const card =
   "overflow-x-auto border border-zinc-100 bg-white shadow-sm";
@@ -93,8 +90,6 @@ export function AssignTable({
   const blocked = busy || total === 0 || errors.length > 0;
 
   const entries = () => rows.map((r) => ({ userId: r.id, give: count(r) }));
-  // The last column only holds the ⇄ share-callbacks button (someone on leave); leave it out when nobody has one.
-  const hasActions = rows.some((r) => r.onLeave && r.callbacks > 0);
 
   const show = (res: AssignResult) => {
     if (res.kind === "error")
@@ -170,7 +165,6 @@ export function AssignTable({
                 "Her districts",
                 "Calls made",
                 "Progress",
-                ...(hasActions ? [""] : []),
               ].map((h) => (
                 <th
                   key={h}
@@ -272,11 +266,6 @@ export function AssignTable({
                           : "border-zinc-300 bg-white"
                       }`}
                     />
-                    {r.callbacks >= r.target && !r.onLeave && (
-                      <span className="ml-2 text-xs text-zinc-500">
-                        callbacks fill {r.target}
-                      </span>
-                    )}
                   </td>
                   <td
                     className={`${cell} max-w-48 truncate`}
@@ -305,26 +294,6 @@ export function AssignTable({
                       />
                     </div>
                   </td>
-                  {hasActions && (
-                    <td className={`${cell} space-x-1`}>
-                      {r.onLeave && r.callbacks > 0 && (
-                        <button
-                          disabled={busy}
-                          title={`Share her ${r.overdue + r.dueToday} callbacks with the others`}
-                          onClick={() =>
-                            act(
-                              () => shareTheirCallbacks(r.id),
-                              (v) =>
-                                `Shared ${v} of ${r.name}'s callbacks with the others.`,
-                            )
-                          }
-                          className={smallBtn}
-                        >
-                          ⇄ {r.overdue + r.dueToday}
-                        </button>
-                      )}
-                    </td>
-                  )}
                 </tr>
               );
             })}

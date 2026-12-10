@@ -114,7 +114,8 @@ export async function getPlan(day: string): Promise<{ rows: PlanRow[]; unassigne
     const alreadyInList = callbacks + leftFromYesterday + newToday;
     const callsMade = c?.today ?? 0;
     const onLeave = today?.onLeave ?? false;
-    const room = Math.max(0, t.target - callsMade - alreadyInList);
+    // Callbacks are no longer used: suggest her daily target less the new leads already given to her today.
+    const room = Math.max(0, t.target - newToday);
     return {
       ...t,
       onLeave,
