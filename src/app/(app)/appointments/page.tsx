@@ -17,10 +17,13 @@ import { asc, eq } from "drizzle-orm";
 import { db, users } from "@/db";
 import { formatDay, istDate } from "@/lib/day";
 import { ExportButton, UpdatedButton } from "./export-button";
+import { ScrollTable } from "@/components/scroll-table";
 
 export const metadata: Metadata = { title: "Appointments · Rite Solar Lead CRM" };
 
-type SP = Promise<{ tab?: string; user?: string }>;
+type SP = Promise<{ tab?: string; user?: string; from?: string; to?: string }>;
+
+const isDay = (v?: string) => (v && /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : null);
 
 export default function AppointmentsPage({ searchParams }: { searchParams: SP }) {
   return (
@@ -49,9 +52,19 @@ async function Body({ searchParams }: { searchParams: SP }) {
   const tab: ApptTab = APPT_TABS.some((t) => t.key === raw) ? (raw as ApptTab) : "export";
   const tcs = await db.select({ id: users.id, name: users.name }).from(users).where(eq(users.role, "telecaller")).orderBy(asc(users.name));
   const user = tcs.find((t) => t.id === Number(sp.user)) ?? null;
-  const counts = await appointmentCounts(istDate(), user?.id);
+  // Date filter: appointment date from / to. Either box can stay empty.
+  const range = { from: isDay(sp.from), to: isDay(sp.to) };
+  const filtered = Boolean(user || range.from || range.to);
+  const counts = await appointmentCounts(istDate(), user?.id, range);
+  // The export button sends every appointment waiting, whatever the filters, so its count ignores them.
+  const all = filtered ? await appointmentCounts(istDate()) : counts;
   const href = (t: string) => {
-    const p = new URLSearchParams({ ...(t === "export" ? {} : { tab: t }), ...(user ? { user: String(user.id) } : {}) });
+    const p = new URLSearchParams({
+      ...(t === "export" ? {} : { tab: t }),
+      ...(user ? { user: String(user.id) } : {}),
+      ...(range.from ? { from: range.from } : {}),
+      ...(range.to ? { to: range.to } : {}),
+    });
     return `/appointments${p.size ? `?${p}` : ""}`;
   };
 
@@ -59,7 +72,7 @@ async function Body({ searchParams }: { searchParams: SP }) {
     <>
       <div className="flex flex-wrap items-end justify-between gap-4">
         <PageTitle title="Appointments" />
-        <ExportButton waiting={counts.export} />
+        <ExportButton waiting={all.export} />
       </div>
 
       <form method="get" className="mt-5 flex flex-wrap items-center gap-2">
@@ -75,8 +88,14 @@ async function Body({ searchParams }: { searchParams: SP }) {
             </option>
           ))}
         </select>
+        <label className="ml-3 text-sm text-zinc-500" htmlFor="appt-from">
+          Appointment date
+        </label>
+        <input id="appt-from" type="date" name="from" defaultValue={range.from ?? ""} className="field" aria-label="From" />
+        <span className="text-sm text-zinc-500">to</span>
+        <input type="date" name="to" defaultValue={range.to ?? ""} className="field" aria-label="To" />
         <button className="btn">Show</button>
-        {user && (
+        {filtered && (
           <Link href={tab === "export" ? "/appointments" : `/appointments?tab=${tab}`} className="px-2 text-sm text-zinc-500 hover:underline">
             Clear
           </Link>
@@ -95,7 +114,7 @@ async function Body({ searchParams }: { searchParams: SP }) {
         ))}
       </div>
 
-      <div className="mt-4">{tab === "files" ? <ExportFiles /> : <ApptTable rows={await listAppointments(tab, istDate(), user?.id)} tab={tab} />}</div>
+      <div className="mt-4">{tab === "files" ? <ExportFiles /> : <ApptTable rows={await listAppointments(tab, istDate(), user?.id, range)} tab={tab} />}</div>
     </>
   );
 }
@@ -103,9 +122,10 @@ async function Body({ searchParams }: { searchParams: SP }) {
 function ApptTable({ rows, tab }: { rows: ApptRow[]; tab: ApptTab }) {
   if (!rows.length) return <p className="text-sm text-zinc-500">Nothing here.</p>;
   const head = ["Appointment date", "Slot", "Booked on", "Customer", "Mobile", "District", "Segment", "Telecaller", "Status", ""];
+  // ScrollTable adds a thin scrollbar above the table, on the right, when the table is wider than the screen.
   return (
-    <div className={tableWrap}>
-      <table className="w-full text-sm">
+    <ScrollTable className={tableWrap}>
+      <table className="w-full min-w-[72rem] text-sm">
         <thead className={theadCls}>
           <tr>
             {head.map((h, i) => (
@@ -163,7 +183,7 @@ function ApptTable({ rows, tab }: { rows: ApptRow[]; tab: ApptTab }) {
           })}
         </tbody>
       </table>
-    </div>
+    </ScrollTable>
   );
 }
 

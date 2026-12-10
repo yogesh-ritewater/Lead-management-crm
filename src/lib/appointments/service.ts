@@ -1,7 +1,7 @@
 // Appointments list and the SolarOps export (spec 4.5, file format 7D).
 import { andState, inState } from "@/lib/state";
 import "server-only";
-import { and, asc, desc, eq, gte, inArray, isNotNull, isNull, ne, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gte, inArray, isNotNull, isNull, lte, ne, sql } from "drizzle-orm";
 import Papa from "papaparse";
 import { appointments, db, districts, leadEvents, leads, solaropsExports, users } from "@/db";
 import { istDate } from "@/lib/day";
@@ -36,14 +36,19 @@ const leadName = sql<string | null>`coalesce(${leads.consumerName}, ${leads.firs
 /** Telecaller filter on Appointments: only appointments she booked. */
 const byBooker = (userId?: number | null) => (userId ? eq(appointments.bookedBy, userId) : undefined);
 
-export async function listAppointments(tab: ApptTab, today = istDate(), bookedBy?: number | null) {
+/** Date filter on Appointments: appointment date from / to (YYYY-MM-DD, either may be left out). */
+export type ApptRange = { from?: string | null; to?: string | null };
+const inRange = (r?: ApptRange) =>
+  and(r?.from ? gte(appointments.apptDate, r.from) : undefined, r?.to ? lte(appointments.apptDate, r.to) : undefined);
+
+export async function listAppointments(tab: ApptTab, today = istDate(), bookedBy?: number | null, range?: ApptRange) {
   const tabWhere =
     tab === "export"
       ? TO_EXPORT
       : tab === "changed"
         ? isNotNull(appointments.changedAfterExport)
         : and(gte(appointments.apptDate, today), ne(appointments.status, "cancelled"));
-  const where = and(tabWhere, byBooker(bookedBy), await inState());
+  const where = and(tabWhere, byBooker(bookedBy), inRange(range), await inState());
   return db
     .select({
       id: appointments.id,
@@ -82,7 +87,7 @@ export async function listAppointments(tab: ApptTab, today = istDate(), bookedBy
     .limit(1000);
 }
 
-export async function appointmentCounts(today = istDate(), bookedBy?: number | null) {
+export async function appointmentCounts(today = istDate(), bookedBy?: number | null, range?: ApptRange) {
   const [r] = await db
     .select({
       export: sql<number>`count(*) filter (where ${TO_EXPORT})`.mapWith(Number),
@@ -93,7 +98,7 @@ export async function appointmentCounts(today = istDate(), bookedBy?: number | n
     })
     .from(appointments)
     .innerJoin(leads, eq(leads.id, appointments.leadId))
-    .where(and(byBooker(bookedBy), await inState()));
+    .where(and(byBooker(bookedBy), inRange(range), await inState()));
   const [f] = await db.select({ n: sql<number>`count(*)`.mapWith(Number) }).from(solaropsExports);
   return { ...r, files: f.n };
 }
