@@ -22,7 +22,7 @@ export type PlanRow = {
   confirm: number;
   callbacks: number; // overdue + due today + appointments to confirm
   leftFromYesterday: number; // new leads given earlier, not called yet
-  newToday: number; // leads a manager gave her today from Assign today (called or not)
+  newToday: number; // new leads given today, not called yet
   uncalledToday: number; // of those, never called in the app or the sheet: what assigning again clears
   alreadyInList: number;
   callsMade: number;
@@ -57,11 +57,9 @@ export async function getPlan(day: string): Promise<{ rows: PlanRow[]; unassigne
       left: sql<number>`count(*) filter (where ${leads.status} = 'New' and ${leads.assignedAt} < ${start})`.mapWith(
         Number,
       ),
-      // Given today = leads a manager gave her today from Assign today (called or not). Leads the sheet refresh
-      // moved to her (its "Telecaller" column) are not counted: she had already called those.
-      today: sql<number>`count(*) filter (where ${leads.assignedAt} >= ${start} and exists (
-          select 1 from lead_events e where e.lead_id = ${leads.id} and e.type = 'assigned' and e.at >= ${start}
-            and e.user_id is not null and e.new_value = ${leads.ownerId}::text))`.mapWith(Number),
+      today: sql<number>`count(*) filter (where ${leads.status} = 'New' and ${leads.assignedAt} >= ${start})`.mapWith(
+        Number,
+      ),
       uncalled: sql<number>`count(*) filter (where ${leads.status} = 'New' and ${leads.attempts} = 0 and ${leads.lastCalledAt} is null
         and ${leads.sheetCalledOn} is null and ${leads.assignedAt} >= ${start})`.mapWith(Number),
     })
