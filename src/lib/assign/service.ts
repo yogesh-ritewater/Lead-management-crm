@@ -22,7 +22,7 @@ export type PlanRow = {
   confirm: number;
   callbacks: number; // overdue + due today + appointments to confirm
   leftFromYesterday: number; // new leads given earlier, not called yet
-  newToday: number; // new leads given today, not called yet
+  newToday: number; // leads a manager gave her today from Assign today, not called yet
   uncalledToday: number; // of those, never called in the app or the sheet: what assigning again clears
   alreadyInList: number;
   callsMade: number;
@@ -57,9 +57,12 @@ export async function getPlan(day: string): Promise<{ rows: PlanRow[]; unassigne
       left: sql<number>`count(*) filter (where ${leads.status} = 'New' and ${leads.assignedAt} < ${start})`.mapWith(
         Number,
       ),
-      today: sql<number>`count(*) filter (where ${leads.status} = 'New' and ${leads.assignedAt} >= ${start})`.mapWith(
-        Number,
-      ),
+      // Given today = leads a manager gave her today from Assign today that she has not called yet. Called leads
+      // show in "Calls made" instead; leads the sheet refresh moved to her are not counted at all.
+      today: sql<number>`count(*) filter (where ${leads.status} = 'New' and ${leads.assignedAt} >= ${start}
+          and ${leads.attempts} = 0 and ${leads.lastCalledAt} is null and ${leads.sheetCalledOn} is null
+          and exists (select 1 from lead_events e where e.lead_id = ${leads.id} and e.type = 'assigned' and e.at >= ${start}
+            and e.user_id is not null and e.new_value = ${leads.ownerId}::text))`.mapWith(Number),
       uncalled: sql<number>`count(*) filter (where ${leads.status} = 'New' and ${leads.attempts} = 0 and ${leads.lastCalledAt} is null
         and ${leads.sheetCalledOn} is null and ${leads.assignedAt} >= ${start})`.mapWith(Number),
     })
@@ -117,8 +120,8 @@ export async function getPlan(day: string): Promise<{ rows: PlanRow[]; unassigne
     const alreadyInList = callbacks + leftFromYesterday + newToday;
     const callsMade = c?.today ?? 0;
     const onLeave = today?.onLeave ?? false;
-    // Callbacks are no longer used: suggest her daily target less the new leads already given to her today.
-    const room = Math.max(0, t.target - newToday);
+    // Suggest her daily target less what she still has to call from today (Given today) and the calls already made.
+    const room = Math.max(0, t.target - newToday - callsMade);
     return {
       ...t,
       onLeave,

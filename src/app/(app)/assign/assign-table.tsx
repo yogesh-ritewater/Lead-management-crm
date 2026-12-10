@@ -659,7 +659,6 @@ function AgainDialog({
   onClose: () => void;
   onRemove: () => void;
 }) {
-  const called = row.newToday - row.uncalledToday;
   return (
     <div
       role="dialog"
@@ -671,13 +670,10 @@ function AgainDialog({
         <h2 className="text-lg font-semibold">{row.name} already got leads today</h2>
         <ul className="mt-3 space-y-1 text-sm text-zinc-700">
           <li>
-            Given today: <b>{row.newToday}</b>
+            Given today, not called yet: <b>{row.uncalledToday}</b>
           </li>
           <li>
-            Not called yet: <b>{row.uncalledToday}</b>
-          </li>
-          <li>
-            Already called: <b>{Math.max(0, called)}</b> (these stay with her either way)
+            Calls made today: <b>{row.callsMade}</b> (those leads stay with her either way)
           </li>
         </ul>
         <p className="mt-3 text-sm text-zinc-600">
