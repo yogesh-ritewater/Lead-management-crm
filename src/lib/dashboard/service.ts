@@ -113,7 +113,9 @@ export async function breakdown(by: "source" | "district" | "batch", from: strin
     by === "source"
       ? sql`coalesce(l.lead_source, '(none)')`
       : by === "district"
-        ? sql`coalesce(d.name, '(not mapped)')`
+        ? // No district: "(unclear)" = a place is written (District or address) but could not be matched.
+          sql`coalesce(d.name, case when nullif(trim(l.district_raw), '') is not null or nullif(trim(l.address), '') is not null
+                                    then '(unclear)' else '(no district)' end)`
         : sql`coalesce('Batch ' || b.id || ' · ' || b.platform || coalesce(' · ' || bd.name, ''), '(no batch)')`;
   const r = await rows<Record<string, string>>(sql`
     select ${key} as key, count(*) as leads,
