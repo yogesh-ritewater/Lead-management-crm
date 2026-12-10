@@ -229,6 +229,11 @@ async function clearToday(tx: Tx, userIds: number[], actorId: number) {
   return back.length;
 }
 
+/** Remove button in the popup: takes back today's uncalled leads of one telecaller now, without giving new ones. */
+export async function removeToday(userId: number, actorId: number) {
+  return db.transaction((tx) => clearToday(tx, [userId], actorId));
+}
+
 async function pick(
   tx: Tx,
   plan: PlanItem[],

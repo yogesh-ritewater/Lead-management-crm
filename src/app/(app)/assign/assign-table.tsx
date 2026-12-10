@@ -16,6 +16,7 @@ import {
   assignPreviewed,
   currentCalls,
   previewAssign,
+  removeTodaysLeads,
   updateTarget,
   type AssignResult,
   type PreviewResult,
@@ -373,6 +374,14 @@ export function AssignTable({
             setAsking(null);
           }}
           onClose={() => setAsking(null)}
+          onRemove={() => {
+            const r = asking;
+            setAsking(null);
+            act(
+              () => removeTodaysLeads(r.id),
+              (v) => `Removed ${v} of today's uncalled leads from ${r.name}. They are back in Unassigned.`,
+            );
+          }}
         />
       )}
       {preview && (
@@ -666,10 +675,12 @@ function AgainDialog({
   row,
   onPick,
   onClose,
+  onRemove,
 }: {
   row: PlanRow;
   onPick: (c: "clear" | "more") => void;
   onClose: () => void;
+  onRemove: () => void;
 }) {
   const called = row.newToday - row.uncalledToday;
   return (
@@ -679,7 +690,7 @@ function AgainDialog({
       className="fixed inset-0 z-30 flex items-center justify-center bg-black/40 p-4"
       onClick={(e) => e.target === e.currentTarget && onClose()}
     >
-      <div className="w-full max-w-md rounded-xl bg-white p-5 shadow-xl">
+      <div className="w-full max-w-xl rounded-xl bg-white p-5 shadow-xl">
         <h2 className="text-lg font-semibold">{row.name} already got leads today</h2>
         <ul className="mt-3 space-y-1 text-sm text-zinc-700">
           <li>
@@ -697,8 +708,26 @@ function AgainDialog({
           the number you type as a fresh set.
           <br />
           <b>Assign more</b>: she keeps today&apos;s leads and gets the new ones on top.
+          <br />
+          <b>Remove</b>: takes today&apos;s {row.uncalledToday} uncalled leads back now, without giving new ones.
         </p>
         <div className="mt-5 flex flex-wrap justify-end gap-2">
+          <button
+            type="button"
+            className="btn-danger mr-auto"
+            disabled={row.uncalledToday === 0}
+            title={row.uncalledToday === 0 ? "Nothing to remove: she has called all of today's leads" : undefined}
+            onClick={() => {
+              if (
+                window.confirm(
+                  `Remove ${row.uncalledToday} of today's uncalled leads from ${row.name}? They go back to Unassigned. Leads she has called stay with her.`,
+                )
+              )
+                onRemove();
+            }}
+          >
+            Remove
+          </button>
           <button
             type="button"
             className="btn-ghost"

@@ -11,6 +11,7 @@ import {
   getPlan,
   nowCalling,
   previewLeads,
+  removeToday,
   setLeave,
   setTarget,
   shareCallbacks,
@@ -164,6 +165,15 @@ export async function assignPreviewed(
     }
     throw e;
   }
+}
+
+/** Takes back one telecaller's leads given today that she has not called yet (back to Unassigned). */
+export async function removeTodaysLeads(userId: number) {
+  const me = await requireUser("manager", "admin");
+  if (!Number.isInteger(userId) || userId <= 0) return 0;
+  const n = await removeToday(userId, me.id);
+  for (const p of ["/assign", "/queue", "/leads/unassigned", "/dashboard"]) revalidatePath(p);
+  return n;
 }
 
 export async function toggleLeave(userId: number, onLeave: boolean) {
