@@ -201,24 +201,28 @@ export async function targetHistory(today: string): Promise<{ days: string[]; ro
   return { days, rows: [...byName.entries()].map(([name, cells]) => ({ name, cells })) };
 }
 
-export type DayNoteRow = { name: string; calls: number; target: number; onLeave: boolean; note: string | null };
+export type DayNoteRow = { day: string; userId: number; name: string; calls: number; target: number; onLeave: boolean; note: string | null };
 
-/** One day: every active telecaller's calls against target and her note for that day (blank if she wrote none). */
-export async function dayNotes(day: string): Promise<DayNoteRow[]> {
+/** Every active telecaller's calls against target and note, for each day from..to (latest day first). */
+export async function notesRange(from: string, to: string, userId: number | null): Promise<DayNoteRow[]> {
   const ALL_CALLS = await stateCalls();
   const r = await rows<Record<string, string | boolean | null>>(sql`
-    select u.name,
+    select d.day::text as day, u.id, u.name,
       coalesce(s.target, u.daily_target) as target,
       coalesce(s.on_leave, false) as on_leave,
       s.shortfall_reason as note,
       (select count(*) from ${ALL_CALLS} c where c.user_id = u.id
-         and c.called_at >= (${day}::date::timestamp at time zone 'Asia/Kolkata')
-         and c.called_at < ((${day}::date + 1)::timestamp at time zone 'Asia/Kolkata')) as calls
-    from users u
-    left join daily_stats s on s.user_id = u.id and s.date = ${day}::date
-    where u.role = 'telecaller' and u.is_active
-    order by (s.shortfall_reason is null), u.name`);
+         and c.called_at >= (d.day::timestamp at time zone 'Asia/Kolkata')
+         and c.called_at < ((d.day + 1)::timestamp at time zone 'Asia/Kolkata')) as calls
+    from generate_series(${to}::date, ${from}::date, interval '-1 day') as g(x)
+    cross join lateral (select g.x::date as day) d
+    cross join users u
+    left join daily_stats s on s.user_id = u.id and s.date = d.day
+    where u.role = 'telecaller' and u.is_active ${userId ? sql`and u.id = ${userId}` : sql``}
+    order by d.day desc, (s.shortfall_reason is null), u.name`);
   return r.map((x) => ({
+    day: String(x.day),
+    userId: num(x.id),
     name: String(x.name),
     calls: num(x.calls),
     target: num(x.target),
