@@ -187,13 +187,12 @@ export type PlanItem = { userId: number; count: number };
 export type Picked = { byUser: Map<number, number[]>; own: Map<number, number> };
 
 /**
- * Picks the leads for a plan, newest lead date first, by district:
- *  1. a lead from a district someone in the plan covers (Telecaller districts) goes to her; when two people
- *     cover it, to whoever has more room left, so they share it evenly;
- *  2. leads with no district, or from a district nobody in the plan covers, are dealt one at a time in turn
- *     to everyone who still has room.
- * A covered district's leads never go to someone else: when its people are full they wait for the next day.
- * Gives up to each person's number; fewer when there are not enough leads (own = how many came from her districts).
+ * Picks the leads for a plan in blocks, newest lead date first, in the plan's order (the Assign today table):
+ * the 1st telecaller takes the first N leads, the 2nd the next M, and so on.
+ * A telecaller with districts set (Telecaller districts) only takes leads from her districts and unmapped leads
+ * (no district or no lead date); one with no districts set takes any lead.
+ * Gives up to each person's number; fewer when there are not enough leads she may take
+ * (own = how many came from her districts).
  * With lock = true the rows are locked (SKIP LOCKED) so two managers never pick the same lead.
  */
 async function pick(tx: Tx, plan: PlanItem[], range: DateRange, lock: boolean, stateId: number | null): Promise<Picked> {
@@ -207,8 +206,8 @@ async function pick(tx: Tx, plan: PlanItem[], range: DateRange, lock: boolean, s
     .select({ userId: telecallerDistricts.userId, districtId: telecallerDistricts.districtId })
     .from(telecallerDistricts)
     .where(inArray(telecallerDistricts.userId, ids));
-  const cover = new Map<number, number[]>();
-  for (const l of links) cover.set(l.districtId, [...(cover.get(l.districtId) ?? []), l.userId]);
+  const mine = new Map<number, Set<number>>();
+  for (const l of links) mine.set(l.userId, (mine.get(l.userId) ?? new Set()).add(l.districtId));
 
   const pool = (
     // A lead with no lead date counts as unmapped (no district), so it is shared out in turn.
@@ -222,30 +221,20 @@ async function pick(tx: Tx, plan: PlanItem[], range: DateRange, lock: boolean, s
       ${lock ? sql`for update skip locked` : sql``}`)
   ).rows;
 
-  const left = new Map(wanted.map((p) => [p.userId, p.count]));
-  const shared: number[] = [];
-  for (const r of pool) {
-    const owners = r.district_id ? cover.get(Number(r.district_id)) : undefined;
-    if (!owners) {
-      shared.push(Number(r.id));
-      continue;
-    }
-    let to: number | null = null;
-    for (const u of owners) if ((left.get(u) ?? 0) > 0 && (to === null || left.get(u)! > left.get(to)!)) to = u;
-    if (to === null) continue; // her district, but she is full today
-    byUser.get(to)!.push(Number(r.id));
-    left.set(to, left.get(to)! - 1);
-    own.set(to, own.get(to)! + 1);
-  }
-  // Deal the rest in turn: round 1 gives one to each person with room, round 2 the next, …
-  let i = 0;
-  while (i < shared.length && wanted.some((p) => left.get(p.userId)! > 0)) {
-    for (const p of wanted) {
-      if (i >= shared.length) break;
-      if (left.get(p.userId)! > 0) {
-        byUser.get(p.userId)!.push(shared[i++]);
-        left.set(p.userId, left.get(p.userId)! - 1);
-      }
+  // Blocks: each person in turn takes the newest leads still free that she may take.
+  const taken = new Set<number>();
+  for (const p of wanted) {
+    const ds = mine.get(p.userId);
+    const list = byUser.get(p.userId)!;
+    for (const r of pool) {
+      if (list.length >= p.count) break;
+      const id = Number(r.id);
+      if (taken.has(id)) continue;
+      const d = r.district_id ? Number(r.district_id) : null;
+      if (ds && d !== null && !ds.has(d)) continue; // another district: not hers
+      taken.add(id);
+      list.push(id);
+      if (ds && d !== null) own.set(p.userId, own.get(p.userId)! + 1);
     }
   }
   return { byUser, own };

@@ -325,8 +325,8 @@ export function AssignTable({
             <path d="M12 11v5M12 8h.01" strokeLinecap="round" />
           </svg>
           <span>
-            Each gets new leads from her districts first; leads with no district
-            are shared equally.{" "}
+            Given in blocks, newest first, in this table&apos;s order. Someone with
+            districts set gets only her districts&apos; leads and unmapped ones.{" "}
             <Link
               href="/assign/districts"
               className="font-medium text-blue-600 hover:underline"
@@ -525,9 +525,13 @@ function PreviewDialog({
           </div>
           {cur && (
             <p className="mt-2 text-xs text-zinc-500">
-              {cur.own} from her districts
-              {cur.districts.length ? ` (${cur.districts.join(", ")})` : ""},{" "}
-              {cur.leads.length - cur.own} shared
+              {cur.districts.length ? (
+                <>
+                  {cur.own} from her districts ({cur.districts.join(", ")}), {cur.leads.length - cur.own} unmapped
+                </>
+              ) : (
+                <>{cur.leads.length} leads (no districts set: any district)</>
+              )}
               {cur.leads.length < cur.asked && (
                 <span className="font-medium text-amber-700">
                   {" "}

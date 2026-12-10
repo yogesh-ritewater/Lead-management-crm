@@ -77,8 +77,8 @@ async function AssignBody({ searchParams }: { searchParams: SP }) {
         </Link>
         {!error && avail.noDate > 0 && (
           <span className="basis-full text-xs text-zinc-500">
-            Includes {avail.noDate.toLocaleString("en-IN")} leads with no lead date: they count as unmapped and are
-            shared out like leads with no district.
+            Includes {avail.noDate.toLocaleString("en-IN")} leads with no lead date: they count as unmapped, like leads with no
+            district.
           </span>
         )}
       </form>
