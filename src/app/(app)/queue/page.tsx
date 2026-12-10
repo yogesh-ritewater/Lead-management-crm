@@ -108,7 +108,17 @@ async function Body({ searchParams }: { searchParams: SP }) {
             </Link>
           ))}
         </div>
-        {!owner && <DayNote note={q.shortfallReason} past={past} />}
+        <div className="flex items-center gap-2">
+          <a
+            href={`/queue/export?${new URLSearchParams({ tab, ...(owner ? { user: String(owner.id) } : {}) })}`}
+            download
+            className="btn-ghost"
+            title="Download this tab as an Excel file"
+          >
+            ⬇ Export Excel
+          </a>
+          {!owner && <DayNote note={q.shortfallReason} past={past} />}
+        </div>
       </div>
 
       {tab === "today" ? (
