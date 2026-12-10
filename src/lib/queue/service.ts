@@ -178,6 +178,16 @@ export async function setShortfallReason(userId: number, day: string, reason: st
     .onConflictDoUpdate({ target: [dailyStats.userId, dailyStats.date], set: { shortfallReason: reason } });
 }
 
+/** Her notes from earlier days, newest first (the Daily report popup shows them beside today's box). */
+export async function pastNotes(userId: number, before: string, limit = 60) {
+  return db
+    .select({ day: dailyStats.date, note: dailyStats.shortfallReason })
+    .from(dailyStats)
+    .where(and(eq(dailyStats.userId, userId), lt(dailyStats.date, before), isNotNull(dailyStats.shortfallReason)))
+    .orderBy(desc(dailyStats.date))
+    .limit(limit) as Promise<{ day: string; note: string }[]>;
+}
+
 // ---------- "All my leads": every lead she owns, in the same tabs as My queue ----------
 
 

@@ -7,7 +7,7 @@ import { notFound, redirect } from "next/navigation";
 import { db, users } from "@/db";
 import { requireUser } from "@/lib/dal";
 import { formatDay, istDate } from "@/lib/day";
-import { getQueue } from "@/lib/queue/service";
+import { getQueue, pastNotes } from "@/lib/queue/service";
 import { Fig, LeadTable, Sep } from "./parts";
 import { DayNote } from "./day-note";
 import { PageSkeleton } from "@/components/page-skeleton";
@@ -39,7 +39,7 @@ async function Body({ searchParams }: { searchParams: SP }) {
     ? (await db.select({ id: users.id, name: users.name }).from(users).where(and(eq(users.id, viewing), eq(users.role, "telecaller"))))[0]
     : null;
   if (viewing && !owner) notFound();
-  const q = await getQueue(owner?.id ?? me.id, day);
+  const [q, past] = await Promise.all([getQueue(owner?.id ?? me.id, day), owner ? Promise.resolve([]) : pastNotes(me.id, day)]);
   const link = (t: string) => {
     const p = new URLSearchParams({ ...(owner ? { user: String(owner.id) } : {}), ...(t === "today" ? {} : { tab: t }) });
     return `/queue${p.size ? `?${p}` : ""}`;
@@ -89,29 +89,26 @@ async function Body({ searchParams }: { searchParams: SP }) {
         </div>
       </div>
 
-      {owner ? (
-        q.shortfallReason && (
-          <p className="text-sm">
-            <span className="text-zinc-500">Her note for today: </span>
-            <span className="whitespace-pre-line">{q.shortfallReason}</span>
-          </p>
-        )
-      ) : (
-        <DayNote note={q.shortfallReason} />
+      {owner && q.shortfallReason && (
+        <p className="text-sm">
+          <span className="text-zinc-500">Her note for today: </span>
+          <span className="whitespace-pre-line">{q.shortfallReason}</span>
+        </p>
       )}
 
-      {/* Counter tiles */}
-
-      <div className="tabs">
-        {tabs.map((t) => (
-          <Link
-            key={t.key}
-            href={link(t.key)}
-            className={`tab ${tab === t.key ? "tab-on" : ""}`}
-          >
-            {t.label} ({t.count})
-          </Link>
-        ))}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="tabs">
+          {tabs.map((t) => (
+            <Link
+              key={t.key}
+              href={link(t.key)}
+              className={`tab ${tab === t.key ? "tab-on" : ""}`}
+            >
+              {t.label} ({t.count})
+            </Link>
+          ))}
+        </div>
+        {!owner && <DayNote note={q.shortfallReason} past={past} />}
       </div>
 
       {tab === "today" ? (
