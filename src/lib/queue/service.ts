@@ -110,10 +110,19 @@ export async function getQueue(userId: number, day: string) {
       .innerJoin(leads, eq(leads.id, appointments.leadId))
       .leftJoin(districts, eq(districts.id, leads.districtId))
       .where(and(mine, eq(appointments.apptDate, tomorrow), inArray(appointments.status, ["booked", "rescheduled", "exported"]), isNull(appointments.confirmedAt), notTouchedToday)),
-    // New assigned leads: only those given to her today, newest lead date first.
-    // Older never-called leads stay in All my leads.
+    // New assigned leads: given to her today and not called yet (in the app or the sheet), newest lead date first.
+    // Called ones are in "Today's made calls"; older never-called leads stay in All my leads.
     base()
-      .where(and(mine, eq(leads.status, "New"), gte(leads.assignedAt, start)))
+      .where(
+        and(
+          mine,
+          eq(leads.status, "New"),
+          gte(leads.assignedAt, start),
+          eq(leads.attempts, 0),
+          isNull(leads.lastCalledAt),
+          isNull(leads.sheetCalledOn),
+        ),
+      )
       .orderBy(desc(leads.leadDate), desc(leads.id)),
     // Everything she called today (for the outcome tabs and Marked as done), repeated rows and no-number leads too.
     base()
