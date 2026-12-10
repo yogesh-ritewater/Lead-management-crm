@@ -73,7 +73,7 @@ const MISSPELT: Record<string, string[]> = {
   Nashik: ["Nasik", "Nashil", "Naishik", "Nashick"], Sangli: ["Sangali", "Sanglee"], Wardha: ["Vardha"], Washim: ["Wasim", "Vashim"],
   Nagpur: ["Nagour"], Gondia: ["Gondiya", "Gondiaa"], Satara: ["Satra"], Akola: ["Akkola"], Beed: ["Bid"],
   Latur: ["Latoor"], Dhule: ["Dhulia"], Jalna: ["Jalana"], Thane: ["Thana", "Thanae"], Pune: ["Poona", "Puna"],
-  Bhandara: ["Bhandra", "Bhanadra"], Hingoli: ["Hingole"], Nanded: ["Nandad"],
+  Bhandara: ["Bhandra", "Bhanadra"], "Chhatrapati Sambhajinagar": ["Sambhaji Nagar", "Sambhajinager", "Chh Sambhajinagar"], Hingoli: ["Hingole"], Nanded: ["Nandad"],
 };
 
 // Aliases too common inside addresses to trust there ("Gandhi Nagar").
@@ -126,7 +126,8 @@ async function main() {
     let t = ` ${norm(text)} `;
     const hits: { k: Key; at: number; marked: boolean }[] = [];
     for (const k of keys) {
-      if (inAddress && NOT_IN_ADDRESS.has(k.key)) continue;
+      // Short, common words ("Nagar" in "Gopal Nagar") only count when they are the whole District cell.
+      if (NOT_IN_ADDRESS.has(k.key) && (inAddress || norm(text) !== k.key)) continue;
       const at = t.indexOf(` ${k.key} `);
       if (at < 0) continue;
       const before = t.slice(Math.max(0, at - 14), at);
@@ -139,8 +140,10 @@ async function main() {
     if (!hits.length) return null;
     const marked = hits.find((h) => h.marked);
     if (marked) return marked.k.districtId;
+    // A district written by name beats a town (town names repeat: Malkapur is in Buldhana and Kolhapur).
+    const named = hits.filter((h) => !h.k.town && !h.k.generic);
     const specific = hits.filter((h) => !h.k.generic);
-    const pool = specific.length ? specific : hits;
+    const pool = named.length ? named : specific.length ? specific : hits;
     return pool[pool.length - 1].k.districtId; // addresses run village → town → district: the last one wins
   }
   /** Spelling mistakes: the whole cleaned text, or one long word, close to a district name. */
