@@ -16,6 +16,7 @@ export type Field =
   | "firstName"
   | "mobile"
   | "district"
+  | "state"
   | "address"
   | "units"
   | "billAmount"
@@ -39,6 +40,7 @@ const HEADERS: Record<string, Field> = {
   mobileno: "mobile",
   mobilenumber: "mobile",
   district: "district",
+  state: "state",
   address: "address",
   units: "units",
   billamt: "billAmount",

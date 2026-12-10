@@ -94,7 +94,7 @@ export function ImportForm({ states, current }: { states: { id: number; name: st
         >
           {checking ? "Checking…" : "Check file"}
         </button>
-        <a href="/templates/Rite_Solar_Master_Lead_Template.xlsx" download className="btn-ghost ml-auto">
+        <a href="/import/template" download className="btn-ghost ml-auto">
           Download template
         </a>
       </form>

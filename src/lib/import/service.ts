@@ -1,7 +1,7 @@
 // Lead import: check a file against the database (preview) and save only new leads (spec 4.1).
 import "server-only";
 import { and, eq, inArray, isNull, sql } from "drizzle-orm";
-import { db, districts, imports, leadEvents, leads, users } from "@/db";
+import { db, districts, imports, leadEvents, leads, states, users } from "@/db";
 import { nextBatch } from "./batch";
 import { districtKey, parseAmount, parseDate, readMobile, text } from "./normalize";
 import { readLeadFile, type FileKind } from "./read-file";
@@ -18,6 +18,8 @@ export type CleanLead = {
   consumerName: string | null;
   firstName: string | null;
   electricityConsumerNo: string | null;
+  /** The row's State column if it names a state, else the state chosen on the Import page. */
+  stateId: number;
   districtId: number | null;
   districtName: string | null;
   districtRaw: string | null;
@@ -67,9 +69,24 @@ async function districtLookup(stateId: number) {
   return map;
 }
 
+/** State name or code (any case) → state id, for the template's State column. */
+async function stateLookup() {
+  const map = new Map<string, number>();
+  for (const s of await db.select({ id: states.id, code: states.code, name: states.name }).from(states)) {
+    map.set(s.name.trim().toLowerCase(), s.id);
+    map.set(s.code.trim().toLowerCase(), s.id);
+  }
+  return map;
+}
+
 export async function analyzeFile(file: File, fallbackSource: string | null, stateId: number): Promise<Analysis> {
   const { kind, rows } = await readLeadFile(file);
-  const districtMap = await districtLookup(stateId);
+  const stateMap = await stateLookup();
+  const districtMaps = new Map<number, Awaited<ReturnType<typeof districtLookup>>>();
+  const districtsOf = async (id: number) => {
+    if (!districtMaps.has(id)) districtMaps.set(id, await districtLookup(id));
+    return districtMaps.get(id)!;
+  };
 
   const fresh: CleanLead[] = [];
   const duplicates: DuplicateRow[] = [];
@@ -100,8 +117,15 @@ export async function analyzeFile(file: File, fallbackSource: string | null, sta
       invalid.push({ rowNumber, mobile: m.raw ?? "", name, reason: m.problem ?? "No number", kept: true });
     }
 
+    // State column: a known state name or code; blank or unknown → the state chosen on the page.
+    const rawState = text(v.state);
+    const rowState = (rawState && stateMap.get(rawState.trim().toLowerCase())) || stateId;
+    if (rawState && !stateMap.has(rawState.trim().toLowerCase())) {
+      const k = `State "${rawState}"`;
+      unknown.set(k, (unknown.get(k) ?? 0) + 1);
+    }
     const rawDistrict = text(v.district);
-    const match = rawDistrict ? districtMap.get(districtKey(rawDistrict)) : undefined;
+    const match = rawDistrict ? (await districtsOf(rowState)).get(districtKey(rawDistrict)) : undefined;
     if (rawDistrict && !match) unknown.set(rawDistrict, (unknown.get(rawDistrict) ?? 0) + 1);
 
     fresh.push({
@@ -113,6 +137,7 @@ export async function analyzeFile(file: File, fallbackSource: string | null, sta
       consumerName: text(v.consumerName),
       firstName: text(v.firstName),
       electricityConsumerNo: text(v.electricityConsumerNo),
+      stateId: rowState,
       districtId: match?.id ?? null,
       districtName: match?.name ?? null,
       districtRaw: match ? null : rawDistrict,
@@ -228,7 +253,7 @@ export async function commitFile(file: File, fallbackSource: string | null, user
     const inserted: { id: number }[] = [];
     for (let i = 0; i < a.fresh.length; i += 1000) {
       const chunk = a.fresh.slice(i, i + 1000).map((r) => ({
-        stateId,
+        stateId: r.stateId,
         mobile: r.mobile,
         mobileRaw: r.mobileRaw,
         otherMobiles: r.otherMobiles,
