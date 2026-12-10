@@ -10,6 +10,7 @@ import { requireUser } from "@/lib/dal";
 import { districtOptions, inState } from "@/lib/state";
 import { formatDay } from "@/lib/day";
 import { PageSkeleton } from "@/components/page-skeleton";
+import { AutoForm } from "./auto-form";
 import { SearchBox } from "./search-box";
 
 export const metadata: Metadata = { title: "Leads · Rite Solar Lead CRM" };
@@ -44,7 +45,7 @@ type SP = Promise<{
 }>;
 
 const isDay = (v?: string) => (v && /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : undefined);
-const fieldCls = "rounded-md border border-zinc-300 px-2 py-1.5 dark:border-zinc-700 dark:bg-zinc-900";
+const fieldCls = "shrink-0 rounded-md border border-zinc-300 px-2 py-1.5 dark:border-zinc-700 dark:bg-zinc-900";
 
 export default function LeadsPage({ searchParams }: { searchParams: SP }) {
   return (
@@ -170,10 +171,10 @@ async function Body({ searchParams }: { searchParams: SP }) {
         ))}
       </div>
 
-      <form className="flex flex-wrap items-center gap-2 text-sm">
+      <AutoForm className="flex flex-wrap items-center gap-2 text-sm">
         <input type="hidden" name="tab" value={tab} />
-        <SearchBox className={`${fieldCls} w-56 pr-8`} />
-        <select name="source" defaultValue={sp.source ?? ""} className={fieldCls}>
+        <SearchBox className={`${fieldCls} w-36 pr-8`} />
+        <select name="source" defaultValue={sp.source ?? ""} className={`${fieldCls} w-28`}>
           <option value="">All sources</option>
           {sources
             .filter((s) => s.s)
@@ -181,16 +182,16 @@ async function Body({ searchParams }: { searchParams: SP }) {
               <option key={s.s}>{s.s}</option>
             ))}
         </select>
-        <select name="district" defaultValue={sp.district ?? ""} className={`${fieldCls} max-w-52`}>
+        <select name="district" defaultValue={sp.district ?? ""} className={`${fieldCls} w-28`}>
           <option value="">All districts</option>
-          <option value="unmapped">Unmapped (no district or no lead date)</option>
+          <option value="unmapped">Unmapped</option>
           {dists.map((d) => (
             <option key={d.id} value={d.id}>
               {d.name}
             </option>
           ))}
         </select>
-        <select name="batch" defaultValue={sp.batch ?? ""} className={`${fieldCls} max-w-48`}>
+        <select name="batch" defaultValue={sp.batch ?? ""} className={`${fieldCls} w-28`}>
           <option value="">All batches</option>
           {batchList.map((b) => (
             <option key={b.id} value={b.id}>
@@ -200,13 +201,13 @@ async function Body({ searchParams }: { searchParams: SP }) {
         </select>
         {tab !== "unassigned" && (
           <>
-            <select name="status" defaultValue={status ?? ""} className={fieldCls}>
+            <select name="status" defaultValue={status ?? ""} className={`${fieldCls} w-32`}>
               <option value="">All statuses</option>
               {STATUSES.map((s) => (
                 <option key={s}>{s}</option>
               ))}
             </select>
-            <select name="owner" defaultValue={sp.owner ?? ""} className={fieldCls}>
+            <select name="owner" defaultValue={sp.owner ?? ""} className={`${fieldCls} w-32`}>
               <option value="">All telecallers</option>
               <option value="none">Not assigned</option>
               {tcs.map((t) => (
@@ -217,18 +218,17 @@ async function Body({ searchParams }: { searchParams: SP }) {
             </select>
           </>
         )}
-        <span className="ml-1 text-zinc-500">Lead date</span>
-        <input type="date" name="from" defaultValue={from ?? ""} aria-label="Lead date from" className={fieldCls} />
+        <span className="shrink-0 text-zinc-500" title="Lead date">Date</span>
+        <input type="date" name="from" defaultValue={from ?? ""} aria-label="Lead date from" className={`${fieldCls} w-[8.5rem]`} />
         <span className="text-zinc-500">to</span>
-        <input type="date" name="to" defaultValue={to ?? ""} aria-label="Lead date to" className={fieldCls} />
-        <button className="btn">Filter</button>
+        <input type="date" name="to" defaultValue={to ?? ""} aria-label="Lead date to" className={`${fieldCls} w-[8.5rem]`} />
         {filtered && (
           // A full page load, so the search box empties too.
-          <a href={`/leads/unassigned?tab=${tab}`} className="text-zinc-500 hover:underline">
+          <a href={`/leads/unassigned?tab=${tab}`} className="shrink-0 text-zinc-500 hover:underline">
             ✕ Clear
           </a>
         )}
-      </form>
+      </AutoForm>
 
       {tab === "nonum" ? (
         <p className="text-sm text-zinc-500">
