@@ -10,6 +10,7 @@ import { requireUser } from "@/lib/dal";
 import { districtOptions, inState } from "@/lib/state";
 import { formatDay } from "@/lib/day";
 import { PageSkeleton } from "@/components/page-skeleton";
+import { SearchBox } from "./search-box";
 
 export const metadata: Metadata = { title: "Leads · Rite Solar Lead CRM" };
 
@@ -78,6 +79,11 @@ async function Body({ searchParams }: { searchParams: SP }) {
 
   // The same filters on every tab.
   const filters: SQL[] = [];
+  // Name search forgives spelling mistakes ("Yogseh" finds "Yogesh"): trigram word similarity (pg_trgm),
+  // best matches first. Numbers are matched as part of the mobile or as a lead ID.
+  const nameText = sql`lower(coalesce(${leads.consumerName}, '') || ' ' || coalesce(${leads.firstName}, ''))`;
+  const words = q.replace(/[^\p{L}\s]/gu, " ").trim().toLowerCase();
+  const closeness = words ? sql<number>`word_similarity(${words}, ${nameText})` : null;
   if (q) {
     const digits = q.replace(/\D/g, "");
     const like = `%${q}%`;
@@ -85,6 +91,7 @@ async function Body({ searchParams }: { searchParams: SP }) {
       or(
         ilike(leads.consumerName, like),
         ilike(leads.firstName, like),
+        closeness ? sql`${closeness} >= 0.4` : undefined,
         digits.length >= 4 ? ilike(leads.mobile, `%${digits}%`) : undefined,
         digits.length >= 4 ? ilike(leads.mobileRaw, `%${digits}%`) : undefined,
         /^\d{1,9}$/.test(q) ? eq(leads.id, Number(q)) : undefined, // a lead ID (a 10-digit number is a mobile)
@@ -127,7 +134,7 @@ async function Body({ searchParams }: { searchParams: SP }) {
       .leftJoin(districts, eq(districts.id, leads.districtId))
       .leftJoin(users, eq(users.id, leads.ownerId))
       .where(where)
-      .orderBy(sql`${leads.leadDate} desc nulls last`, desc(leads.id))
+      .orderBy(...(closeness ? [sql`${closeness} desc`] : []), sql`${leads.leadDate} desc nulls last`, desc(leads.id))
       .limit(PAGE)
       .offset((page - 1) * PAGE),
     db.selectDistinct({ s: leads.leadSource }).from(leads).where(base).orderBy(asc(leads.leadSource)),
@@ -162,7 +169,7 @@ async function Body({ searchParams }: { searchParams: SP }) {
 
       <form className="flex flex-wrap items-center gap-2 text-sm">
         <input type="hidden" name="tab" value={tab} />
-        <input name="q" defaultValue={q} placeholder="Name, mobile or lead ID" className={`${fieldCls} w-52`} />
+        <SearchBox className={`${fieldCls} w-56 pr-8`} />
         <select name="source" defaultValue={sp.source ?? ""} className={fieldCls}>
           <option value="">All sources</option>
           {sources
@@ -212,9 +219,10 @@ async function Body({ searchParams }: { searchParams: SP }) {
         <input type="date" name="to" defaultValue={to ?? ""} aria-label="Lead date to" className={fieldCls} />
         <button className="btn">Filter</button>
         {filtered && (
-          <Link href={`?tab=${tab}`} className="text-zinc-500 hover:underline">
+          // A full page load, so the search box empties too.
+          <a href={`/leads/unassigned?tab=${tab}`} className="text-zinc-500 hover:underline">
             ✕ Clear
-          </Link>
+          </a>
         )}
       </form>
 
@@ -225,7 +233,7 @@ async function Body({ searchParams }: { searchParams: SP }) {
         </p>
       ) : (
         <p className="text-sm text-zinc-500">
-          {n(total)} leads · newest first.
+          {n(total)} leads · {closeness ? "closest names first" : "newest first"}.
           {tab === "unassigned" && (
             <>
               {" "}Leads are given out from{" "}
