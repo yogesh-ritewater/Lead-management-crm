@@ -26,6 +26,7 @@ export async function AppHeader() {
           { href: "/leads/unassigned", label: "Leads" },
           { href: "/import", label: "Import leads" },
           { href: "/appointments", label: "Appointments" },
+          { href: "/dashboard/notes", label: "Daily notes" },
         ];
   // Admin pages live under the ⚙ Settings menu, not as tabs.
   const settings =

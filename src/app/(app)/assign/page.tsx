@@ -72,6 +72,9 @@ async function AssignBody({ searchParams }: { searchParams: SP }) {
             Clear dates
           </Link>
         )}
+        <Link href="/dashboard/notes" className="btn-ghost ml-auto self-center" title="What each telecaller wrote, day by day">
+          📝 Daily notes
+        </Link>
         {!error && avail.noDate > 0 && (
           <span className="basis-full text-xs text-zinc-500">
             Includes {avail.noDate.toLocaleString("en-IN")} leads with no lead date: they count as unmapped and are
