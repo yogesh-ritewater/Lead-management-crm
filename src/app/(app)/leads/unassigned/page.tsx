@@ -74,7 +74,8 @@ async function Body({ searchParams }: { searchParams: SP }) {
   const st = await inState();
   const unassigned = and(isNull(leads.ownerId), eq(leads.status, "New"), isNotNull(leads.mobile), isNull(leads.repeatOf), st);
   const noNumber = and(isNull(leads.mobile), st);
-  const everyLead = st ?? sql`true`;
+  // All leads: every lead that has a number (no-number leads are counted only under Needs a number).
+  const everyLead = and(isNotNull(leads.mobile), st)!;
   const base = tab === "nonum" ? noNumber : tab === "all" ? everyLead : unassigned;
 
   // The same filters on every tab.
@@ -99,7 +100,9 @@ async function Body({ searchParams }: { searchParams: SP }) {
     );
   }
   if (sp.source) filters.push(eq(leads.leadSource, sp.source));
-  if (districtId) filters.push(eq(leads.districtId, districtId));
+  // "Unmapped" = no district we know, or no lead date.
+  if (sp.district === "unmapped") filters.push(or(isNull(leads.districtId), isNull(leads.leadDate))!);
+  else if (districtId) filters.push(eq(leads.districtId, districtId));
   if (batchId) filters.push(eq(leads.importId, batchId));
   if (status) filters.push(eq(leads.status, status));
   if (owner === "none") filters.push(isNull(leads.ownerId));
@@ -180,6 +183,7 @@ async function Body({ searchParams }: { searchParams: SP }) {
         </select>
         <select name="district" defaultValue={sp.district ?? ""} className={`${fieldCls} max-w-52`}>
           <option value="">All districts</option>
+          <option value="unmapped">Unmapped (no district or no lead date)</option>
           {dists.map((d) => (
             <option key={d.id} value={d.id}>
               {d.name}

@@ -72,9 +72,10 @@ async function AssignBody({ searchParams }: { searchParams: SP }) {
             Clear dates
           </Link>
         )}
-        {hasRange && !error && avail.noDate > 0 && (
+        {!error && avail.noDate > 0 && (
           <span className="basis-full text-xs text-zinc-500">
-            {avail.noDate.toLocaleString("en-IN")} unassigned leads have no lead date, so they are left out.
+            Includes {avail.noDate.toLocaleString("en-IN")} leads with no lead date: they count as unmapped and are
+            shared out like leads with no district.
           </span>
         )}
       </form>

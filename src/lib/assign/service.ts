@@ -1,7 +1,7 @@
 // Daily assignment (spec v2 §4.2 and §4.8): the "Assign today" numbers, the assignment itself,
 // leave, take-back and sharing callbacks. All reads and writes for one IST day.
 import "server-only";
-import { and, asc, desc, eq, gte, inArray, isNotNull, isNull, lt, lte, sql, type SQL } from "drizzle-orm";
+import { and, asc, desc, eq, gte, inArray, isNotNull, isNull, lt, lte, or, sql, type SQL } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import { appointments, callerPresence, dailyStats, db, districts, leadEvents, leads, states, telecallerDistricts, users } from "@/db";
 import { addWorkDays, istDayEnd, istDayStart } from "@/lib/day";
@@ -142,23 +142,26 @@ export async function countUnassigned() {
 
 /**
  * Unassigned, callable leads whose lead date falls in the range, in one state (null = every state).
- * Leads with no lead date only count when there is no range.
+ * Leads with no lead date are always in: they are "unmapped" and shared out like leads with no district.
+ * Leads with no number are never in (they wait under Leads → Needs a number).
  */
 function poolWhere(range: DateRange, stateId: number | null): SQL {
+  const dated = and(
+    range.from ? gte(leads.leadDate, range.from) : undefined,
+    range.to ? lte(leads.leadDate, range.to) : undefined,
+  );
   return and(
     stateId ? eq(leads.stateId, stateId) : undefined,
     isNull(leads.ownerId),
     eq(leads.status, "New"),
     isNotNull(leads.mobile),
     isNull(leads.repeatOf),
-    range.from ? gte(leads.leadDate, range.from) : undefined,
-    range.to ? lte(leads.leadDate, range.to) : undefined,
+    dated ? or(dated, isNull(leads.leadDate)) : undefined,
   )!;
 }
 
-/** Unassigned leads in the range: in all, per district, and how many have no lead date (left out by a range). */
+/** Unassigned leads in the range: in all, per district (dated leads only), and how many have no lead date. */
 export async function availability(range: DateRange): Promise<Availability & { noDate: number }> {
-  const hasRange = !!(range.from || range.to);
   const sid = await currentStateId();
   const [total, perDistrict, noDate] = await Promise.all([
     db.$count(leads, poolWhere(range, sid)),
@@ -166,10 +169,10 @@ export async function availability(range: DateRange): Promise<Availability & { n
       .select({ id: districts.id, name: districts.name, n: sql<number>`count(*)`.mapWith(Number) })
       .from(leads)
       .innerJoin(districts, eq(districts.id, leads.districtId))
-      .where(poolWhere(range, sid))
+      .where(and(poolWhere(range, sid), isNotNull(leads.leadDate)))
       .groupBy(districts.id, districts.name)
       .orderBy(asc(districts.name)),
-    hasRange ? db.$count(leads, and(poolWhere({ from: null, to: null }, sid), isNull(leads.leadDate))) : Promise.resolve(0),
+    db.$count(leads, and(poolWhere(range, sid), isNull(leads.leadDate))),
   ]);
   return { total, districts: perDistrict, noDate };
 }
@@ -207,11 +210,12 @@ async function pick(tx: Tx, plan: PlanItem[], range: DateRange, lock: boolean, s
   for (const l of links) cover.set(l.districtId, [...(cover.get(l.districtId) ?? []), l.userId]);
 
   const pool = (
+    // A lead with no lead date counts as unmapped (no district), so it is shared out in turn.
     await tx.execute<{ id: number; district_id: number | null }>(sql`
-      select id, district_id from leads
+      select id, case when lead_date is null then null else district_id end as district_id from leads
       where owner_id is null and status = 'New' and mobile is not null and repeat_of is null
-        ${range.from ? sql`and lead_date >= ${range.from}` : sql``}
-        ${range.to ? sql`and lead_date <= ${range.to}` : sql``}
+        ${range.from ? sql`and (lead_date >= ${range.from} or lead_date is null)` : sql``}
+        ${range.to ? sql`and (lead_date <= ${range.to} or lead_date is null)` : sql``}
         ${stateId ? sql`and state_id = ${stateId}` : sql``}
       order by lead_date desc nulls last, id desc
       ${lock ? sql`for update skip locked` : sql``}`)
