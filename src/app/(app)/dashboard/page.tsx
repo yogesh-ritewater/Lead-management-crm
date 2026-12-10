@@ -153,7 +153,12 @@ async function Body({ searchParams }: { searchParams: SP }) {
       </section>
 
       <section>
-        <h2 className="mb-2 font-semibold">Calls against target</h2>
+        <div className="mb-2 flex items-baseline justify-between gap-3">
+          <h2 className="font-semibold">Calls against target</h2>
+          <Link href="/dashboard/notes" className="text-sm font-medium text-blue-600 hover:underline">
+            Daily notes →
+          </Link>
+        </div>
         <div className={tableWrap}>
           <table className="w-full text-sm">
             <thead className={theadCls}>
@@ -182,7 +187,15 @@ async function Body({ searchParams }: { searchParams: SP }) {
                           {c.calls < c.target && c.day !== today && (
                             <span className="ml-1 text-xs text-red-600 tabular-nums">−{c.target - c.calls}</span>
                           )}
-                          {c.reason && <div className="text-xs text-zinc-500">“{c.reason}”</div>}
+                          {c.reason && (
+                            <Link
+                              href={`/dashboard/notes?day=${c.day}`}
+                              title={c.reason}
+                              className="block max-w-48 truncate text-xs text-zinc-500 hover:underline"
+                            >
+                              “{c.reason}”
+                            </Link>
+                          )}
                         </>
                       )}
                     </td>

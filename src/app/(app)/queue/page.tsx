@@ -9,7 +9,7 @@ import { requireUser } from "@/lib/dal";
 import { formatDay, istDate } from "@/lib/day";
 import { getQueue } from "@/lib/queue/service";
 import { Fig, LeadTable, Sep } from "./parts";
-import { Shortfall } from "./shortfall";
+import { DayNote } from "./day-note";
 import { PageSkeleton } from "@/components/page-skeleton";
 
 export const metadata: Metadata = { title: "Queue · Rite Solar Lead CRM" };
@@ -89,7 +89,16 @@ async function Body({ searchParams }: { searchParams: SP }) {
         </div>
       </div>
 
-      {!owner && q.callsMade < q.target && <Shortfall reason={q.shortfallReason} />}
+      {owner ? (
+        q.shortfallReason && (
+          <p className="text-sm">
+            <span className="text-zinc-500">Her note for today: </span>
+            <span className="whitespace-pre-line">{q.shortfallReason}</span>
+          </p>
+        )
+      ) : (
+        <DayNote note={q.shortfallReason} />
+      )}
 
       {/* Counter tiles */}
 
