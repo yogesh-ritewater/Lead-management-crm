@@ -173,7 +173,7 @@ async function Body({ searchParams }: { searchParams: SP }) {
 
       <AutoForm className="flex flex-wrap items-center gap-2 text-sm">
         <input type="hidden" name="tab" value={tab} />
-        <SearchBox className={`${fieldCls} w-36 pr-8`} />
+        <SearchBox className={`${fieldCls} ${tab === "unassigned" ? "w-64" : "w-44"} pr-8`} />
         <select name="source" defaultValue={sp.source ?? ""} className={`${fieldCls} w-28`}>
           <option value="">All sources</option>
           {sources
@@ -201,7 +201,7 @@ async function Body({ searchParams }: { searchParams: SP }) {
         </select>
         {tab !== "unassigned" && (
           <>
-            <select name="status" defaultValue={status ?? ""} className={`${fieldCls} w-32`}>
+            <select name="status" defaultValue={status ?? ""} className={`${fieldCls} w-28`}>
               <option value="">All statuses</option>
               {STATUSES.map((s) => (
                 <option key={s}>{s}</option>
