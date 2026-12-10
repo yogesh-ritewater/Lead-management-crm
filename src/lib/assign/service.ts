@@ -6,6 +6,7 @@ import { alias } from "drizzle-orm/pg-core";
 import { appointments, callerPresence, dailyStats, db, districts, leadEvents, leads, states, telecallerDistricts, users } from "@/db";
 import { addWorkDays, istDate, istDayEnd, istDayStart } from "@/lib/day";
 import { currentStateId, inState } from "@/lib/state";
+import { ownSheetCall } from "@/lib/calls/sheet";
 import type { Availability, DateRange } from "./rules";
 
 /** Open statuses that come back as callbacks on their next call date. */
@@ -88,7 +89,7 @@ export async function getPlan(day: string): Promise<{ rows: PlanRow[]; unassigne
         select user_id, called_at as at from calls where called_at >= ${prevStart}
         union all
         select sheet_caller_id, (sheet_called_on::timestamp at time zone 'Asia/Kolkata') + interval '12 hours'
-        from leads where sheet_called_on >= ${prev}::date and sheet_caller_id is not null
+        from leads where sheet_called_on >= ${prev}::date and sheet_caller_id is not null and ${ownSheetCall("leads")}
       ) c
       where c.user_id = any(${`{${ids.join(",")}}`}::int[])
       group by c.user_id`)

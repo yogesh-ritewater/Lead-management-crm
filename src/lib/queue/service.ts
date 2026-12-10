@@ -4,6 +4,7 @@ import "server-only";
 import { and, asc, desc, eq, gte, inArray, isNotNull, isNull, lt, or, sql } from "drizzle-orm";
 import { appointments, calls, dailyStats, db, districts, leads, users } from "@/db";
 import { addWorkDays, istDayEnd, istDayStart } from "@/lib/day";
+import { ownSheetCall } from "@/lib/calls/sheet";
 
 export type QueueLead = {
   id: number;
@@ -124,10 +125,20 @@ export async function getQueue(userId: number, day: string) {
         ),
       )
       .orderBy(desc(leads.leadDate), desc(leads.id)),
-    // Everything she called today (for the outcome tabs and Marked as done), repeated rows and no-number leads too.
+    // Everything she called today (for the outcome tabs and Marked as done), no-number leads too: the same leads
+    // "Called today" counts (her app calls today, plus sheet calls written under her name for today), so the
+    // two numbers always agree. A repeated sheet row holding the same call as its first row is left out.
     base()
-      .where(and(eq(leads.ownerId, userId), gte(leads.lastCalledAt, start), lt(leads.lastCalledAt, end), st))
-      .orderBy(desc(leads.lastCalledAt)),
+      .where(
+        and(
+          or(
+            sql`exists (select 1 from calls c where c.lead_id = "leads"."id" and c.user_id = ${userId} and c.called_at >= ${start} and c.called_at < ${end})`,
+            and(eq(leads.sheetCallerId, userId), eq(leads.sheetCalledOn, day), ownSheetCall("leads")),
+          ),
+          st,
+        ),
+      )
+      .orderBy(sql`${leads.lastCalledAt} desc nulls last`, desc(leads.id)),
     db
       .select({ name: users.name, target: users.dailyTarget, dayTarget: dailyStats.target, reason: dailyStats.shortfallReason })
       .from(users)
@@ -135,7 +146,7 @@ export async function getQueue(userId: number, day: string) {
       .where(eq(users.id, userId)),
     db.$count(calls, and(eq(calls.userId, userId), gte(calls.calledAt, start), lt(calls.calledAt, end))),
     // Calls recorded in the Google Sheet for this day count too (one per lead), as on the dashboard.
-    db.$count(leads, and(eq(leads.sheetCallerId, userId), eq(leads.sheetCalledOn, day))),
+    db.$count(leads, and(eq(leads.sheetCallerId, userId), eq(leads.sheetCalledOn, day), ownSheetCall("leads"))),
   ]);
 
   // Marked as done = every lead she called today, whatever the outcome.
@@ -152,7 +163,7 @@ export async function getQueue(userId: number, day: string) {
         where ${calls.userId} = ${userId} and ${calls.calledAt} >= ${start} and ${calls.calledAt} < ${end}
       union
       select ${leads.id} from ${leads}
-        where ${leads.sheetCallerId} = ${userId} and ${leads.sheetCalledOn} = ${day}
+        where ${leads.sheetCallerId} = ${userId} and ${leads.sheetCalledOn} = ${day} and ${ownSheetCall("leads")}
     ) x`);
   const calledToday = Number((calledRows.rows[0] as { n?: unknown } | undefined)?.n ?? 0);
 

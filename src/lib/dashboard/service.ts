@@ -3,6 +3,7 @@ import "server-only";
 import { type SQL, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { UNANSWERED } from "@/lib/calls/rules";
+import { ownSheetCall } from "@/lib/calls/sheet";
 import { addWorkDays, istDayEnd, istDayStart } from "@/lib/day";
 import { andState } from "@/lib/state";
 
@@ -26,7 +27,7 @@ const allCalls = (st: SQL) => sql`(
       when l.sheet_stage = 'Interested - Call Later' then 'Call back later'
       when l.sheet_stage = 'Already Installed' then 'Already installed'
     end
-  from leads l where l.sheet_called_on is not null ${st}
+  from leads l where l.sheet_called_on is not null and ${ownSheetCall("l")} ${st}
 )`;
 /** Every call in the chosen state (see allCalls). */
 const stateCalls = async () => allCalls(await andState("l"));
