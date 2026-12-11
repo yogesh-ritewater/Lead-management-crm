@@ -2,18 +2,30 @@ import { sql } from "drizzle-orm";
 import { leads } from "@/db";
 
 /**
- * The source as the Leads page shows and filters it. The stored value is left as the file or sheet gave it:
- * - every "VL…" source (VL, VL / Sarpanch, VL AI Call, VL Inbound…) is one source, "VL";
- * - "Employee", "Employee referral", "Reference", "Referral" (any spelling) are "Employee referral";
- * - CALLBACK, CSP and WARM (sheet stages typed in the source column) and a blank source are "Unmapped".
+ * The source as the Leads page shows and filters it. The stored value is left as the file or sheet gave it;
+ * only this grouping cleans it up, so the Source list has one entry per real source:
+ * - VL: every "VL…" source (VL, VL / Sarpanch, VL AI Call, VL Inbound, VL/Inbound…)
+ * - Employee referral: "Employee", "Employee referral", "Reference", "Referral" (any spelling)
+ * - WhatsApp: Whatsapp, whatsapp, whats app…   - Interakt: Interakt, Interakt WA
+ * - Meta Ads: MetaAdvt, Meta Advt, Meta Ads     - Raya, FE, CP, Website, Inbound, Personaly (any case)
+ * - Unmapped: everything else — blank, sheet stages or priorities typed in the source column (CALLBACK, WARM,
+ *   CSP, BRIEF, LOW), "Unknown", "No", dates, people's names.
  */
 export const UNMAPPED_SOURCE = "Unmapped";
 export const EMPLOYEE_SOURCE = "Employee referral";
 
+const s = sql`btrim(coalesce(${leads.leadSource}, ''))`;
 export const sourceGroup = sql<string>`case
-  when ${leads.leadSource} ~* '^\\s*vl' then 'VL'
-  when ${leads.leadSource} ~* '(employ|ref+e?r+a?l|referen)' then ${EMPLOYEE_SOURCE}
-  when ${leads.leadSource} is null or btrim(${leads.leadSource}) = ''
-    or ${leads.leadSource} ~* '(callback|warm|^\\s*csp\\s*$)' then ${UNMAPPED_SOURCE}
-  else btrim(${leads.leadSource})
+  when ${s} ~* '^vl' then 'VL'
+  when ${s} ~* '(employ|ref+e?r+a?l|referen)' then ${EMPLOYEE_SOURCE}
+  when ${s} ~* 'whats[[:space:]]*app' then 'WhatsApp'
+  when ${s} ~* '^interakt' then 'Interakt'
+  when ${s} ~* '^meta' then 'Meta Ads'
+  when ${s} ~* '^raya' then 'Raya'
+  when ${s} ~* '^fe$' then 'FE'
+  when ${s} ~* '^cp$' then 'CP'
+  when ${s} ~* '^website' then 'Website'
+  when ${s} ~* '^inbound' then 'Inbound'
+  when ${s} ~* '^personal' then 'Personaly'
+  else ${UNMAPPED_SOURCE}
 end`;
