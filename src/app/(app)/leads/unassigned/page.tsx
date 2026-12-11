@@ -9,7 +9,7 @@ import { PageTitle, n, tableWrap, tbodyCls, td, th, theadCls } from "@/component
 import { requireUser } from "@/lib/dal";
 import { districtOptions, inState } from "@/lib/state";
 import { formatDay } from "@/lib/day";
-import { EMPLOYEE_SOURCE, sourceGroup, UNMAPPED_SOURCE } from "@/lib/lead-source";
+import { EMPLOYEE_SOURCE, referrerName, sourceGroup, UNMAPPED_SOURCE } from "@/lib/lead-source";
 import { PageSkeleton } from "@/components/page-skeleton";
 import { AutoForm } from "./auto-form";
 import { SearchBox } from "./search-box";
@@ -54,6 +54,8 @@ async function Body({ searchParams }: { searchParams: SP }) {
         district: districts.name,
         districtRaw: leads.districtRaw,
         source: sourceGroup,
+        // Employee who referred it / FE who brought it (Employee referral and FE leads only).
+        referrer: referrerName,
         leadDate: leads.leadDate,
         units: leads.units,
         bill: leads.billAmount,
@@ -82,7 +84,7 @@ async function Body({ searchParams }: { searchParams: SP }) {
   };
   const pages = Math.max(1, Math.ceil(total / PAGE));
   const showOwner = tab !== "unassigned";
-  const head = ["", "Lead ID", "Lead date", "Name", tab === "nonum" ? "Written in the file" : "Mobile", "District", "Source", "Units", "Bill ₹", ...(showOwner ? ["Status", "Telecaller"] : [])];
+  const head = ["", "Lead ID", "Lead date", "Name", tab === "nonum" ? "Written in the file" : "Mobile", "District", "Source", "Employee / FE", "Units", "Bill ₹", ...(showOwner ? ["Status", "Telecaller"] : [])];
 
   return (
     <div className="mt-4 space-y-4">
@@ -222,6 +224,7 @@ async function Body({ searchParams }: { searchParams: SP }) {
                   {r.district ?? (r.districtRaw ? <span className="text-amber-600">{r.districtRaw} ?</span> : "—")}
                 </td>
                 <td className={td}>{r.source === UNMAPPED_SOURCE ? "—" : r.source}</td>
+                <td className={td}>{r.referrer ?? ""}</td>
                 <td className={`${td} tabular-nums`}>{r.units ?? ""}</td>
                 <td className={`${td} tabular-nums`}>{r.bill ? n(Number(r.bill)) : ""}</td>
                 {showOwner && (

@@ -5,7 +5,7 @@ import { desc, eq, sql } from "drizzle-orm";
 import { db, districts, imports, leads, users } from "@/db";
 import { requireUser } from "@/lib/dal";
 import { formatDay, istDate } from "@/lib/day";
-import { sourceGroup, UNMAPPED_SOURCE } from "@/lib/lead-source";
+import { referrerName, sourceGroup, UNMAPPED_SOURCE } from "@/lib/lead-source";
 import { leadsFilter, type LeadsSearch } from "../filters";
 
 const MAX_ROWS = 100_000;
@@ -30,6 +30,7 @@ export async function GET(req: Request) {
       districtRaw: leads.districtRaw,
       address: leads.address,
       source: sourceGroup,
+      referrer: referrerName,
       units: leads.units,
       bill: leads.billAmount,
       status: leads.status,
@@ -64,6 +65,7 @@ export async function GET(req: Request) {
     { header: "District", key: "district", width: 18 },
     { header: "Address", key: "address", width: 34 },
     { header: "Source", key: "source", width: 16 },
+    { header: "Employee / FE", key: "referrer", width: 20 },
     { header: "Units", key: "units", width: 8, style: { numFmt: "#,##0" } },
     { header: "Bill ₹", key: "bill", width: 11, style: { numFmt: "#,##0" } },
     { header: "Status", key: "status", width: 20 },
@@ -117,6 +119,7 @@ export async function GET(req: Request) {
       district: r.district ?? (r.districtRaw ? `${r.districtRaw} ?` : ""),
       address: r.address ?? "",
       source: r.source === UNMAPPED_SOURCE ? "" : r.source,
+      referrer: r.referrer ?? "",
       units: num(r.units),
       bill: num(r.bill),
       status: r.status,

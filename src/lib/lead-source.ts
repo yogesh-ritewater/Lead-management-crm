@@ -29,3 +29,16 @@ export const sourceGroup = sql<string>`case
   when ${s} ~* '^personal' then 'Personaly'
   else ${UNMAPPED_SOURCE}
 end`;
+
+/**
+ * Who brought the lead, for Employee referral and FE leads: the "Field Expert Assigned" name from the Google Sheet
+ * (column W), as the sheet import wrote it into the lead's history ("… · field expert Sachin Mool · …").
+ * The latest sheet note wins. Empty for other sources. (Names leads.id in full: Drizzle leaves a lone table's columns
+ * unqualified, and a bare "id" inside this subquery would be the event's.)
+ */
+export const referrerName = sql<string | null>`case when ${sourceGroup} in (${EMPLOYEE_SOURCE}, 'FE') then (
+  select nullif(btrim(substring(e.new_value from 'field expert ([^·]+)')), '')
+    from lead_events e
+    where e.lead_id = "leads"."id" and e.new_value like 'From the Google Sheet:%field expert %'
+    order by e.at desc limit 1
+) end`;
