@@ -34,7 +34,7 @@ export const GROUPS = {
   nonumber: {
     label: "No valid number",
     help: "The mobile in the sheet could not be read. Open the lead and type the right number under Fix the number.",
-    where: isNull(leads.mobile),
+    where: and(isNull(leads.mobile), ne(leads.status, "Duplicate")),
   },
   repeat: {
     label: "Same number as an earlier row",

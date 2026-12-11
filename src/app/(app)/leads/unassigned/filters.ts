@@ -1,5 +1,5 @@
 import "server-only";
-import { and, eq, gte, ilike, isNotNull, isNull, lte, or, sql, type SQL } from "drizzle-orm";
+import { and, eq, gte, ne, ilike, isNotNull, isNull, lte, or, sql, type SQL } from "drizzle-orm";
 import { leads } from "@/db";
 import { sourceGroup } from "@/lib/lead-source";
 import { inState } from "@/lib/state";
@@ -51,7 +51,8 @@ export async function leadsFilter(sp: LeadsSearch) {
 
   const st = await inState();
   const unassigned = and(isNull(leads.ownerId), eq(leads.status, "New"), isNotNull(leads.mobile), isNull(leads.repeatOf), st);
-  const noNumber = and(isNull(leads.mobile), st);
+  // Leads marked Duplicate (the same person is already a lead with a number) need no number.
+  const noNumber = and(isNull(leads.mobile), ne(leads.status, "Duplicate"), st);
   // All leads: every lead that has a number (no-number leads are counted only under Needs a number).
   const everyLead = and(isNotNull(leads.mobile), st)!;
   const base = tab === "nonum" ? noNumber : tab === "all" ? everyLead : unassigned;
