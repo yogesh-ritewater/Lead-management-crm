@@ -5,7 +5,7 @@ import { revalidatePath } from "next/cache";
 import { db, leads } from "@/db";
 import { redirect } from "next/navigation";
 import { requireUser } from "@/lib/dal";
-import { CallError, clearPresence, deleteLeads, markDone, noteActive, notePresence, reassign, reopen, saveCall, setMobile, type CallInput } from "@/lib/calls/service";
+import { CallError, clearPresence, deleteLeads, markDone, noteActive, notePresence, reassign, reopen, saveCall, setMobile, updateDetails, type CallInput, type DetailsInput } from "@/lib/calls/service";
 
 export type SaveState = { ok: true; message: string } | { ok: false; error: string };
 
@@ -74,6 +74,19 @@ export async function setMobileAction(leadId: number, mobile: string): Promise<S
   revalidatePath(`/leads/${leadId}`);
   revalidatePath("/leads/unassigned");
   return { ok: true, message: "Number saved." };
+}
+
+/** Name, state, district and other details learned on the call. Telecallers on their own leads; managers and admins on any. */
+export async function updateDetailsAction(input: DetailsInput): Promise<SaveState> {
+  const me = await requireUser();
+  try {
+    const changed = await updateDetails(input, me);
+    revalidatePath(`/leads/${input.leadId}`);
+    return { ok: true, message: changed ? "Details saved." : "Nothing changed." };
+  } catch (e) {
+    if (e instanceof CallError) return { ok: false, error: e.message };
+    throw e;
+  }
 }
 
 /** Her lead page reports the open lead, so the manager sees who is on which lead. Telecallers only. */

@@ -1,7 +1,7 @@
 // Lead page data and the actions on it: log a call, Mark as done, reassign, reopen (spec §4.4, §5).
 import "server-only";
 import { and, asc, desc, eq, gte, inArray, sql } from "drizzle-orm";
-import { appointments, callerPresence, calls, dailyStats, db, districts, imports, leadEvents, leads, lookupValues, users } from "@/db";
+import { appointments, callerPresence, calls, dailyStats, db, districts, imports, leadEvents, leads, lookupValues, states, users } from "@/db";
 import type { CurrentUser } from "@/lib/dal";
 import { readMobile } from "@/lib/import/normalize";
 import { addWorkDays, istDate, istDayStart } from "@/lib/day";
@@ -306,6 +306,91 @@ export async function setMobile(leadId: number, typed: string, me: CurrentUser) 
     oldValue: L.mobile,
     newValue: `Mobile number changed from ${was} to ${m.mobile}`,
   });
+}
+
+export type DetailsInput = {
+  leadId: number;
+  name: string;
+  stateId: number;
+  districtId: number | null;
+  address: string;
+  segment: string;
+  units: string;
+  bill: string;
+  consumerNo: string;
+};
+
+/**
+ * Customer details the telecaller learned on the call (name, state, district, address…), or a manager's
+ * correction. A telecaller may change only her own leads. Every change is written to the lead's history.
+ * A later sheet upload does not overwrite these fields on a lead the CRM already has.
+ */
+export async function updateDetails(input: DetailsInput, me: CurrentUser) {
+  const [L] = await db
+    .select({
+      ownerId: leads.ownerId, name: leads.consumerName, first: leads.firstName, stateId: leads.stateId, districtId: leads.districtId,
+      districtRaw: leads.districtRaw, address: leads.address, segment: leads.segment, units: leads.units, bill: leads.billAmount,
+      consumerNo: leads.electricityConsumerNo,
+    })
+    .from(leads)
+    .where(eq(leads.id, input.leadId));
+  if (!L) throw new CallError("Lead not found.");
+  if (me.role === "telecaller" && L.ownerId !== me.id) throw new CallError("This lead is not in your list.");
+
+  const clean = (s: string) => s.replace(/\s+/g, " ").trim().slice(0, 300) || null;
+  const number = (s: string, what: string) => {
+    const t = s.replace(/[,₹\s]/g, "");
+    if (!t) return null;
+    if (!/^\d+(\.\d+)?$/.test(t) || Number(t) > 10_000_000) throw new CallError(`${what}: type a number.`);
+    return String(Number(t));
+  };
+
+  const [st] = await db.select({ id: states.id, name: states.name }).from(states).where(eq(states.id, input.stateId));
+  if (!st) throw new CallError("Pick a state.");
+  let districtName: string | null = null;
+  if (input.districtId) {
+    const [d] = await db.select({ stateId: districts.stateId, name: districts.name }).from(districts).where(eq(districts.id, input.districtId));
+    if (!d || d.stateId !== st.id) throw new CallError("That district is not in the chosen state.");
+    districtName = d.name;
+  }
+
+  const next = {
+    name: clean(input.name),
+    address: clean(input.address),
+    segment: clean(input.segment),
+    units: number(input.units, "Units"),
+    bill: number(input.bill, "Bill"),
+    consumerNo: clean(input.consumerNo),
+  };
+  const oldName = L.name ?? L.first;
+  const set: Partial<typeof leads.$inferInsert> = {};
+  const said: string[] = [];
+  const note = (field: string, from: unknown, to: unknown) => said.push(`${field} "${from ?? ""}" → "${to ?? ""}"`);
+  const num = (v: string | null) => (v == null ? null : String(Number(v)));
+
+  if (next.name !== oldName) { set.consumerName = next.name; note("Name", oldName, next.name); }
+  const [oldState] = st.id !== L.stateId ? await db.select({ name: states.name }).from(states).where(eq(states.id, L.stateId)) : [];
+  if (st.id !== L.stateId) { set.stateId = st.id; note("State", oldState?.name, st.name); }
+  if ((input.districtId ?? null) !== L.districtId || (input.districtId && L.districtRaw)) {
+    const [oldD] = L.districtId ? await db.select({ name: districts.name }).from(districts).where(eq(districts.id, L.districtId)) : [];
+    const from = oldD?.name ?? L.districtRaw;
+    if ((input.districtId ?? null) !== L.districtId) note("District", from, districtName);
+    set.districtId = input.districtId ?? null;
+    // A district picked from the list replaces the unrecognised spelling from the sheet.
+    if (input.districtId) set.districtRaw = null;
+  }
+  if (next.address !== L.address) { set.address = next.address; note("Address", L.address, next.address); }
+  if (next.segment !== L.segment) { set.segment = next.segment; note("Segment", L.segment, next.segment); }
+  if (next.units !== num(L.units)) { set.units = next.units; note("Units", num(L.units), next.units); }
+  if (next.bill !== num(L.bill)) { set.billAmount = next.bill; note("Bill", num(L.bill), next.bill); }
+  if (next.consumerNo !== L.consumerNo) { set.electricityConsumerNo = next.consumerNo; note("Consumer no.", L.consumerNo, next.consumerNo); }
+  if (!Object.keys(set).length) return false;
+
+  await db.transaction(async (tx) => {
+    await tx.update(leads).set(set).where(eq(leads.id, input.leadId));
+    await tx.insert(leadEvents).values({ leadId: input.leadId, userId: me.id, type: "edited", newValue: `Details updated: ${said.join(" · ")}` });
+  });
+  return true;
 }
 
 /** Only a manager can reopen a closed lead (spec §5). It goes back to Unassigned as New. */

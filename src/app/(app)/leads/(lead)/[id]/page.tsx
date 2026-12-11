@@ -8,6 +8,10 @@ import { requireUser } from "@/lib/dal";
 import { addWorkDays, formatDay, istDate } from "@/lib/day";
 import { CallForm, FixNumber, ManagerTools } from "./call-form";
 import { Presence } from "./presence";
+import { DetailsForm } from "./details-form";
+import { asc } from "drizzle-orm";
+import { db, districts } from "@/db";
+import { activeStates } from "@/lib/state";
 
 export const metadata: Metadata = { title: "Lead · Rite Solar Lead CRM" };
 
@@ -53,6 +57,10 @@ async function Body({ params, searchParams }: { params: Params; searchParams: SP
   if (!d) notFound();
   const L = d.lead;
   const today = istDate();
+  const [stateList, districtList] = await Promise.all([
+    activeStates(),
+    db.select({ id: districts.id, name: districts.name, stateId: districts.stateId }).from(districts).orderBy(asc(districts.name)),
+  ]);
 
   const sheetRemarks = d.history
     .map((h) => (h.kind === "event" ? sheetNote(h.newValue)?.remarks : null))
@@ -195,6 +203,24 @@ async function Body({ params, searchParams }: { params: Params; searchParams: SP
               prefill={prefill}
             />
           </div>
+          <DetailsForm
+            key={`${L.id}-${String(L.updatedAt)}`}
+            leadId={L.id}
+            values={{
+              name: L.consumerName ?? L.firstName ?? "",
+              stateId: L.stateId,
+              districtId: L.districtId,
+              address: L.address ?? "",
+              segment: L.segment ?? "",
+              units: L.units == null ? "" : String(Number(L.units)),
+              bill: L.billAmount == null ? "" : String(Number(L.billAmount)),
+              consumerNo: L.electricityConsumerNo ?? "",
+            }}
+            missing={[!(L.consumerName ?? L.firstName) && "name", !L.districtId && "district"].filter((x): x is string => !!x)}
+            states={stateList}
+            districts={districtList}
+            segments={d.lists.segment ?? []}
+          />
           {me.role !== "telecaller" && <FixNumber leadId={L.id} missing={!L.mobile} />}
           {me.role !== "telecaller" && (
             <ManagerTools leadId={L.id} ownerId={L.ownerId} telecallers={d.telecallers} closed={d.closed} />
