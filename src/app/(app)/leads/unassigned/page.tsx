@@ -143,7 +143,8 @@ async function Body({ searchParams }: { searchParams: SP }) {
       .orderBy(...(closeness ? [sql`${closeness} desc`] : []), sql`${leads.leadDate} desc nulls last`, desc(leads.id))
       .limit(PAGE)
       .offset((page - 1) * PAGE),
-    db.selectDistinct({ s: sourceGroup }).from(leads).where(base).orderBy(asc(sourceGroup)),
+    // Sorted by the selected column's position: Postgres won't match the repeated CASE expression for DISTINCT.
+    db.selectDistinct({ s: sourceGroup }).from(leads).where(base).orderBy(sql`1`),
     districtOptions(),
     db.select({ id: imports.id, no: imports.batchNo }).from(imports).where(await inState(imports.stateId)).orderBy(desc(imports.id)).limit(200),
     db.select({ id: users.id, name: users.name }).from(users).where(eq(users.role, "telecaller")).orderBy(asc(users.name)),

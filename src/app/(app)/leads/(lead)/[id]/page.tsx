@@ -8,7 +8,7 @@ import { requireUser } from "@/lib/dal";
 import { addWorkDays, formatDay, istDate } from "@/lib/day";
 import { CallForm, FixNumber, ManagerTools } from "./call-form";
 import { Presence } from "./presence";
-import { DetailsForm } from "./details-form";
+import { FactsCard } from "./details-form";
 import { asc } from "drizzle-orm";
 import { db, districts } from "@/db";
 import { activeStates } from "@/lib/state";
@@ -79,6 +79,8 @@ async function Body({ params, searchParams }: { params: Params; searchParams: SP
           : undefined;
 
   const facts: [string, React.ReactNode][] = [
+    // Shown in Contact details so the telecaller can see and edit it there (user, 11 Dec 2026).
+    ["Name", L.consumerName ?? L.firstName ?? <span key="n" className="text-amber-700 dark:text-amber-400">Not known yet</span>],
     [
       "Mobile",
       L.mobile ? (
@@ -91,7 +93,6 @@ async function Body({ params, searchParams }: { params: Params; searchParams: SP
     ],
     ...(L.mobileRaw ? [["In the file", L.mobileRaw] as [string, React.ReactNode]] : []),
     ...(L.otherMobiles ? [["Other numbers", L.otherMobiles] as [string, React.ReactNode]] : []),
-    ["Status", L.status],
     ["Owner", d.owner ?? "Unassigned"],
     ["Next call", L.nextCallAt ? when.format(L.nextCallAt) : L.sheetRow && ["In progress", "Callback scheduled"].includes(L.status) ? "No date in the sheet yet" : "—"],
     ["Attempts", L.attempts],
@@ -112,12 +113,13 @@ async function Body({ params, searchParams }: { params: Params; searchParams: SP
     ["Units / Bill", `${L.units ?? "—"} units · ₹${L.billAmount ? n(Number(L.billAmount)) : "—"}`],
     ["Source", L.leadSource ?? "—"],
     ["Lead date", L.leadDate ? formatDay(L.leadDate) : "—"],
-    ["Batch", d.batch ? `${d.batch.no} · ${formatDay(d.batch.date)}` : "—"],
     ["Segment", L.segment ?? "—"],
-    ["WA status", L.waStatus ?? "—"],
-    ["Consumer no.", L.electricityConsumerNo ?? "—"],
     ...(sheetRemarks ? [["Sheet remarks", sheetRemarks] as [string, React.ReactNode]] : []),
   ];
+  // A telecaller sees only what helps on the call; the file/sheet bookkeeping is for managers and admins.
+  // (Status, Batch, WA status and Consumer no. are not shown to anyone: user, 11 Dec 2026.)
+  const ADMIN_ONLY = ["In the file", "Owner", "Attempts", "Google Sheet", "Same number as"];
+  const shown = me.role === "telecaller" ? facts.filter(([k]) => !ADMIN_ONLY.includes(k)) : facts;
 
   return (
     <div className="mt-4 space-y-4">
@@ -147,14 +149,26 @@ async function Body({ params, searchParams }: { params: Params; searchParams: SP
             </Alert>
           )}
 
-          <dl className="grid grid-cols-1 gap-x-6 gap-y-3 rounded-2xl border border-zinc-100 bg-white shadow-sm p-4 text-sm sm:grid-cols-2 dark:border-zinc-800">
-            {facts.map(([k, v]) => (
-              <div key={k} className="flex gap-3">
-                <dt className="w-28 shrink-0 text-zinc-500">{k}</dt>
-                <dd>{v}</dd>
-              </div>
-            ))}
-          </dl>
+          {/* Details card; "✎ Edit" lets her fix name, state, district, address… in place. */}
+          <FactsCard
+            key={`${L.id}-${String(L.updatedAt)}`}
+            leadId={L.id}
+            rows={shown}
+            values={{
+              name: L.consumerName ?? L.firstName ?? "",
+              stateId: L.stateId,
+              districtId: L.districtId,
+              address: L.address ?? "",
+              segment: L.segment ?? "",
+              units: L.units == null ? "" : String(Number(L.units)),
+              bill: L.billAmount == null ? "" : String(Number(L.billAmount)),
+              consumerNo: L.electricityConsumerNo ?? "",
+            }}
+            missing={[!(L.consumerName ?? L.firstName) && "name", !L.districtId && "district"].filter((x): x is string => !!x)}
+            states={stateList}
+            districts={districtList}
+            segments={d.lists.segment ?? []}
+          />
 
           <section>
             <h2 className="mb-2 font-semibold">History</h2>
@@ -203,24 +217,6 @@ async function Body({ params, searchParams }: { params: Params; searchParams: SP
               prefill={prefill}
             />
           </div>
-          <DetailsForm
-            key={`${L.id}-${String(L.updatedAt)}`}
-            leadId={L.id}
-            values={{
-              name: L.consumerName ?? L.firstName ?? "",
-              stateId: L.stateId,
-              districtId: L.districtId,
-              address: L.address ?? "",
-              segment: L.segment ?? "",
-              units: L.units == null ? "" : String(Number(L.units)),
-              bill: L.billAmount == null ? "" : String(Number(L.billAmount)),
-              consumerNo: L.electricityConsumerNo ?? "",
-            }}
-            missing={[!(L.consumerName ?? L.firstName) && "name", !L.districtId && "district"].filter((x): x is string => !!x)}
-            states={stateList}
-            districts={districtList}
-            segments={d.lists.segment ?? []}
-          />
           {me.role !== "telecaller" && <FixNumber leadId={L.id} missing={!L.mobile} />}
           {me.role !== "telecaller" && (
             <ManagerTools leadId={L.id} ownerId={L.ownerId} telecallers={d.telecallers} closed={d.closed} />

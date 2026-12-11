@@ -63,7 +63,14 @@ export async function getLeadDetail(id: number, me: CurrentUser) {
           .orderBy(asc(users.name)),
   ]);
 
-  const names = new Map(telecallers.map((t) => [String(t.id), t.name]));
+  // Names for "Assigned to …" in the history. Looked up for every viewer (a telecaller gets no telecaller list
+  // above), and inactive users too, so an old assignment still shows a name rather than a user id.
+  const assignedIds = [...new Set(eventRows.filter((e) => e.type === "assigned").map((e) => Number(e.newValue)).filter(Number.isInteger))];
+  const names = new Map(
+    (assignedIds.length ? await db.select({ id: users.id, name: users.name }).from(users).where(inArray(users.id, assignedIds)) : []).map(
+      (u) => [String(u.id), u.name],
+    ),
+  );
   const history = [
     ...callRows.map((c) => ({ kind: "call" as const, ...c })),
     ...eventRows.map((e) => ({ kind: "event" as const, ...e })),
@@ -385,6 +392,12 @@ export async function updateDetails(input: DetailsInput, me: CurrentUser) {
   if (next.bill !== num(L.bill)) { set.billAmount = next.bill; note("Bill", num(L.bill), next.bill); }
   if (next.consumerNo !== L.consumerNo) { set.electricityConsumerNo = next.consumerNo; note("Consumer no.", L.consumerNo, next.consumerNo); }
   if (!Object.keys(set).length) return false;
+  // Only housekeeping changed (the sheet's district spelling dropped, the district itself the same): save it,
+  // but write no history line — there is nothing the customer told her.
+  if (!said.length) {
+    await db.update(leads).set(set).where(eq(leads.id, input.leadId));
+    return false;
+  }
 
   await db.transaction(async (tx) => {
     await tx.update(leads).set(set).where(eq(leads.id, input.leadId));
