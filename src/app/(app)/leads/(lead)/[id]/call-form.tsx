@@ -164,11 +164,25 @@ export function CallForm(props: {
       {state && !state.ok && <Alert tone="red">{state.error}</Alert>}
       {state?.ok && <Alert tone="green">{state.message}</Alert>}
 
+      {/* Small motion: presses in on click, arrow nudges right on hover, spinner while saving.
+          motion-safe: skipped for people who turned animations off in their system settings. */}
       <button
         disabled={busy || !outcome}
-        className="btn w-full"
+        className="btn group w-full motion-safe:transition-all motion-safe:duration-150 motion-safe:active:scale-[0.97] motion-safe:hover:shadow-md"
       >
-        {busy ? "Saving…" : "Save & next lead"}
+        {busy ? (
+          <>
+            <span className="size-4 rounded-full border-2 border-white/40 border-t-white motion-safe:animate-spin" aria-hidden />
+            Saving…
+          </>
+        ) : (
+          <>
+            Save &amp; next lead
+            <span aria-hidden className="motion-safe:transition-transform motion-safe:duration-200 motion-safe:group-enabled:group-hover:translate-x-1">
+              →
+            </span>
+          </>
+        )}
       </button>
     </form>
   );

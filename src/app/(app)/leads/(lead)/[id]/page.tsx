@@ -126,7 +126,7 @@ async function Body({ params, searchParams }: { params: Params; searchParams: SP
       {me.role === "telecaller" && L.ownerId === me.id && <Presence leadId={L.id} />}
       <div className="flex items-center gap-3 text-sm">
         <BackLink fallback={me.role === "telecaller" ? "/queue" : "/leads/unassigned"} />
-        {from === "done" && <span className="text-green-700">Call saved. Next lead opened.</span>}
+        {from === "done" && <span className="fade-up text-green-700">✓ Call saved. Next lead opened.</span>}
         <LeadPager leadId={L.id} />
       </div>
 
