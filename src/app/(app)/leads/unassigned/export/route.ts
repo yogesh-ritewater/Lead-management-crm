@@ -20,6 +20,7 @@ export async function GET(req: Request) {
   const rows = await db
     .select({
       id: leads.id,
+      code: leads.sheetLeadId,
       leadDate: leads.leadDate,
       name: leads.consumerName,
       first: leads.firstName,
@@ -56,7 +57,7 @@ export async function GET(req: Request) {
   const ws = wb.addWorksheet(tabName, { views: [{ state: "frozen", ySplit: 4 }], properties: { defaultRowHeight: 18 } });
 
   const cols: { header: string; key: string; width: number; style?: Partial<ExcelJS.Style> }[] = [
-    { header: "Lead ID", key: "id", width: 10, style: { alignment: { horizontal: "left" } } },
+    { header: "Lead ID", key: "id", width: 11, style: { alignment: { horizontal: "left" } } },
     { header: "Lead date", key: "leadDate", width: 13, style: { numFmt: "dd-mmm-yyyy", alignment: { horizontal: "left" } } },
     { header: "Name", key: "name", width: 30 },
     { header: f.tab === "nonum" ? "Written in the file" : "Mobile", key: "mobile", width: 15, style: { numFmt: "@" } },
@@ -109,7 +110,7 @@ export async function GET(req: Request) {
   const num = (v: unknown) => (v === null || v === undefined || v === "" || Number.isNaN(Number(v)) ? null : Number(v));
   for (const r of rows)
     ws.addRow({
-      id: r.id,
+      id: r.code ?? r.id,
       leadDate: day(r.leadDate),
       name: r.name || r.first || "",
       mobile: f.tab === "nonum" ? (r.written ?? "") : (r.mobile ?? ""),

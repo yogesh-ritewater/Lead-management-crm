@@ -225,6 +225,8 @@ export const leads = pgTable(
     batchId: integer("batch_id").references(() => batches.id),
     // Google Sheet migration: copied as written, nothing invented.
     sheetRow: integer("sheet_row"), // row number in "RS Maha Leads"
+    // The sheet's own Lead ID ("RS-0397"). A lead without one gets the next number (highest RS- number + 1).
+    sheetLeadId: text("sheet_lead_id").default(sql`('RS-' || nextval('lead_code_seq'))`),
     sheetStage: text("sheet_stage"), // the stage exactly as written in the sheet
     // A later sheet row with the same number, kept as its own lead and linked to the first one.
     repeatOf: integer("repeat_of").references((): AnyPgColumn => leads.id),
@@ -238,6 +240,7 @@ export const leads = pgTable(
     // One lead per number; repeated sheet rows (repeat_of set) are the only exception.
     uniqueIndex("leads_mobile_uq").on(t.mobile).where(sql`${t.repeatOf} IS NULL`),
     uniqueIndex("leads_sheet_row_uq").on(t.sheetRow),
+    uniqueIndex("leads_sheet_lead_id_uq").on(t.sheetLeadId),
     index("leads_queue_idx").on(t.ownerId, t.status, t.nextCallAt),
     index("leads_status_date_idx").on(t.status, t.leadDate),
     index("leads_district_idx").on(t.districtId),

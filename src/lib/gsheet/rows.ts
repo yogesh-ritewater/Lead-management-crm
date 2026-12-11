@@ -39,18 +39,19 @@ function asShown(v: Date, fmt: string): string {
 }
 
 /** A downloaded .xlsx or .csv of the tab, from disk. */
-export async function readSheetFile(f: string): Promise<SheetRows> {
-  return readSheetBuffer(readFileSync(f), f);
+export async function readSheetFile(f: string, tab = "RS Maha Leads"): Promise<SheetRows> {
+  return readSheetBuffer(readFileSync(f), f, tab);
 }
 
 /** A downloaded .xlsx or .csv of the tab (File → Download in Google Sheets), as uploaded. */
-export async function readSheetBuffer(buf: Buffer, name: string): Promise<SheetRows> {
+export async function readSheetBuffer(buf: Buffer, name: string, tab = "RS Maha Leads"): Promise<SheetRows> {
   const lower = name.toLowerCase();
   if (lower.endsWith(".csv")) return fromGrid(Papa.parse<string[]>(buf.toString("utf8").replace(/^﻿/, "")).data.map((r) => r.map(String)));
   if (!lower.endsWith(".xlsx")) throw new Error("Use the .xlsx or .csv download of the RS Maha Leads tab.");
   const wb = new ExcelJS.Workbook();
   await wb.xlsx.load(buf as unknown as ArrayBuffer);
-  const ws = wb.getWorksheet("RS Maha Leads") ?? wb.worksheets[0];
+  const ws = wb.getWorksheet(tab) ?? (tab === "RS Maha Leads" ? wb.worksheets[0] : undefined);
+  if (!ws) throw new Error(`The file has no "${tab}" tab.`);
   const grid: string[][] = [];
   // A mobile in a date-formatted cell comes out as an Invalid Date: its full number is read raw below.
   const lost = new Map<string, [number, number]>();

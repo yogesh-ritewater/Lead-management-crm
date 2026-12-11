@@ -42,6 +42,8 @@ export type FetchPlan = {
   rows: number;
   matched: number;
   updates: LeadUpdate[];
+  /** The sheet's Lead ID ("RS-0397") for leads whose ID in the CRM differs. */
+  ids: { leadId: number; code: string }[];
   fresh: NewLead[];
   keptCrm: { leadId: number; row: number; mobile: string; crmCall: string; sheet: string }[];
   skipped: { row: number; mobile: string; reason: string }[];
@@ -73,7 +75,7 @@ export async function planFetch(sheet: SheetRows, today = istDate()): Promise<Fe
     .select({
       id: leads.id, mobile: leads.mobile, sheetRow: leads.sheetRow, status: leads.status, ownerId: leads.ownerId, nextCallAt: leads.nextCallAt,
       sheetStage: leads.sheetStage, sheetCalledOn: leads.sheetCalledOn, sheetCallerId: leads.sheetCallerId, segment: leads.segment, address: leads.address,
-      lastCalledAt: leads.lastCalledAt, lastOutcome: leads.lastOutcome, repeatOf: leads.repeatOf, doneOn: leads.doneOn,
+      lastCalledAt: leads.lastCalledAt, lastOutcome: leads.lastOutcome, repeatOf: leads.repeatOf, doneOn: leads.doneOn, sheetLeadId: leads.sheetLeadId,
     })
     .from(leads);
   const byRow = new Map(all.filter((l) => l.sheetRow != null).map((l) => [l.sheetRow!, l]));
@@ -112,7 +114,7 @@ export async function planFetch(sheet: SheetRows, today = istDate()): Promise<Fe
   // ---------- match rows to leads ----------
   type Row = { r: string[]; row: number; mobile: string | null };
   const rows: Row[] = [];
-  const plan: FetchPlan = { rows: 0, matched: 0, updates: [], fresh: [], keptCrm: [], skipped: [] };
+  const plan: FetchPlan = { rows: 0, matched: 0, updates: [], ids: [], fresh: [], keptCrm: [], skipped: [] };
   sheet.rows.forEach((r, i) => {
     if (!r.some((x) => (x ?? "").trim())) return;
     plan.rows++;
@@ -151,6 +153,7 @@ export async function planFetch(sheet: SheetRows, today = istDate()): Promise<Fe
     const fu = cell(r, "fu"), fuDay = sheetDate(fu);
     const rem = cell(r, "rem");
     const isAppt = stage === "Appointment Fixed" || DOWNSTREAM.includes(stage);
+    const code = /^RS-\d+$/i.test(cell(r, "id")) ? cell(r, "id").toUpperCase() : null;
 
     // ---------- a row the CRM doesn't have yet ----------
     if (!L) {
@@ -183,6 +186,7 @@ export async function planFetch(sheet: SheetRows, today = istDate()): Promise<Fe
           nextCallAt: OPEN.includes(status) && fuDay ? atHour(fuDay) : null,
           lastCalledAt: called ? atHour(called, 12) : null, lastOutcome: called ? sheetOutcome(stage, rem) : null, sheetRow: row, sheetStage: stage || null,
           sheetCalledOn: called || null, sheetCallerId: called && owner ? owner : null, repeatOf,
+          ...(code ? { sheetLeadId: code } : {}), // none in the sheet: the next number (highest + 1)
           ...(called === today && owner ? { doneOn: today, doneBy: owner } : {}),
         },
         appt: isAppt && apptDay
@@ -194,6 +198,7 @@ export async function planFetch(sheet: SheetRows, today = istDate()): Promise<Fe
 
     // ---------- a lead the CRM has: what changed in the sheet ----------
     plan.matched++;
+    if (code && code !== L.sheetLeadId) plan.ids.push({ leadId: L.id, code });
     const seen = notes.get(L.id) ?? "";
     const ch: Change[] = [];
     const set: LeadUpdate["set"] = {};
@@ -329,6 +334,14 @@ export async function applyFetch(plan: FetchPlan, userId: number, label: string)
       else if (u.appt) await tx.update(appointments).set({ apptDate: u.appt.apptDate, timeSlot: u.appt.timeSlot, updatedAt: now }).where(eq(appointments.id, u.appt.update));
     }
 
+    // The sheet's Lead ID wins: a lead the CRM numbered with the same ID gets the next free number instead.
+    const claim = async (c: string, leadId: number | null) =>
+      tx.execute(sql`update leads set sheet_lead_id = default where sheet_lead_id = ${c} and id is distinct from ${leadId}`);
+    for (const x of plan.ids) {
+      await claim(x.code, x.leadId);
+      await tx.update(leads).set({ sheetLeadId: x.code }).where(eq(leads.id, x.leadId));
+    }
+
     let importId: number | null = null;
     if (plan.fresh.length) {
       const [imp] = await tx
@@ -340,6 +353,7 @@ export async function applyFetch(plan: FetchPlan, userId: number, label: string)
       const firstOf = new Map<string, number>();
       for (const f of [...plan.fresh.filter((f) => !f.repeatOfMobile), ...plan.fresh.filter((f) => f.repeatOfMobile)]) {
         const repeatOf = f.values.repeatOf ?? (f.repeatOfMobile ? (firstOf.get(f.repeatOfMobile) ?? null) : null);
+        if (f.values.sheetLeadId) await claim(f.values.sheetLeadId, null);
         const [got] = await tx.insert(leads).values({ ...f.values, importId: imp.id, repeatOf }).returning({ id: leads.id });
         if (f.mobile && !repeatOf) firstOf.set(f.mobile, got.id);
         const ev: (typeof leadEvents.$inferInsert)[] = [
@@ -351,6 +365,8 @@ export async function applyFetch(plan: FetchPlan, userId: number, label: string)
         if (f.appt) await tx.insert(appointments).values({ ...f.appt, leadId: got.id });
       }
     }
+    // New leads without an ID continue from the highest ID now in use.
+    await tx.execute(sql`select setval('lead_code_seq', greatest((select last_value from lead_code_seq), coalesce((select max(substring(sheet_lead_id from '^RS-([0-9]+)$')::bigint) from leads), 1)))`);
     return { updated: plan.updates.length, added: plan.fresh.length, importId };
   });
 }

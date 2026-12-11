@@ -139,7 +139,7 @@ async function Body({ params, searchParams }: { params: Params; searchParams: SP
                 <span className="ml-3 rounded bg-green-100 px-2 py-0.5 align-middle text-xs font-medium text-green-800">✓ Called</span>
               )}
             </h1>
-            <p className="text-sm text-zinc-500">Lead ID {L.id}</p>
+            <p className="text-sm text-zinc-500">Lead ID {L.sheetLeadId ?? L.id}</p>
           </div>
 
           {d.appointment && (

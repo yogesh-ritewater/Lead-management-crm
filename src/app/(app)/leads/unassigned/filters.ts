@@ -75,6 +75,8 @@ export async function leadsFilter(sp: LeadsSearch) {
         digits.length >= 4 ? ilike(leads.mobile, `%${digits}%`) : undefined,
         digits.length >= 4 ? ilike(leads.mobileRaw, `%${digits}%`) : undefined,
         /^\d{1,9}$/.test(q) ? eq(leads.id, Number(q)) : undefined, // a lead ID (a 10-digit number is a mobile)
+        // The sheet's Lead ID: "RS-0397", "rs397" or just "397".
+        /^(rs[-\s]?)?\d{1,9}$/i.test(q) ? sql`${leads.sheetLeadId} ~ ${`^RS-0*${Number(digits)}$`}` : undefined,
       )!,
     );
   }

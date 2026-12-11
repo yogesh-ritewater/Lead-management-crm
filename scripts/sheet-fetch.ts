@@ -35,7 +35,7 @@ async function main() {
   const changed = plan.updates.filter((u) => u.changes.length);
   const line = (s = "") => console.log(s);
   line(`${APPLY ? "APPLY" : "DRY RUN (nothing written)"} · ${file ? label : "live Google Sheet"}`);
-  line(`Sheet rows ${plan.rows} · matched to CRM leads ${plan.matched} · leads with changes ${changed.length} · new leads ${plan.fresh.length} · kept the CRM's newer call ${plan.keptCrm.length} · not added ${plan.skipped.length}`);
+  line(`Sheet rows ${plan.rows} · matched to CRM leads ${plan.matched} · leads with changes ${changed.length} · new leads ${plan.fresh.length} · kept the CRM's newer call ${plan.keptCrm.length} · not added ${plan.skipped.length} · Lead IDs set ${plan.ids.length}`);
   const byField = new Map<string, number>();
   for (const u of changed) for (const x of u.changes) byField.set(x.field, (byField.get(x.field) ?? 0) + 1);
   if (byField.size) line(`Changes by field: ${[...byField].map(([k, v]) => `${k} ${v}`).join(" · ")}`);

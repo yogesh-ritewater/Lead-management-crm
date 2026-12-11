@@ -46,6 +46,7 @@ async function Body({ searchParams }: { searchParams: SP }) {
     db
       .select({
         id: leads.id,
+        code: leads.sheetLeadId,
         name: leads.consumerName,
         first: leads.firstName,
         mobile: leads.mobile,
@@ -207,7 +208,7 @@ async function Body({ searchParams }: { searchParams: SP }) {
                 <td className={`${td} w-8`}>
                   <RowCheck id={r.id} />
                 </td>
-                <td className={`${td} tabular-nums text-zinc-500`}>{r.id}</td>
+                <td className={`${td} whitespace-nowrap tabular-nums text-zinc-500`}>{r.code ?? r.id}</td>
                 <td className={`${td} whitespace-nowrap`}>{r.leadDate ? formatDay(r.leadDate) : "—"}</td>
                 <td className={td}>
                   <Link href={`/leads/${r.id}`} className="text-blue-700 hover:underline dark:text-blue-400">
