@@ -84,7 +84,7 @@ async function Body({ searchParams }: { searchParams: SP }) {
   };
   const pages = Math.max(1, Math.ceil(total / PAGE));
   const showOwner = tab !== "unassigned";
-  const head = ["", "Lead ID", "Lead date", "Name", tab === "nonum" ? "Written in the file" : "Mobile", "District", "Source", "Employee / FE", "Units", "Bill ₹", ...(showOwner ? ["Status", "Telecaller"] : [])];
+  const head = ["", "Lead ID", "Lead date", "Name", tab === "nonum" ? "Written in the file" : "Mobile", "District", "Source", "Employee / FE / CP", "Units", "Bill ₹", ...(showOwner ? ["Status", "Telecaller"] : [])];
 
   return (
     <div className="mt-4 space-y-4">

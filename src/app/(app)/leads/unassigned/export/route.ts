@@ -65,7 +65,7 @@ export async function GET(req: Request) {
     { header: "District", key: "district", width: 18 },
     { header: "Address", key: "address", width: 34 },
     { header: "Source", key: "source", width: 16 },
-    { header: "Employee / FE", key: "referrer", width: 20 },
+    { header: "Employee / FE / CP", key: "referrer", width: 20 },
     { header: "Units", key: "units", width: 8, style: { numFmt: "#,##0" } },
     { header: "Bill ₹", key: "bill", width: 11, style: { numFmt: "#,##0" } },
     { header: "Status", key: "status", width: 20 },

@@ -208,6 +208,7 @@ export const leads = pgTable(
     units: numeric("units"),
     billAmount: numeric("bill_amount"),
     leadSource: text("lead_source"),
+    sourceEmployee: text("source_employee"), // Employee referral: the employee who referred it (SolarOps "Lead Source Employee")
     leadDate: date("lead_date"),
     waStatus: text("wa_status"),
     priority: text("priority"),
