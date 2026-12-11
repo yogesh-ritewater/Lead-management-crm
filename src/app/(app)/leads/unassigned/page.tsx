@@ -9,7 +9,7 @@ import { PageTitle, n, tableWrap, tbodyCls, td, th, theadCls } from "@/component
 import { requireUser } from "@/lib/dal";
 import { districtOptions, inState } from "@/lib/state";
 import { formatDay } from "@/lib/day";
-import { sourceGroup, UNMAPPED_SOURCE } from "@/lib/lead-source";
+import { EMPLOYEE_SOURCE, sourceGroup, UNMAPPED_SOURCE } from "@/lib/lead-source";
 import { PageSkeleton } from "@/components/page-skeleton";
 import { AutoForm } from "./auto-form";
 import { SearchBox } from "./search-box";
@@ -179,10 +179,11 @@ async function Body({ searchParams }: { searchParams: SP }) {
         <SearchBox className={`${fieldCls} ${tab === "unassigned" ? "w-64" : "w-44"} pr-8`} />
         <select name="source" defaultValue={sp.source ?? ""} className={`${fieldCls} w-28`}>
           <option value="">All sources</option>
-          {sources
-            .filter((s) => s.s && s.s !== UNMAPPED_SOURCE)
+          {[...new Set([...sources.map((s) => s.s), EMPLOYEE_SOURCE])]
+            .filter((s) => s && s !== UNMAPPED_SOURCE)
+            .sort((a, b) => a.localeCompare(b))
             .map((s) => (
-              <option key={s.s}>{s.s}</option>
+              <option key={s}>{s}</option>
             ))}
           {sources.some((s) => s.s === UNMAPPED_SOURCE) && <option>{UNMAPPED_SOURCE}</option>}
         </select>
