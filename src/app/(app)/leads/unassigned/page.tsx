@@ -9,6 +9,7 @@ import { PageTitle, n, tableWrap, tbodyCls, td, th, theadCls } from "@/component
 import { requireUser } from "@/lib/dal";
 import { districtOptions, inState } from "@/lib/state";
 import { formatDay } from "@/lib/day";
+import { sourceGroup, UNMAPPED_SOURCE } from "@/lib/lead-source";
 import { PageSkeleton } from "@/components/page-skeleton";
 import { AutoForm } from "./auto-form";
 import { SearchBox } from "./search-box";
@@ -100,7 +101,8 @@ async function Body({ searchParams }: { searchParams: SP }) {
       )!,
     );
   }
-  if (sp.source) filters.push(eq(leads.leadSource, sp.source));
+  // Grouped sources: "VL" takes every VL… source; "Unmapped" takes CALLBACK, CSP, WARM and blank ones.
+  if (sp.source) filters.push(sql`${sourceGroup} = ${sp.source}`);
   // "Unmapped" = no district we know, or no lead date.
   if (sp.district === "unmapped") filters.push(or(isNull(leads.districtId), isNull(leads.leadDate))!);
   else if (districtId) filters.push(eq(leads.districtId, districtId));
@@ -127,7 +129,7 @@ async function Body({ searchParams }: { searchParams: SP }) {
         mobileRaw: leads.mobileRaw,
         district: districts.name,
         districtRaw: leads.districtRaw,
-        source: leads.leadSource,
+        source: sourceGroup,
         leadDate: leads.leadDate,
         units: leads.units,
         bill: leads.billAmount,
@@ -141,7 +143,7 @@ async function Body({ searchParams }: { searchParams: SP }) {
       .orderBy(...(closeness ? [sql`${closeness} desc`] : []), sql`${leads.leadDate} desc nulls last`, desc(leads.id))
       .limit(PAGE)
       .offset((page - 1) * PAGE),
-    db.selectDistinct({ s: leads.leadSource }).from(leads).where(base).orderBy(asc(leads.leadSource)),
+    db.selectDistinct({ s: sourceGroup }).from(leads).where(base).orderBy(asc(sourceGroup)),
     districtOptions(),
     db.select({ id: imports.id, no: imports.batchNo }).from(imports).where(await inState(imports.stateId)).orderBy(desc(imports.id)).limit(200),
     db.select({ id: users.id, name: users.name }).from(users).where(eq(users.role, "telecaller")).orderBy(asc(users.name)),
@@ -177,10 +179,11 @@ async function Body({ searchParams }: { searchParams: SP }) {
         <select name="source" defaultValue={sp.source ?? ""} className={`${fieldCls} w-28`}>
           <option value="">All sources</option>
           {sources
-            .filter((s) => s.s)
+            .filter((s) => s.s && s.s !== UNMAPPED_SOURCE)
             .map((s) => (
               <option key={s.s}>{s.s}</option>
             ))}
+          {sources.some((s) => s.s === UNMAPPED_SOURCE) && <option>{UNMAPPED_SOURCE}</option>}
         </select>
         <select name="district" defaultValue={sp.district ?? ""} className={`${fieldCls} w-28`}>
           <option value="">All districts</option>
@@ -281,7 +284,7 @@ async function Body({ searchParams }: { searchParams: SP }) {
                 <td className={td}>
                   {r.district ?? (r.districtRaw ? <span className="text-amber-600">{r.districtRaw} ?</span> : "—")}
                 </td>
-                <td className={td}>{r.source ?? "—"}</td>
+                <td className={td}>{r.source === UNMAPPED_SOURCE ? "—" : r.source}</td>
                 <td className={`${td} tabular-nums`}>{r.units ?? ""}</td>
                 <td className={`${td} tabular-nums`}>{r.bill ? n(Number(r.bill)) : ""}</td>
                 {showOwner && (
