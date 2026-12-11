@@ -3,6 +3,7 @@
 import ExcelJS from "exceljs";
 import JSZip from "jszip";
 import Papa from "papaparse";
+import { isInvalidDate, rawCellValues } from "./xlsx-raw";
 
 export type FileKind = "daily" | "missed";
 
@@ -115,12 +116,21 @@ export async function readGrid(file: File): Promise<unknown[][]> {
     const ws = wb.worksheets[0];
     if (!ws) throw new ImportFileError("The Excel file has no sheets.");
     const grid: unknown[][] = [];
+    // A number in a date-formatted cell (a mobile in a "Date" column) comes out as an Invalid Date: read it raw.
+    const lost = new Map<string, [number, number]>();
     ws.eachRow({ includeEmpty: true }, (row, n) => {
       const vals: unknown[] = [];
-      row.eachCell({ includeEmpty: true }, (cell, col) => (vals[col - 1] = cellValue(cell.value)));
+      row.eachCell({ includeEmpty: true }, (cell, col) => {
+        if (isInvalidDate(cell.value)) lost.set(cell.address, [n - 1, col - 1]);
+        vals[col - 1] = cellValue(cell.value);
+      });
       grid[n - 1] = vals;
     });
     for (let i = 0; i < grid.length; i++) grid[i] ??= [];
+    if (lost.size) {
+      const raw = await rawCellValues(buf, 0, new Set(lost.keys()));
+      for (const [ref, [r, c]] of lost) grid[r][c] = raw.get(ref) ?? null;
+    }
     return grid;
   }
   throw new ImportFileError("Upload an .xlsx or .csv file.");

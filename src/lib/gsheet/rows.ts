@@ -5,6 +5,7 @@ import { readFileSync } from "node:fs";
 import ExcelJS from "exceljs";
 import Papa from "papaparse";
 import { istDayStart } from "@/lib/day";
+import { isInvalidDate, rawCellValues } from "@/lib/import/xlsx-raw";
 import { readRows, type SheetConfig } from "./client";
 
 export const C = { id: 0, ldate: 1, src: 2, pri: 3, wa: 4, name: 5, cno: 6, first: 7, mob: 8, dist: 9, addr: 10, units: 11, bill: 12, called: 13, tc: 14, stage: 15, seg: 16, survey: 17, resched: 18, vtime: 19, fu: 20, rem: 21, fe: 22 } as const;
@@ -51,11 +52,14 @@ export async function readSheetBuffer(buf: Buffer, name: string): Promise<SheetR
   await wb.xlsx.load(buf as unknown as ArrayBuffer);
   const ws = wb.getWorksheet("RS Maha Leads") ?? wb.worksheets[0];
   const grid: string[][] = [];
+  // A mobile in a date-formatted cell comes out as an Invalid Date: its full number is read raw below.
+  const lost = new Map<string, [number, number]>();
   ws.eachRow({ includeEmpty: true }, (row, n) => {
     const vals: string[] = [];
     row.eachCell({ includeEmpty: true }, (c, col) => {
       if (col > 23) return;
       const v = c.value as unknown;
+      if (isInvalidDate(v)) lost.set(c.address, [n - 1, col - 1]);
       vals[col - 1] =
         v instanceof Date ? asShown(v, c.numFmt ?? "")
         : v && typeof v === "object" ? String((v as { text?: string; result?: unknown }).text ?? (v as { result?: unknown }).result ?? "")
@@ -64,6 +68,10 @@ export async function readSheetBuffer(buf: Buffer, name: string): Promise<SheetR
     grid[n - 1] = Array.from(vals, (x) => x ?? "");
   });
   for (let i = 0; i < grid.length; i++) grid[i] ??= [];
+  if (lost.size) {
+    const raw = await rawCellValues(buf, ws.name, new Set(lost.keys()));
+    for (const [ref, [r, c]] of lost) grid[r][c] = raw.get(ref) ?? "";
+  }
   return fromGrid(grid);
 }
 
