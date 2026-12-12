@@ -90,6 +90,7 @@ async function Body({ searchParams }: { searchParams: SP }) {
 
   return (
     <div className="mt-4 space-y-4">
+      <div className="flex flex-wrap items-start justify-between gap-3">
       <div className="tabs w-fit">
         {[
           { k: "unassigned", l: `Unassigned leads (${n(unassignedCount)})` },
@@ -100,6 +101,18 @@ async function Body({ searchParams }: { searchParams: SP }) {
             {t.l}
           </Link>
         ))}
+      </div>
+      <div className="flex shrink-0 items-start gap-2">
+          {/* The two Google Sheets, rebuilt from the CRM in their own layout (every lead, all states). */}
+          {(Object.keys(SHEETS) as (keyof typeof SHEETS)[]).map((k) => (
+            <SheetDownloadButton
+              key={k}
+              href={`/leads/unassigned/sheet-download?sheet=${k}`}
+              label={SHEETS[k].button}
+              title={`Download "${SHEETS[k].title}" as Excel, in the Google Sheet's layout, with every lead as the app has it now`}
+            />
+          ))}
+      </div>
       </div>
 
       <AutoForm className="flex flex-wrap items-center gap-2 text-sm">
@@ -185,16 +198,6 @@ async function Body({ searchParams }: { searchParams: SP }) {
 
       <div className="flex items-center justify-between gap-3">
         <BulkDeleteBar />
-        <div className="flex shrink-0 items-center gap-2">
-        {/* The two Google Sheets, rebuilt from the CRM in their own layout (every lead, all states). */}
-        {(Object.keys(SHEETS) as (keyof typeof SHEETS)[]).map((k) => (
-          <SheetDownloadButton
-            key={k}
-            href={`/leads/unassigned/sheet-download?sheet=${k}`}
-            label={SHEETS[k].button}
-            title={`Download "${SHEETS[k].title}" as Excel, in the Google Sheet's layout, with every lead as the app has it now`}
-          />
-        ))}
         {/* Every lead matching these filters (all pages), as a formatted Excel file. */}
         <a
           href={`/leads/unassigned/export${qs({ page: undefined })}`}
@@ -204,7 +207,6 @@ async function Body({ searchParams }: { searchParams: SP }) {
         >
           ⬇ Export Excel ({n(total)})
         </a>
-        </div>
       </div>
       <ScrollTable className={tableWrap}>
         <table className="w-full min-w-[64rem] text-sm">

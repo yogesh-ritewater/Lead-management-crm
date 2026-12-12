@@ -56,7 +56,7 @@ export function SheetDownloadButton({ href, label, title }: { href: string; labe
           <>⬇ {label}</>
         )}
       </button>
-      <span role="status" aria-live="polite" className="text-xs">
+      <span role="status" aria-live="polite" className="mt-1 max-w-56 text-right text-xs">
         {state.kind === "busy" && <span className="text-zinc-500">Building the file from every lead — takes about 20–40 seconds. Keep this page open.</span>}
         {state.kind === "error" && <span className="text-red-600">Download failed: {state.message}. Try again.</span>}
       </span>
