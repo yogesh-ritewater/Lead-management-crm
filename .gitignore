@@ -41,3 +41,6 @@ secrets/
 
 # Vite build output
 /dist/
+
+# Vercel build output (npm run build:vercel)
+/.vercel/

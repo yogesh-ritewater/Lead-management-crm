@@ -39,6 +39,15 @@ The API server (`server/index.ts`, Hono) runs the server code. In production it 
 - Never import `@/db`, `drizzle-orm`, `@/lib/dal`, `@/lib/state` or a `lib/**/service.ts` into a page or component (`import type` is fine). The build stops with the file's name if that happens.
 - Loaders can return Dates, Maps and Sets (sent with superjson).
 
+## Deploying
+
+**Vercel** (`vercel.json`): the build command `npm run build:vercel` builds the SPA and writes Vercel's output in `.vercel/output`.
+Vercel serves the SPA as static files and sends every address that isn't a file to `index.html`.
+`/api/*` runs in one Node function (`server/vercel.ts`) in Tokyo (`hnd1`), next to the database.
+Set `DATABASE_URL`, `AUTH_SECRET` and `CRON_SECRET` (and the `GOOGLE_*` values for Sheet sync) in the Vercel project's environment variables.
+
+**Own server**: `npm run build && npm start` runs one Node server on `PORT` (default 3200) with the SPA and `/api`.
+
 ## Database commands
 
 | Command | What it does |
