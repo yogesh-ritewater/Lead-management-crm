@@ -1,6 +1,5 @@
 // Reads the "RS Maha Leads" tab (columns A:W) the way the sheet shows it, live from Google or from a download,
 // and the small parsers the sheet migration uses (scripts/migrate-sheet.ts), so both read a row the same way.
-import "server-only";
 import { readFileSync } from "node:fs";
 import ExcelJS from "exceljs";
 import Papa from "papaparse";

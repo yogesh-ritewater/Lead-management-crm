@@ -1,5 +1,5 @@
 // Tests the calling-data update against a fake Google API (the real sheet and the database are not changed).
-// Run: npx tsx --conditions=react-server scripts/dev/sheet-calls-test.ts
+// Run: npx tsx scripts/dev/sheet-calls-test.ts
 import "dotenv/config";
 import { generateKeyPairSync } from "node:crypto";
 import { eq } from "drizzle-orm";

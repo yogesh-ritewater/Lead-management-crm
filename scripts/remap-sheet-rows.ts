@@ -5,7 +5,7 @@
 // tab gets that row. Every other one (only in Lost leads, Before Sept 2026 …) gets 1,000,000 + its old number:
 // still unique and in the same order, but out of the live tab's range, so a sheet row can never match it by row.
 //
-// Run:  npx tsx --conditions=react-server scripts/remap-sheet-rows.ts <tracker download.xlsx> [--apply]
+// Run:  npx tsx scripts/remap-sheet-rows.ts <tracker download.xlsx> [--apply]
 import "dotenv/config";
 import { and, desc, eq, gte, inArray, like, lt, sql } from "drizzle-orm";
 import { db, imports, leads } from "@/db";
@@ -17,7 +17,7 @@ const args = process.argv.slice(2);
 const file = args.find((a) => !a.startsWith("--"));
 const APPLY = args.includes("--apply");
 if (!file) {
-  console.error("Usage: npx tsx --conditions=react-server scripts/remap-sheet-rows.ts <tracker download.xlsx> [--apply]");
+  console.error("Usage: npx tsx scripts/remap-sheet-rows.ts <tracker download.xlsx> [--apply]");
   process.exit(1);
 }
 

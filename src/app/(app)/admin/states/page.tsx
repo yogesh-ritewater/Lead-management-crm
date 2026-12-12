@@ -1,19 +1,19 @@
-import type { Metadata } from "next";
-import Link from "next/link";
+import { Link, useSearchObject, useServerData } from "@/router";
 import { Suspense } from "react";
 import { PageTitle, tableWrap, tbodyCls, th, theadCls } from "@/components/ui";
-import { listDistricts, listStatesWithCounts } from "@/lib/admin/states";
-import { requireUser } from "@/lib/dal";
 import { AddDistrictsForm, AddStateForm, DistrictRow, StateToggle } from "./forms";
 import { PageSkeleton } from "@/components/page-skeleton";
+import { loadStatesPage } from "./page.data";
 
-export const metadata: Metadata = { title: "States · Rite Solar Lead CRM" };
+const TITLE = "States · Rite Solar Lead CRM";
 
-type SP = Promise<{ state?: string }>;
+type SP = { state?: string };
 
-export default function StatesPage({ searchParams }: { searchParams: SP }) {
+export default function StatesPage() {
+  const searchParams = useSearchObject<SP>();
   return (
     <main className="mx-auto w-full max-w-7xl px-6 pb-6">
+      <title>{TITLE}</title>
       <Suspense fallback={<PageSkeleton />}>
         <Body searchParams={searchParams} />
       </Suspense>
@@ -23,12 +23,9 @@ export default function StatesPage({ searchParams }: { searchParams: SP }) {
 
 const card = "rounded-2xl border border-zinc-100 bg-white p-4 shadow-sm dark:border-zinc-800";
 
-async function Body({ searchParams }: { searchParams: SP }) {
-  await requireUser("admin");
-  const sp = await searchParams;
-  const list = await listStatesWithCounts();
-  const open = list.find((s) => s.id === Number(sp.state)) ?? list[0];
-  const dists = open ? await listDistricts(open.id) : [];
+function Body({ searchParams }: { searchParams: SP }) {
+  const sp = searchParams;
+  const { list, open, dists } = useServerData(loadStatesPage, { state: sp.state });
 
   return (
     <>

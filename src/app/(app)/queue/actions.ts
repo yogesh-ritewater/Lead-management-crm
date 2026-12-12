@@ -1,6 +1,6 @@
 "use server";
 
-import { revalidatePath } from "next/cache";
+import { revalidatePath } from "@/server/request";
 import { requireUser } from "@/lib/dal";
 import { istDate } from "@/lib/day";
 import { setShortfallReason } from "@/lib/queue/service";

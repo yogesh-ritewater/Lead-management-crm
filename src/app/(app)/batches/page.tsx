@@ -1,20 +1,21 @@
-import type { Metadata } from "next";
-import Link from "next/link";
+import { Link, useSearchObject, useServerData } from "@/router";
 import { Suspense } from "react";
 import { PageTitle, n, pct, tableWrap, tbodyCls, td, th, theadCls } from "@/components/ui";
-import { districtOptions, districtUsage, listBatches, PLATFORMS } from "@/lib/batches/service";
-import { requireUser } from "@/lib/dal";
-import { formatDay, istDate } from "@/lib/day";
+import { formatDay } from "@/lib/day";
 import { BatchForm, MasterInput } from "./forms";
 import { PageSkeleton } from "@/components/page-skeleton";
+import { loadBatchDistricts, loadBatchesPage } from "./page.data";
 
-export const metadata: Metadata = { title: "Batches · Rite Solar Lead CRM" };
+const TITLE = "Batches · Rite Solar Lead CRM";
 
-type SP = Promise<{ tab?: string }>;
+type SP = { tab?: string };
+type BatchRows = Awaited<ReturnType<typeof loadBatchesPage>>["list"];
 
-export default function BatchesPage({ searchParams }: { searchParams: SP }) {
+export default function BatchesPage() {
+  const searchParams = useSearchObject<SP>();
   return (
     <main className="mx-auto w-full max-w-7xl px-6 pb-6">
+      <title>{TITLE}</title>
       <Suspense fallback={<PageSkeleton />}>
         <Body searchParams={searchParams} />
       </Suspense>
@@ -22,10 +23,9 @@ export default function BatchesPage({ searchParams }: { searchParams: SP }) {
   );
 }
 
-async function Body({ searchParams }: { searchParams: SP }) {
-  const me = await requireUser("manager", "admin");
-  const tab = (await searchParams).tab === "districts" ? "districts" : "batches";
-  const [list, dists] = await Promise.all([listBatches(), districtOptions()]);
+function Body({ searchParams }: { searchParams: SP }) {
+  const tab = searchParams.tab === "districts" ? "districts" : "batches";
+  const { admin, list, dists, platforms, today } = useServerData(loadBatchesPage);
 
   return (
     <>
@@ -34,7 +34,7 @@ async function Body({ searchParams }: { searchParams: SP }) {
       <details className="mt-4 rounded-2xl border border-zinc-100 bg-white shadow-sm p-4 dark:border-zinc-800">
         <summary className="cursor-pointer text-sm font-medium">Record a batch sent for calling</summary>
         <div className="mt-4">
-          <BatchForm districts={dists} platforms={PLATFORMS} today={istDate()} />
+          <BatchForm districts={dists} platforms={platforms} today={today} />
         </div>
       </details>
 
@@ -53,12 +53,12 @@ async function Body({ searchParams }: { searchParams: SP }) {
         ))}
       </div>
 
-      <div className="mt-4">{tab === "batches" ? <BatchTable rows={list} /> : <Districts admin={me.role === "admin"} />}</div>
+      <div className="mt-4">{tab === "batches" ? <BatchTable rows={list} /> : <Districts admin={admin} />}</div>
     </>
   );
 }
 
-function BatchTable({ rows }: { rows: Awaited<ReturnType<typeof listBatches>> }) {
+function BatchTable({ rows }: { rows: BatchRows }) {
   if (!rows.length) return <p className="text-sm text-zinc-500">No batches recorded yet.</p>;
   const head = ["Batch", "Sent on", "Platform", "District", "Size", "Leads", "Conversion", "Appointments", "Reports", "File"];
   return (
@@ -100,8 +100,8 @@ function BatchTable({ rows }: { rows: Awaited<ReturnType<typeof listBatches>> })
   );
 }
 
-async function Districts({ admin }: { admin: boolean }) {
-  const rows = await districtUsage();
+function Districts({ admin }: { admin: boolean }) {
+  const rows = useServerData(loadBatchDistricts);
   const head = ["District", "Batches", "Contacts used", "Master contacts", "Remaining"];
   return (
     <div className={tableWrap}>

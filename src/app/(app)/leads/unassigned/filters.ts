@@ -1,39 +1,13 @@
-import "server-only";
 import { and, eq, gte, ne, ilike, isNotNull, isNull, lte, or, sql, type SQL } from "drizzle-orm";
 import { leads } from "@/db";
 import { sourceGroup } from "@/lib/lead-source";
 import { inState } from "@/lib/state";
+import { STATUSES, type LeadsSearch, type Status } from "./filter-options";
 
 // The Leads page filters, shared by the page and its Excel export so both show exactly the same leads.
 
-export const STATUSES = [
-  "New",
-  "In progress",
-  "Callback scheduled",
-  "Appointment booked",
-  "Exported to SolarOps",
-  "Not interested",
-  "Already installed",
-  "Not eligible",
-  "Unreachable",
-  "Wrong number",
-  "Duplicate",
-] as const;
-type Status = (typeof STATUSES)[number];
-
-
-export type LeadsSearch = {
-  tab?: string;
-  q?: string;
-  source?: string;
-  district?: string;
-  batch?: string;
-  status?: string;
-  owner?: string;
-  from?: string;
-  to?: string;
-  page?: string;
-};
+// The status list and the search type live in ./filter-options.ts so the page (in the browser) can use them too.
+export { STATUSES, type LeadsSearch };
 
 const isDay = (v?: string) => (v && /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : undefined);
 

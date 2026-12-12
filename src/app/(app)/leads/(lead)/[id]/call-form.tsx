@@ -4,7 +4,7 @@ import { useState, useTransition } from "react";
 import { listContext } from "@/components/back-link";
 import { Alert } from "@/components/ui";
 import { CALL_OUTCOMES, CONFIRM_OUTCOMES, type Outcome } from "@/lib/calls/rules";
-import { useRouter } from "next/navigation";
+import { useRouter } from "@/router";
 import { deleteLeadAction, reassignAction, reopenAction, saveCallAction, setMobileAction, type SaveState } from "./actions";
 
 const input =
@@ -49,6 +49,7 @@ export function CallForm(props: {
         installer: g("installer"),
         remarks: g("remarks"),
       }, listContext(props.leadId));
+      if (!res) return; // saved and moved on to the next lead (the server redirected)
       setState(res);
       if (res.ok) setOutcome("");
     });

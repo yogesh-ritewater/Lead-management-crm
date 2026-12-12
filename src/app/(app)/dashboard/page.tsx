@@ -1,28 +1,19 @@
-import type { Metadata } from "next";
-import Link from "next/link";
+import { Link, useSearchObject, useServerData } from "@/router";
 import { Suspense } from "react";
 import { PageTitle, n, pct, tableWrap, tbodyCls, td, th, theadCls } from "@/components/ui";
-import { requireUser } from "@/lib/dal";
 import { PageSkeleton } from "@/components/page-skeleton";
-import {
-  ageing,
-  backlog,
-  breakdown,
-  funnel,
-  targetHistory,
-  telecallerTable,
-  todayFigures,
-} from "@/lib/dashboard/service";
-import { formatDay, istDate } from "@/lib/day";
-import { needsDecisionCount } from "@/lib/review/service";
+import { formatDay } from "@/lib/day";
+import { loadDashboardPage } from "./page.data";
 
-export const metadata: Metadata = { title: "Dashboard · Rite Solar Lead CRM" };
+const TITLE = "Dashboard · Rite Solar Lead CRM";
 
-type SP = Promise<{ from?: string; to?: string; by?: string }>;
+type SP = { from?: string; to?: string; by?: string };
 
-export default function DashboardPage({ searchParams }: { searchParams: SP }) {
+export default function DashboardPage() {
+  const searchParams = useSearchObject<SP>();
   return (
     <main className="mx-auto w-full max-w-7xl px-6 pb-6">
+      <title>{TITLE}</title>
       <Suspense fallback={<PageSkeleton />}>
         <Body searchParams={searchParams} />
       </Suspense>
@@ -40,27 +31,19 @@ const BY = [
   { key: "batch", label: "Batch" },
 ] as const;
 
-async function Body({ searchParams }: { searchParams: SP }) {
-  await requireUser("manager", "admin");
-  const sp = await searchParams;
-  const today = istDate();
+function Body({ searchParams }: { searchParams: SP }) {
+  const sp = searchParams;
+  const { today, t, age, fun, tcs, hist, back, split, sheet } = useServerData(loadDashboardPage, {
+    from: sp.from,
+    to: sp.to,
+    by: sp.by,
+  });
   const hasRange = isDay(sp.from) || isDay(sp.to);
   const to = isDay(sp.to) ? sp.to! : today;
   const from = isDay(sp.from) ? sp.from! : EARLIEST;
   const by = BY.find((b) => b.key === sp.by)?.key ?? "source";
   const qs = (extra: Record<string, string>) =>
     `/dashboard?${new URLSearchParams({ ...(isDay(sp.from) ? { from } : {}), ...(isDay(sp.to) ? { to } : {}), by, ...extra })}`;
-
-  const [t, age, fun, tcs, hist, back, split, sheet] = await Promise.all([
-    todayFigures(today),
-    ageing(today),
-    funnel(from, to),
-    telecallerTable(from, to, today),
-    targetHistory(today),
-    backlog(today),
-    breakdown(by, from, to),
-    needsDecisionCount(),
-  ]);
 
   return (
     <div className="space-y-6">

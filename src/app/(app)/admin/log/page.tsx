@@ -1,20 +1,22 @@
-import type { Metadata } from "next";
-import Link from "next/link";
+import { Link, useSearchObject, useServerData } from "@/router";
 import { Suspense } from "react";
 import { AutoForm } from "@/app/(app)/leads/unassigned/auto-form";
 import { PageSkeleton } from "@/components/page-skeleton";
 import { n, PageTitle } from "@/components/ui";
-import { getLog, isLogKind, LOG_KINDS, logUsers, type LogRow } from "@/lib/admin/log";
-import { requireUser } from "@/lib/dal";
-import { formatDay, istDate } from "@/lib/day";
+import type { LogRow } from "@/lib/admin/log";
+import { formatDay } from "@/lib/day";
+import { LOG_KINDS } from "./kinds";
+import { loadLogPage } from "./page.data";
 
-export const metadata: Metadata = { title: "Activity log · Rite Solar Lead CRM" };
+const TITLE = "Activity log · Rite Solar Lead CRM";
 
-type SP = Promise<{ day?: string; who?: string; what?: string; lead?: string; page?: string }>;
+type SP = { day?: string; who?: string; what?: string; lead?: string; page?: string };
 
-export default function LogPage({ searchParams }: { searchParams: SP }) {
+export default function LogPage() {
+  const searchParams = useSearchObject<SP>();
   return (
     <main className="mx-auto w-full max-w-7xl px-6 pb-6">
+      <title>{TITLE}</title>
       <Suspense fallback={<PageSkeleton />}>
         <Body searchParams={searchParams} />
       </Suspense>
@@ -38,18 +40,15 @@ const TONE: Record<string, string> = {
 };
 const field = "rounded-lg border border-zinc-200 bg-white px-2 py-1.5 text-sm";
 
-async function Body({ searchParams }: { searchParams: SP }) {
-  await requireUser("admin");
-  const sp = await searchParams;
-  const today = istDate();
-  const day = sp.day && /^\d{4}-\d{2}-\d{2}$/.test(sp.day) && sp.day <= today ? sp.day : today;
-  const who = sp.who === "system" ? 0 : Number(sp.who) > 0 ? Number(sp.who) : null;
-  const kind = isLogKind(sp.what) ? sp.what : null;
-  const leadId = Number(sp.lead) > 0 ? Math.floor(Number(sp.lead)) : null;
-  const page = Math.max(1, Math.floor(Number(sp.page)) || 1);
-  const size = 100;
-
-  const [log, people] = await Promise.all([getLog({ day, userId: who, kind, leadId }, page, size), logUsers()]);
+function Body({ searchParams }: { searchParams: SP }) {
+  const sp = searchParams;
+  const { today, day, kind, leadId, page, size, log, people } = useServerData(loadLogPage, {
+    day: sp.day,
+    who: sp.who,
+    what: sp.what,
+    lead: sp.lead,
+    page: sp.page,
+  });
   const names = new Map(people.map((p) => [String(p.id), p.name]));
   const pages = Math.max(1, Math.ceil(log.total / size));
 

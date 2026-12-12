@@ -7,14 +7,14 @@
 // re-stamped every date as "08-Dec-2026", so the stored (swapped) date came through. This puts day and month back
 // for every B / N cell that file holds as a date. Survey / reschedule dates use "17-Aug-2026" and were right.
 //
-// Run:  npx tsx --conditions=react-server scripts/fix-sheet-dates.ts <All_Leads_Deduplicated.xlsx> [--apply]
+// Run:  npx tsx scripts/fix-sheet-dates.ts <All_Leads_Deduplicated.xlsx> [--apply]
 //       Without --apply nothing is written: it lists what would change.
 import "dotenv/config";
 import { mkdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import ExcelJS from "exceljs";
 import { and, desc, eq, inArray, like, sql } from "drizzle-orm";
-import { db, imports, leadEvents, leads } from "@/db";
+import { db, imports, leads } from "@/db";
 import { istDate, istDayStart } from "@/lib/day";
 
 const args = process.argv.slice(2);
@@ -22,7 +22,7 @@ const file = args.find((a) => !a.startsWith("--"));
 const APPLY = args.includes("--apply");
 const TAB = "All Leads (Unique)";
 if (!file) {
-  console.error("Usage: npx tsx --conditions=react-server scripts/fix-sheet-dates.ts <All_Leads_Deduplicated.xlsx> [--apply]");
+  console.error("Usage: npx tsx scripts/fix-sheet-dates.ts <All_Leads_Deduplicated.xlsx> [--apply]");
   process.exit(1);
 }
 
@@ -97,25 +97,41 @@ async function main() {
   if (!APPLY) return;
 
   // ---------- write ----------
+  // Set-based, 2,000 leads per statement: one update per lead took hours on the hosted database.
   await db.transaction(async (tx) => {
-    for (let i = 0; i < changes.length; i += 500) {
-      const part = changes.slice(i, i + 500);
-      for (const c of part) {
-        const set: Partial<typeof leads.$inferInsert> = {};
-        if (c.lead) set.leadDate = c.lead[1];
-        if (c.called) { set.sheetCalledOn = c.called[1]; set.lastCalledAt = at(c.called[1], 12); }
-        if (c.doneOn !== undefined) { set.doneOn = c.doneOn; set.doneBy = c.doneBy ?? null; }
-        await tx.update(leads).set(set).where(eq(leads.id, c.id));
-        // History: the "created" entry sits on the lead date; the sheet notes on the calling date, with it in the text.
-        if (c.lead) await tx.update(leadEvents).set({ at: at(c.lead[1], 10) }).where(and(eq(leadEvents.leadId, c.id), eq(leadEvents.type, "created")));
-        if (c.called) {
-          await tx
-            .update(leadEvents)
-            .set({ at: at(c.called[1], 12), newValue: sql`replace(${leadEvents.newValue}, ${`called on ${dmy(c.called[0])}`}, ${`called on ${dmy(c.called[1])}`})` })
-            .where(and(eq(leadEvents.leadId, c.id), like(leadEvents.newValue, "From the Google Sheet: %")));
-          await tx.update(leadEvents).set({ at: at(c.called[1], 13) }).where(and(eq(leadEvents.leadId, c.id), like(leadEvents.newValue, "Field expert / SolarOps details from the sheet: %")));
-        }
-      }
+    for (let i = 0; i < changes.length; i += 2000) {
+      const json = JSON.stringify(
+        changes.slice(i, i + 2000).map((c) => ({
+          id: c.id,
+          lead_to: c.lead?.[1] ?? null,
+          lead_at: c.lead ? at(c.lead[1], 10).toISOString() : null,
+          called_to: c.called?.[1] ?? null,
+          called_at: c.called ? at(c.called[1], 12).toISOString() : null,
+          fe_at: c.called ? at(c.called[1], 13).toISOString() : null,
+          called_was_txt: c.called ? `called on ${dmy(c.called[0])}` : null,
+          called_now_txt: c.called ? `called on ${dmy(c.called[1])}` : null,
+          set_done: c.doneOn !== undefined,
+          done_on: c.doneOn ?? null,
+          done_by: c.doneBy ?? null,
+        })),
+      );
+      const v = sql`jsonb_to_recordset(${json}::jsonb) as v(id int, lead_to date, lead_at timestamptz, called_to date, called_at timestamptz, fe_at timestamptz, called_was_txt text, called_now_txt text, set_done boolean, done_on date, done_by int)`;
+      await tx.execute(sql`
+        update leads l set
+          lead_date = coalesce(v.lead_to, l.lead_date),
+          sheet_called_on = coalesce(v.called_to, l.sheet_called_on),
+          last_called_at = case when v.called_to is not null then v.called_at else l.last_called_at end,
+          done_on = case when v.set_done then v.done_on else l.done_on end,
+          done_by = case when v.set_done then v.done_by else l.done_by end
+        from ${v} where l.id = v.id`);
+      // History: the "created" entry sits on the lead date; the sheet notes on the calling date, with it in the text.
+      await tx.execute(sql`update lead_events e set at = v.lead_at from ${v} where e.lead_id = v.id and v.lead_at is not null and e.type = 'created'`);
+      await tx.execute(sql`
+        update lead_events e set at = v.called_at, new_value = replace(e.new_value, v.called_was_txt, v.called_now_txt)
+        from ${v} where e.lead_id = v.id and v.called_at is not null and e.new_value like 'From the Google Sheet: %'`);
+      await tx.execute(sql`
+        update lead_events e set at = v.fe_at
+        from ${v} where e.lead_id = v.id and v.fe_at is not null and e.new_value like 'Field expert / SolarOps details from the sheet: %'`);
     }
   });
   console.log(`Written: ${changes.length} leads.`);

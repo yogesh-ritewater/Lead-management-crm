@@ -13,7 +13,6 @@
 import { stateIdByCode } from "@/lib/state";
 /** The state of the sheet tab this refresh reads ("RS Maha Leads"). */
 const SHEET_STATE = "MH";
-import "server-only";
 import { eq, like, ne, sql } from "drizzle-orm";
 import { appointments, calls, db, districts, imports, leadEvents, leads, users } from "@/db";
 import { istDate } from "@/lib/day";

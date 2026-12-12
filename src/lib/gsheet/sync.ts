@@ -1,7 +1,6 @@
 // Google Sheet sync: each import batch's new leads are appended to "RS Maha Leads" (columns A:M),
 // so the sheet keeps holding every lead. Numbers already in the sheet's MOBILE column are not added again,
 // and a batch is claimed before writing, so two clicks at once can't append it twice.
-import "server-only";
 import { and, asc, eq, isNull, lt, or, sql } from "drizzle-orm";
 import { db, districts, imports, leadEvents, leads } from "@/db";
 import { readMobile } from "@/lib/import/normalize";

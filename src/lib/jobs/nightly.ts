@@ -1,6 +1,5 @@
 // Nightly job (spec §5, §9 week 4): close unreachable leads and finalise yesterday's daily stats.
 // Run once a night after midnight IST: `npm run job:nightly`, or GET /api/cron/nightly with the CRON_SECRET.
-import "server-only";
 import { and, eq, inArray, sql } from "drizzle-orm";
 import { dailyStats, db, leadEvents, leads, users } from "@/db";
 import { UNANSWERED } from "@/lib/calls/rules";

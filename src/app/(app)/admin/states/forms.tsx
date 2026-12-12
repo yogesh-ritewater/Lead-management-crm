@@ -1,6 +1,6 @@
 "use client";
 
-import { useRouter } from "next/navigation";
+import { useRouter } from "@/router";
 import { useActionState, useEffect, useState, useTransition } from "react";
 import { Alert } from "@/components/ui";
 import {

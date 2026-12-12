@@ -1,6 +1,6 @@
 "use client";
 
-import { useRouter } from "next/navigation";
+import { useRouter } from "@/router";
 import { useState, useTransition } from "react";
 import { Alert } from "@/components/ui";
 import { exportForSolarOps, markSolarOpsUpdated } from "./actions";
@@ -18,7 +18,7 @@ export function ExportButton({ waiting }: { waiting: number }) {
             const r = await exportForSolarOps();
             if (!r.ok) return setMsg({ tone: "red", text: r.error });
             const a = document.createElement("a"); // starts the file download; the page stays
-            a.href = `/appointments/export/${r.exportId}`;
+            a.href = `/api/appointments/export/${r.exportId}`;
             a.download = "";
             a.click();
             setMsg({ tone: "green", text: `Export ${r.exportId} downloaded. Those appointments are now marked Exported.` });

@@ -1,33 +1,23 @@
-import type { Metadata } from "next";
-import Link from "next/link";
+import { Link, useSearchObject, useServerData } from "@/router";
 import { Suspense } from "react";
 import { PageTitle, tableWrap, tbodyCls, td, th, theadCls } from "@/components/ui";
 import { PageSkeleton } from "@/components/page-skeleton";
-import {
-  APPT_TABS,
-  apptLabel,
-  appointmentCounts,
-  listAppointments,
-  listExports,
-  type ApptRow,
-  type ApptTab,
-} from "@/lib/appointments/service";
-import { requireUser } from "@/lib/dal";
-import { asc, eq } from "drizzle-orm";
-import { db, users } from "@/db";
-import { formatDay, istDate } from "@/lib/day";
+import type { ApptRow } from "@/lib/appointments/service";
+import { formatDay } from "@/lib/day";
 import { ExportButton, UpdatedButton } from "./export-button";
 import { ScrollTable } from "@/components/scroll-table";
+import { APPT_TABS, apptLabel, type ApptTab } from "./tabs";
+import { loadAppointmentExports, loadAppointmentsPage } from "./page.data";
 
-export const metadata: Metadata = { title: "Appointments · Rite Solar Lead CRM" };
+const TITLE = "Appointments · Rite Solar Lead CRM";
 
-type SP = Promise<{ tab?: string; user?: string; from?: string; to?: string }>;
+type SP = { tab?: string; user?: string; from?: string; to?: string };
 
-const isDay = (v?: string) => (v && /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : null);
-
-export default function AppointmentsPage({ searchParams }: { searchParams: SP }) {
+export default function AppointmentsPage() {
+  const searchParams = useSearchObject<SP>();
   return (
     <main className="mx-auto w-full max-w-7xl px-6 pb-6">
+      <title>{TITLE}</title>
       <Suspense fallback={<PageSkeleton />}>
         <Body searchParams={searchParams} />
       </Suspense>
@@ -45,19 +35,14 @@ const BADGE: Record<string, string> = {
   Cancelled: "bg-red-100 text-red-800",
 };
 
-async function Body({ searchParams }: { searchParams: SP }) {
-  await requireUser("manager", "admin");
-  const sp = await searchParams;
-  const raw = sp.tab;
-  const tab: ApptTab = APPT_TABS.some((t) => t.key === raw) ? (raw as ApptTab) : "export";
-  const tcs = await db.select({ id: users.id, name: users.name }).from(users).where(eq(users.role, "telecaller")).orderBy(asc(users.name));
-  const user = tcs.find((t) => t.id === Number(sp.user)) ?? null;
-  // Date filter: appointment date from / to. Either box can stay empty.
-  const range = { from: isDay(sp.from), to: isDay(sp.to) };
-  const filtered = Boolean(user || range.from || range.to);
-  const counts = await appointmentCounts(istDate(), user?.id, range);
-  // The export button sends every appointment waiting, whatever the filters, so its count ignores them.
-  const all = filtered ? await appointmentCounts(istDate()) : counts;
+function Body({ searchParams }: { searchParams: SP }) {
+  const sp = searchParams;
+  const { tab, tcs, user, range, filtered, counts, all, rows } = useServerData(loadAppointmentsPage, {
+    tab: sp.tab,
+    user: sp.user,
+    from: sp.from,
+    to: sp.to,
+  });
   const href = (t: string) => {
     const p = new URLSearchParams({
       ...(t === "export" ? {} : { tab: t }),
@@ -114,7 +99,7 @@ async function Body({ searchParams }: { searchParams: SP }) {
         ))}
       </div>
 
-      <div className="mt-4">{tab === "files" ? <ExportFiles /> : <ApptTable rows={await listAppointments(tab, istDate(), user?.id, range)} tab={tab} />}</div>
+      <div className="mt-4">{tab === "files" ? <ExportFiles /> : <ApptTable rows={rows} tab={tab} />}</div>
     </>
   );
 }
@@ -187,8 +172,8 @@ function ApptTable({ rows, tab }: { rows: ApptRow[]; tab: ApptTab }) {
   );
 }
 
-async function ExportFiles() {
-  const files = await listExports();
+function ExportFiles() {
+  const files = useServerData(loadAppointmentExports);
   if (!files.length) return <p className="text-sm text-zinc-500">No exports yet.</p>;
   return (
     <div className={tableWrap}>
@@ -210,7 +195,7 @@ async function ExportFiles() {
               <td className={td}>{f.by ?? "—"}</td>
               <td className={`${td} tabular-nums`}>{f.rows}</td>
               <td className={`${td} text-right`}>
-                <a href={`/appointments/export/${f.id}`} className="text-blue-700 hover:underline dark:text-blue-400">
+                <a href={`/api/appointments/export/${f.id}`} className="text-blue-700 hover:underline dark:text-blue-400">
                   Download again
                 </a>
               </td>

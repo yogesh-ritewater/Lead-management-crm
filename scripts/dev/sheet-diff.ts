@@ -1,6 +1,6 @@
 // Read-only: compares a fresh download of "RS Maha Leads" with the copy the app was migrated from,
 // for the rows already in the app, and says which changed rows were also worked in the app.
-// Run: npx tsx --conditions=react-server scripts/dev/sheet-diff.ts <fresh.xlsx|.csv|.json> [old.json]
+// Run: npx tsx scripts/dev/sheet-diff.ts <fresh.xlsx|.csv|.json> [old.json]
 // Writes migration-output/sheet_changes_<today>.csv (gitignored: customer data).
 import "dotenv/config";
 import { readFileSync, writeFileSync } from "node:fs";

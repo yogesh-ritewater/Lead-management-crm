@@ -1,6 +1,6 @@
 "use server";
 
-import { revalidatePath } from "next/cache";
+import { revalidatePath } from "@/server/request";
 import { addLookup, addUser, AdminError, deleteUser, resetPassword, setActive, setLookupActive, setRole } from "@/lib/admin/service";
 import { requireUser } from "@/lib/dal";
 

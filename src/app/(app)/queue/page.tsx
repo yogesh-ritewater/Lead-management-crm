@@ -1,25 +1,22 @@
-import type { Metadata } from "next";
-import Link from "next/link";
+import { Link, useSearchObject, useServerData } from "@/router";
 import { Suspense } from "react";
 import { n } from "@/components/ui";
-import { and, eq } from "drizzle-orm";
-import { notFound, redirect } from "next/navigation";
-import { db, users } from "@/db";
-import { requireUser } from "@/lib/dal";
-import { formatDay, istDate } from "@/lib/day";
-import { getQueue, pastNotes } from "@/lib/queue/service";
+import { formatDay } from "@/lib/day";
 import { Fig, LeadTable, Sep } from "./parts";
 import { DayNote } from "./day-note";
 import { PageSkeleton } from "@/components/page-skeleton";
+import { loadQueuePage } from "./page.data";
 
-export const metadata: Metadata = { title: "Queue · Rite Solar Lead CRM" };
+const TITLE = "Queue · Rite Solar Lead CRM";
 
-type SP = Promise<{ tab?: string; user?: string }>;
-type Queue = Awaited<ReturnType<typeof getQueue>>;
+type SP = { tab?: string; user?: string };
+type Queue = Awaited<ReturnType<typeof loadQueuePage>>["q"];
 
-export default function QueuePage({ searchParams }: { searchParams: SP }) {
+export default function QueuePage() {
+  const searchParams = useSearchObject<SP>();
   return (
     <main className="mx-auto w-full max-w-7xl px-6 pb-6">
+      <title>{TITLE}</title>
       <Suspense fallback={<PageSkeleton />}>
         <Body searchParams={searchParams} />
       </Suspense>
@@ -28,18 +25,9 @@ export default function QueuePage({ searchParams }: { searchParams: SP }) {
 }
 
 
-async function Body({ searchParams }: { searchParams: SP }) {
-  const me = await requireUser("telecaller", "manager", "admin");
-  const { tab = "today", user } = await searchParams;
-  // A manager or admin opens a telecaller's list from Assign today (?user=ID) to see what she has to call. Read-only.
-  const viewing = me.role === "telecaller" ? null : Number(user) || null;
-  if (me.role !== "telecaller" && !viewing) redirect("/assign");
-  const day = istDate();
-  const owner = viewing
-    ? (await db.select({ id: users.id, name: users.name }).from(users).where(and(eq(users.id, viewing), eq(users.role, "telecaller"))))[0]
-    : null;
-  if (viewing && !owner) notFound();
-  const [q, past] = await Promise.all([getQueue(owner?.id ?? me.id, day), owner ? Promise.resolve([]) : pastNotes(me.id, day)]);
+function Body({ searchParams }: { searchParams: SP }) {
+  const { tab = "today", user } = searchParams;
+  const { day, owner, q, past } = useServerData(loadQueuePage, { user });
   const link = (t: string) => {
     const p = new URLSearchParams({ ...(owner ? { user: String(owner.id) } : {}), ...(t === "today" ? {} : { tab: t }) });
     return `/queue${p.size ? `?${p}` : ""}`;
@@ -112,7 +100,7 @@ async function Body({ searchParams }: { searchParams: SP }) {
         </div>
         <div className="flex shrink-0 items-center gap-2">
           <a
-            href={`/queue/export?${new URLSearchParams({ tab, ...(owner ? { user: String(owner.id) } : {}) })}`}
+            href={`/api/queue/export?${new URLSearchParams({ tab, ...(owner ? { user: String(owner.id) } : {}) })}`}
             download
             className="btn-ghost px-3 text-xs xl:text-sm"
             title="Download this tab as an Excel file"

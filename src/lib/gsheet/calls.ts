@@ -3,7 +3,6 @@
 // Rows are found by the mobile number in column I at the time of writing (rows may have moved since the migration).
 // Nothing else in the sheet is touched: remarks are appended (never replaced), and a stage the field team set
 // later in the pipeline (Survey Done, Proposal Sent…) is kept.
-import "server-only";
 import { and, asc, eq, gte, inArray } from "drizzle-orm";
 import { calls, db, leads, users } from "@/db";
 import { istDate, istDayStart } from "@/lib/day";

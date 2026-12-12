@@ -1,6 +1,6 @@
 // Dev check (week 5): three "Export for SolarOps" clicks at the same moment must export every
 // booked appointment exactly once. Uses 30 throwaway appointments on unassigned leads and removes them after.
-// Run: npx tsx --conditions=react-server scripts/dev/export-race-test.ts
+// Run: npx tsx scripts/dev/export-race-test.ts
 import "dotenv/config";
 import { and, eq, inArray, isNull, sql } from "drizzle-orm";
 import { appointments, db, leadEvents, leads, solaropsExports, users } from "@/db";

@@ -1,6 +1,6 @@
 "use server";
 
-import { revalidatePath } from "next/cache";
+import { revalidatePath } from "@/server/request";
 import { AdminError } from "@/lib/admin/service";
 import { addDistricts, addState, deleteDistrict, setAliases, setStateActive } from "@/lib/admin/states";
 import { requireUser } from "@/lib/dal";

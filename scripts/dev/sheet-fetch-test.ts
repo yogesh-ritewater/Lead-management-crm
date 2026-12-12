@@ -1,7 +1,7 @@
 // Test for the sheet → CRM fetch: edits a downloaded copy of the tab the way a telecaller would, then checks
 // the plan, applies it, checks the database, and checks that a second run changes nothing.
 // Writes to the database, so it refuses to run unless DATABASE_URL names a test copy (contains "test").
-//   DATABASE_URL=postgres://…/leadcrm_test npx tsx --conditions=react-server scripts/dev/sheet-fetch-test.ts <download.xlsx>
+//   DATABASE_URL=postgres://…/leadcrm_test npx tsx scripts/dev/sheet-fetch-test.ts <download.xlsx>
 import "dotenv/config";
 import { and, eq, isNull, ne, sql } from "drizzle-orm";
 import { appointments, calls, db, leadEvents, leads, users } from "@/db";

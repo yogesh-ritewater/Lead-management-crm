@@ -6,7 +6,6 @@
 //   GOOGLE_PRIVATE_KEY            the "private_key" from the account's JSON key (keep the \n escapes)
 //   GOOGLE_SHEET_ID               the RC Lead Tracker spreadsheet id
 //   GOOGLE_SHEET_TAB              default "RS Maha Leads"
-import "server-only";
 import { createSign } from "node:crypto";
 import { readFileSync } from "node:fs";
 import path from "node:path";

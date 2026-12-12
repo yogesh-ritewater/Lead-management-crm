@@ -1,21 +1,20 @@
-import type { Metadata } from "next";
-import Link from "next/link";
-import { notFound } from "next/navigation";
+import { Link, useParams, useServerData } from "@/router";
 import { Suspense } from "react";
 import { n, pct, tableWrap, tbodyCls, td, th, theadCls } from "@/components/ui";
-import { getBatch } from "@/lib/batches/service";
-import { requireUser } from "@/lib/dal";
-import { formatDay, istDate } from "@/lib/day";
+import { formatDay } from "@/lib/day";
 import { ReportForm } from "../forms";
 import { PageSkeleton } from "@/components/page-skeleton";
+import { loadBatchPage } from "./page.data";
 
-export const metadata: Metadata = { title: "Batch · Rite Solar Lead CRM" };
+const TITLE = "Batch · Rite Solar Lead CRM";
 
-type Params = Promise<{ id: string }>;
+type Params = { id: string };
 
-export default function BatchPage({ params }: { params: Params }) {
+export default function BatchPage() {
+  const params = useParams<Params>();
   return (
     <main className="mx-auto w-full max-w-7xl px-6 pb-6">
+      <title>{TITLE}</title>
       <Suspense fallback={<PageSkeleton />}>
         <Body params={params} />
       </Suspense>
@@ -23,12 +22,8 @@ export default function BatchPage({ params }: { params: Params }) {
   );
 }
 
-async function Body({ params }: { params: Params }) {
-  await requireUser("manager", "admin");
-  const id = Number((await params).id);
-  if (!Number.isInteger(id)) notFound();
-  const b = await getBatch(id);
-  if (!b) notFound();
+function Body({ params }: { params: Params }) {
+  const { b, today } = useServerData(loadBatchPage, { id: params.id });
 
   const facts: [string, string][] = [
     ["Platform", b.platform],
@@ -62,7 +57,7 @@ async function Body({ params }: { params: Params }) {
       <section className="space-y-3">
         <h2 className="font-semibold">Platform reports</h2>
         <div className="rounded-2xl border border-zinc-100 bg-white shadow-sm p-4 dark:border-zinc-800">
-          <ReportForm batchId={b.id} today={istDate()} />
+          <ReportForm batchId={b.id} today={today} />
         </div>
         {b.reportList.length > 0 && (
           <div className={tableWrap}>

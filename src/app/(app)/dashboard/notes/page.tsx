@@ -1,23 +1,21 @@
 // Daily notes: what each telecaller wrote, 10 days at a time, latest day first. Manager and admin only.
-import type { Metadata } from "next";
-import Link from "next/link";
+import { Link, useSearchObject, useServerData } from "@/router";
 import { Fragment, Suspense } from "react";
-import { and, asc, eq } from "drizzle-orm";
 import { PageTitle, tableWrap, tbodyCls, td, th, theadCls } from "@/components/ui";
 import { PageSkeleton } from "@/components/page-skeleton";
-import { db, users } from "@/db";
-import { requireUser } from "@/lib/dal";
-import { notesRange } from "@/lib/dashboard/service";
-import { formatDay, istDate } from "@/lib/day";
+import { formatDay } from "@/lib/day";
+import { loadNotesPage } from "./page.data";
 
-export const metadata: Metadata = { title: "Daily notes · Rite Solar Lead CRM" };
+const TITLE = "Daily notes · Rite Solar Lead CRM";
 
-type SP = Promise<{ day?: string; user?: string }>;
+type SP = { day?: string; user?: string };
 const DAYS = 10;
 
-export default function NotesPage({ searchParams }: { searchParams: SP }) {
+export default function NotesPage() {
+  const searchParams = useSearchObject<SP>();
   return (
     <main className="mx-auto w-full max-w-5xl px-6 pb-6">
+      <title>{TITLE}</title>
       <Suspense fallback={<PageSkeleton />}>
         <Body searchParams={searchParams} />
       </Suspense>
@@ -31,19 +29,13 @@ const shift = (day: string, n: number) => {
   return d.toISOString().slice(0, 10);
 };
 
-async function Body({ searchParams }: { searchParams: SP }) {
-  await requireUser("manager", "admin");
-  const sp = await searchParams;
-  const today = istDate();
+function Body({ searchParams }: { searchParams: SP }) {
+  const sp = searchParams;
+  const { today, list, tcs } = useServerData(loadNotesPage, { day: sp.day, user: sp.user });
   // "day" = the newest day shown; the 9 days before it come below.
   const to = sp.day && /^\d{4}-\d{2}-\d{2}$/.test(sp.day) && sp.day <= today ? sp.day : today;
   const from = shift(to, -(DAYS - 1));
   const userId = Number(sp.user) || null;
-  const [list, tcs] = await Promise.all([
-    notesRange(from, to, userId),
-    db.select({ id: users.id, name: users.name }).from(users)
-      .where(and(eq(users.role, "telecaller"), eq(users.isActive, true))).orderBy(asc(users.name)),
-  ]);
   const written = list.filter((r) => r.note).length;
   const days = [...new Set(list.map((r) => r.day))];
   const qs = (day: string) => `/dashboard/notes?${new URLSearchParams({ day, ...(userId ? { user: String(userId) } : {}) })}`;

@@ -1,9 +1,8 @@
 // Data access layer: the one place pages and actions get the signed-in user.
 // Always check here on the server, never rely only on hidden buttons (spec §11).
-import "server-only";
 import { eq } from "drizzle-orm";
-import { redirect } from "next/navigation";
-import { cache } from "react";
+import { redirect } from "@/server/request";
+import { cache } from "@/server/request";
 import { auth } from "@/auth";
 import type { Role } from "@/auth.config";
 import { db, users } from "@/db";

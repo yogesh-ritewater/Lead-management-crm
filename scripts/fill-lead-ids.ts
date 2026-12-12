@@ -2,7 +2,7 @@
 //   RS Maha Leads: by sheet row (else by mobile) · Nagpur Leads: by mobile, for leads still without one.
 //   Every lead still without an ID then gets the next number (highest RS- number + 1, oldest lead first), and
 //   lead_code_seq is set so new leads continue from there.
-// Run:  npx tsx --conditions=react-server scripts/fill-lead-ids.ts <RC Lead Tracker download.xlsx> [--apply]
+// Run:  npx tsx scripts/fill-lead-ids.ts <RC Lead Tracker download.xlsx> [--apply]
 import "dotenv/config";
 import { sql } from "drizzle-orm";
 import { db, leads } from "@/db";
@@ -13,7 +13,7 @@ const args = process.argv.slice(2);
 const file = args.find((a) => !a.startsWith("--"));
 const APPLY = args.includes("--apply");
 if (!file) {
-  console.error("Usage: npx tsx --conditions=react-server scripts/fill-lead-ids.ts <tracker.xlsx> [--apply]");
+  console.error("Usage: npx tsx scripts/fill-lead-ids.ts <tracker.xlsx> [--apply]");
   process.exit(1);
 }
 const code = (v: string) => (/^RS-\d+$/i.test(v.trim()) ? v.trim().toUpperCase() : null);

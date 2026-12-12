@@ -6,7 +6,7 @@
 // - a case whose mobile is not in the CRM is added as a lead (status "Exported to SolarOps", one import batch),
 //   unless its state is not set up in the CRM (reported, not added).
 // Dry run by default; --apply writes. Reports go to migration-output/.
-//   npx tsx --conditions=react-server scripts/solarops-import.ts <file.xlsx> [--apply]
+//   npx tsx scripts/solarops-import.ts <file.xlsx> [--apply]
 import "dotenv/config";
 import { mkdirSync, writeFileSync } from "node:fs";
 import path from "node:path";

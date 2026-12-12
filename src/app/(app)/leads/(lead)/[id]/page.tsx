@@ -1,32 +1,28 @@
-import type { Metadata } from "next";
-import Link from "next/link";
+import { Link, useParams, useSearchObject, useServerData } from "@/router";
 import { BackLink, LeadPager } from "@/components/back-link";
-import { notFound } from "next/navigation";
 import { Alert, n } from "@/components/ui";
-import { getLeadDetail } from "@/lib/calls/service";
-import { requireUser } from "@/lib/dal";
 import { addWorkDays, formatDay, istDate } from "@/lib/day";
 import { CallForm, FixNumber, ManagerTools } from "./call-form";
 import { Presence } from "./presence";
 import { FactsCard } from "./details-form";
-import { asc } from "drizzle-orm";
-import { db, districts } from "@/db";
-import { activeStates } from "@/lib/state";
+import { loadLeadPage } from "./page.data";
 
-export const metadata: Metadata = { title: "Lead · Rite Solar Lead CRM" };
+const TITLE = "Lead · Rite Solar Lead CRM";
 
 // Moving to the next lead waits for it on the current page (no loading screen in between); the loading
 // boundary is in ../layout.tsx and only shows when a lead is first opened.
-export const instant = false;
 
-type Params = Promise<{ id: string }>;
-type SP = Promise<{ from?: string }>;
+type SP = { from?: string };
 
-export default function LeadPage({ params, searchParams }: { params: Params; searchParams: SP }) {
+export default function LeadPage() {
+  const { id } = useParams<{ id: string }>();
+  const searchParams = useSearchObject<SP>();
   return (
     <main className="mx-auto w-full max-w-7xl px-6 pb-6">
+      <title>{TITLE}</title>
       {/* Loading boundary: in ../layout.tsx, so moving to the next lead keeps this one on screen. */}
-      <Body params={params} searchParams={searchParams} />
+      {/* Keyed by lead, like Next's per-segment page: the next lead starts with a fresh call form. */}
+      <Body key={id} id={id} searchParams={searchParams} />
     </main>
   );
 }
@@ -48,19 +44,10 @@ function sheetNote(v: string | null) {
 
 const when = new Intl.DateTimeFormat("en-IN", { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Kolkata" });
 
-async function Body({ params, searchParams }: { params: Params; searchParams: SP }) {
-  const me = await requireUser();
-  const id = Number((await params).id);
-  const { from } = await searchParams;
-  if (!Number.isInteger(id)) notFound();
-  const d = await getLeadDetail(id, me);
-  if (!d) notFound();
+function Body({ id, searchParams }: { id: string; searchParams: SP }) {
+  const { from } = searchParams;
+  const { me, d, today, stateList, districtList } = useServerData(loadLeadPage, { id });
   const L = d.lead;
-  const today = istDate();
-  const [stateList, districtList] = await Promise.all([
-    activeStates(),
-    db.select({ id: districts.id, name: districts.name, stateId: districts.stateId }).from(districts).orderBy(asc(districts.name)),
-  ]);
 
   const sheetRemarks = d.history
     .map((h) => (h.kind === "event" ? sheetNote(h.newValue)?.remarks : null))
@@ -194,7 +181,7 @@ async function Body({ params, searchParams }: { params: Params; searchParams: SP
                         )}
                       </>
                     ) : (
-                      d.eventLabel(h.type, h.oldValue, h.newValue)
+                      h.label
                     )}
                   </li>
                 ))}

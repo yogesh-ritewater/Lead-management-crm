@@ -1,5 +1,5 @@
 // Pieces shared by My queue and All my leads, so both pages look exactly the same.
-import Link from "next/link";
+import { Link } from "@/router";
 import { Fragment } from "react";
 import { ScrollTable } from "@/components/scroll-table";
 import { n, tableWrap, th, theadCls } from "@/components/ui";

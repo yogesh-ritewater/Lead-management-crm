@@ -1,22 +1,18 @@
-import type { Metadata } from "next";
-import Link from "next/link";
+import { Link, useServerData } from "@/router";
 import { Suspense } from "react";
-import { desc, eq } from "drizzle-orm";
-import { db, imports, states, users } from "@/db";
 import { PageTitle } from "@/components/ui";
-import { requireUser } from "@/lib/dal";
-import { syncConfigured } from "@/lib/gsheet/sync";
-import { activeStates, currentStateId, inState } from "@/lib/state";
 import { ImportForm } from "./import-form";
 import { SheetFetch } from "./sheet-fetch";
 import { SyncButton } from "./sync-button";
 import { PageSkeleton } from "@/components/page-skeleton";
+import { loadImportPage, loadRecentImports } from "./page.data";
 
-export const metadata: Metadata = { title: "Import leads · Rite Solar Lead CRM" };
+const TITLE = "Import leads · Rite Solar Lead CRM";
 
 export default function ImportPage() {
   return (
     <main className="mx-auto w-full max-w-6xl px-6 pb-6">
+      <title>{TITLE}</title>
       <PageTitle title="Import leads" />
       <Suspense fallback={<PageSkeleton />}>
         <ImportBody />
@@ -25,44 +21,19 @@ export default function ImportPage() {
   );
 }
 
-async function ImportBody() {
-  await requireUser("manager", "admin");
-  const [list, current] = await Promise.all([activeStates(), currentStateId()]);
+function ImportBody() {
+  const { states, current } = useServerData(loadImportPage);
   return (
     <div className="mt-6 space-y-6">
-      <ImportForm states={list.map((s) => ({ id: s.id, name: s.name }))} current={current} />
+      <ImportForm states={states} current={current} />
       <SheetFetch />
       <RecentImports />
     </div>
   );
 }
 
-async function RecentImports() {
-  const rows = await db
-    .select({
-      id: imports.id,
-      batchNo: imports.batchNo,
-      batchDate: imports.batchDate,
-      fileName: imports.fileName,
-      source: imports.source,
-      state: states.name,
-      by: users.name,
-      at: imports.uploadedAt,
-      total: imports.rowsTotal,
-      fresh: imports.rowsNew,
-      dup: imports.rowsDuplicate,
-      invalid: imports.rowsInvalid,
-      synced: imports.sheetSyncedAt,
-      sheetRows: imports.sheetRows,
-    })
-    .from(imports)
-    .leftJoin(users, eq(users.id, imports.uploadedBy))
-    .leftJoin(states, eq(states.id, imports.stateId))
-    .where(await inState(imports.stateId))
-    .orderBy(desc(imports.id))
-    .limit(20);
-
-  const sync = syncConfigured();
+function RecentImports() {
+  const { rows, sync } = useServerData(loadRecentImports);
   const pending = rows.filter((r) => !r.synced).length;
   const fmt = new Intl.DateTimeFormat("en-IN", { timeStyle: "short", timeZone: "Asia/Kolkata" });
 

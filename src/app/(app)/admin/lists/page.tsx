@@ -1,16 +1,16 @@
-import type { Metadata } from "next";
+import { useServerData } from "@/router";
 import { Suspense } from "react";
 import { PageTitle } from "@/components/ui";
-import { listLookups } from "@/lib/admin/service";
-import { requireUser } from "@/lib/dal";
 import { AddLookupForm, LookupToggle } from "../forms";
 import { PageSkeleton } from "@/components/page-skeleton";
+import { loadListsPage } from "./page.data";
 
-export const metadata: Metadata = { title: "Dropdown lists · Rite Solar Lead CRM" };
+const TITLE = "Dropdown lists · Rite Solar Lead CRM";
 
 export default function ListsPage() {
   return (
     <main className="mx-auto w-full max-w-7xl px-6 pb-6">
+      <title>{TITLE}</title>
       <Suspense fallback={<PageSkeleton />}>
         <Body />
       </Suspense>
@@ -18,9 +18,8 @@ export default function ListsPage() {
   );
 }
 
-async function Body() {
-  await requireUser("admin");
-  const lists = await listLookups();
+function Body() {
+  const { lists } = useServerData(loadListsPage);
   return (
     <>
       <PageTitle title="Dropdown lists" sub="Switched-off values no longer appear in forms; old records keep them." />

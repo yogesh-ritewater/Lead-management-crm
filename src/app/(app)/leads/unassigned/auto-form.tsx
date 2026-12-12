@@ -2,7 +2,7 @@
 
 // The Leads filter bar: changing any dropdown or date updates the list right away (no Filter button).
 // The search box handles its own typing (with a short pause), so it is skipped here.
-import { usePathname, useRouter } from "next/navigation";
+import { usePathname, useRouter } from "@/router";
 import { useTransition, type ReactNode } from "react";
 
 export function AutoForm({ className, children }: { className: string; children: ReactNode }) {

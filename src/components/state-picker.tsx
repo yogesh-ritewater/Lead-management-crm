@@ -1,6 +1,6 @@
 "use client";
 
-import { useRouter } from "next/navigation";
+import { useRouter } from "@/router";
 import { useTransition } from "react";
 import { chooseState } from "./state-actions";
 

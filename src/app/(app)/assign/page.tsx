@@ -1,21 +1,21 @@
-import type { Metadata } from "next";
-import Link from "next/link";
+import { Link, useSearchObject, useServerData } from "@/router";
 import { Suspense } from "react";
 import { Alert, PageTitle } from "@/components/ui";
-import { rangeLabel, readRange } from "@/lib/assign/rules";
-import { availability, getPlan, nowCalling } from "@/lib/assign/service";
-import { requireUser } from "@/lib/dal";
-import { formatDay, istDate } from "@/lib/day";
+import { rangeLabel } from "@/lib/assign/rules";
+import { formatDay } from "@/lib/day";
 import { AssignTable } from "./assign-table";
 import { PageSkeleton } from "@/components/page-skeleton";
+import { loadAssignPage } from "./page.data";
 
-export const metadata: Metadata = { title: "Assign today · Rite Solar Lead CRM" };
+const TITLE = "Assign today · Rite Solar Lead CRM";
 
-type SP = Promise<{ from?: string; to?: string }>;
+type SP = { from?: string; to?: string };
 
-export default function AssignPage({ searchParams }: { searchParams: SP }) {
+export default function AssignPage() {
+  const searchParams = useSearchObject<SP>();
   return (
     <main className="mx-auto w-full max-w-7xl px-6 pb-6">
+      <title>{TITLE}</title>
       <Suspense fallback={<PageSkeleton />}>
         <AssignBody searchParams={searchParams} />
       </Suspense>
@@ -25,16 +25,9 @@ export default function AssignPage({ searchParams }: { searchParams: SP }) {
 
 const field = "w-40 rounded-md border border-zinc-300 px-2 py-1.5 text-sm text-zinc-700";
 
-async function AssignBody({ searchParams }: { searchParams: SP }) {
-  await requireUser("manager", "admin");
-  const sp = await searchParams;
-  const { range, error } = readRange(sp.from, sp.to);
-  const day = istDate();
-  const [{ rows }, avail, calling] = await Promise.all([
-    getPlan(day),
-    availability(error ? { from: null, to: null } : range),
-    nowCalling(day),
-  ]);
+function AssignBody({ searchParams }: { searchParams: SP }) {
+  const sp = searchParams;
+  const { day, range, error, rows, avail, calling } = useServerData(loadAssignPage, { from: sp.from, to: sp.to });
   const hasRange = !!(range.from || range.to);
 
   return (

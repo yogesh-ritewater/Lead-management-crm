@@ -1,6 +1,6 @@
 "use server";
 
-import { revalidatePath } from "next/cache";
+import { revalidatePath } from "@/server/request";
 import { addReport, BatchError, createBatch, setMasterContacts } from "@/lib/batches/service";
 import { requireUser } from "@/lib/dal";
 

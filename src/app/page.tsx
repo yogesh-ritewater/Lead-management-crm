@@ -1,6 +1,6 @@
 import { Suspense } from "react";
-import { redirect } from "next/navigation";
-import { requireUser } from "@/lib/dal";
+import { useServerData } from "@/router";
+import { loadHome } from "./page.data";
 
 // Home sends each role to its start screen: telecallers to their queue, managers and admins to Assign today.
 export default function Home() {
@@ -11,7 +11,7 @@ export default function Home() {
   );
 }
 
-async function GoToStart(): Promise<null> {
-  const me = await requireUser();
-  redirect(me.role === "telecaller" ? "/queue" : "/assign");
+function GoToStart(): null {
+  useServerData(loadHome);
+  return null;
 }

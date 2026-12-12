@@ -10,7 +10,6 @@
 //
 // Each file also has a State-wise and a District-wise count tab, and an Unmapped tab (leads without a district).
 // Whole sheets: the state picked in the top bar does not narrow them.
-import "server-only";
 import { PassThrough } from "node:stream";
 import ExcelJS from "exceljs";
 import { asc, eq, like, ne, sql } from "drizzle-orm";

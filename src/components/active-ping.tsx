@@ -1,6 +1,6 @@
 "use client";
 
-import { usePathname } from "next/navigation";
+import { usePathname } from "@/router";
 import { useEffect } from "react";
 import { pingActive } from "@/app/(app)/leads/(lead)/[id]/actions";
 

@@ -1,6 +1,5 @@
 // Admin → States: the states the business works in and each one's districts. Adding a state or a district is
 // only data: every page already filters by the state chosen in the top bar.
-import "server-only";
 import { and, asc, eq, sql } from "drizzle-orm";
 import { db, districts, leads, states, telecallerDistricts } from "@/db";
 import { districtKey } from "@/lib/import/normalize";

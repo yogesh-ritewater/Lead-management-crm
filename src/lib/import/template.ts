@@ -1,7 +1,6 @@
 // Builds the Master Lead template (.xlsx) for Import leads → Download template, fresh from the database,
 // so its State list and each state's district list always match Settings → States and districts.
 // In the sheet, picking a State limits the District dropdown to that state's districts.
-import "server-only";
 import ExcelJS from "exceljs";
 import { asc, eq } from "drizzle-orm";
 import { db, districts, states } from "@/db";

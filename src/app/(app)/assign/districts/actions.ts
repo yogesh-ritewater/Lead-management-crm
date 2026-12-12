@@ -1,7 +1,7 @@
 "use server";
 
-import { revalidatePath } from "next/cache";
-import { redirect } from "next/navigation";
+import { revalidatePath } from "@/server/request";
+import { redirect } from "@/server/request";
 import { requireUser } from "@/lib/dal";
 import { saveDistrictCover } from "@/lib/assign/service";
 

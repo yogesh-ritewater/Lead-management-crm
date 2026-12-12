@@ -1,6 +1,5 @@
 // Appointments list and the SolarOps export (spec 4.5, file format 7D).
 import { andState, inState } from "@/lib/state";
-import "server-only";
 import { and, asc, desc, eq, gte, inArray, isNotNull, isNull, lte, ne, sql } from "drizzle-orm";
 import Papa from "papaparse";
 import { appointments, db, districts, leadEvents, leads, solaropsExports, users } from "@/db";

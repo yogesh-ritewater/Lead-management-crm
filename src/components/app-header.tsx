@@ -1,19 +1,17 @@
-import Link from "next/link";
-import { requireUser } from "@/lib/dal";
+import { Link, useServerData } from "@/router";
 import { logout } from "@/app/login/actions";
+import { loadHeader } from "@/app/(app)/layout.data";
 import { ActivePing } from "./active-ping";
 import { PageMemory } from "./back-link";
 import { NavLinks } from "./nav-links";
 import { SettingsMenu } from "./settings-menu";
 import { StatePicker } from "./state-picker";
-import { activeStates, currentStateId } from "@/lib/state";
 
 const ROLE_LABEL = { admin: "Admin", manager: "Calling Manager", telecaller: "Telecaller" } as const;
 
 /** Top bar with the menu for the signed-in user's role. Drawn once by src/app/(app)/layout.tsx, inside <Suspense>. */
-export async function AppHeader() {
-  const me = await requireUser();
-  const [states, stateId] = await Promise.all([activeStates(), currentStateId()]);
+export function AppHeader() {
+  const { me, states, stateId } = useServerData(loadHeader);
   const links =
     me.role === "telecaller"
       ? [

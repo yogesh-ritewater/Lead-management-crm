@@ -1,6 +1,5 @@
 // The telecaller's daily queue (spec v2 §4.3): today's calls in order, plus today's outcome tabs.
 import { inState } from "@/lib/state";
-import "server-only";
 import { and, asc, desc, eq, gte, inArray, isNotNull, isNull, lt, or, sql } from "drizzle-orm";
 import { appointments, calls, dailyStats, db, districts, leads, users } from "@/db";
 import { addWorkDays, istDayEnd, istDayStart } from "@/lib/day";

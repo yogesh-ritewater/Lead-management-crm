@@ -1,5 +1,5 @@
 // Dev check: how long the telecaller queue takes to load (spec 11: under 2 seconds).
-// Run: npx tsx --conditions=react-server scripts/dev/queue-speed.ts
+// Run: npx tsx scripts/dev/queue-speed.ts
 import "dotenv/config";
 import { eq } from "drizzle-orm";
 import { db, users } from "@/db";

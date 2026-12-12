@@ -1,6 +1,6 @@
 "use server";
 
-import { revalidatePath } from "next/cache";
+import { revalidatePath } from "@/server/request";
 import { requireUser } from "@/lib/dal";
 import { applyFetch, type FetchPlan, planFetch } from "@/lib/gsheet/fetch";
 import { readSheetBuffer } from "@/lib/gsheet/rows";

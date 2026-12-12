@@ -1,5 +1,5 @@
 // Builds a master sheet from raw export files without the web page.
-// Run: npx tsx --conditions=react-server scripts/dev/master-sheet-check.ts <file> [<file>…]
+// Run: npx tsx scripts/dev/master-sheet-check.ts <file> [<file>…]
 // Writes migration-output/master-sheet-check.xlsx (gitignored: customer data).
 import { stateIdByCode } from "@/lib/state";
 import "dotenv/config";

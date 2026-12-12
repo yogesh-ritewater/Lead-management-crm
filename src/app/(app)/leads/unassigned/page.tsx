@@ -1,32 +1,28 @@
-import type { Metadata } from "next";
-import Link from "next/link";
+import { Link, useSearchObject, useServerData } from "@/router";
 import { Suspense } from "react";
-import { asc, desc, eq, sql } from "drizzle-orm";
-import { db, districts, imports, leads, users } from "@/db";
 import { BulkDeleteBar, RowCheck } from "@/components/bulk-delete";
 import { ScrollTable } from "@/components/scroll-table";
 import { PageTitle, n, tableWrap, tbodyCls, td, th, theadCls } from "@/components/ui";
-import { requireUser } from "@/lib/dal";
-import { SHEETS } from "@/lib/sheet-export/service";
-import { districtOptions, inState } from "@/lib/state";
 import { formatDay } from "@/lib/day";
-import { EMPLOYEE_SOURCE, referrerName, sourceGroup, UNMAPPED_SOURCE } from "@/lib/lead-source";
 import { PageSkeleton } from "@/components/page-skeleton";
 import { AutoForm } from "./auto-form";
 import { SearchBox } from "./search-box";
 import { SheetDownloadButton } from "./sheet-download-button";
-import { leadsFilter, STATUSES, type LeadsSearch } from "./filters";
+import { STATUSES, type LeadsSearch } from "./filter-options";
+import { loadLeadsPage } from "./page.data";
 
-export const metadata: Metadata = { title: "Leads · Rite Solar Lead CRM" };
+const TITLE = "Leads · Rite Solar Lead CRM";
 
 const PAGE = 100;
-type SP = Promise<LeadsSearch>;
+type SP = LeadsSearch;
 
 const fieldCls = "shrink-0 rounded-md border border-zinc-300 px-2 py-1.5 dark:border-zinc-700 dark:bg-zinc-900";
 
-export default function LeadsPage({ searchParams }: { searchParams: SP }) {
+export default function LeadsPage() {
+  const searchParams = useSearchObject<SP>();
   return (
     <main className="mx-auto w-full max-w-7xl px-6 pb-6">
+      <title>{TITLE}</title>
       <PageTitle title="Leads" />
       <Suspense fallback={<PageSkeleton />}>
         <Body searchParams={searchParams} />
@@ -35,48 +31,13 @@ export default function LeadsPage({ searchParams }: { searchParams: SP }) {
   );
 }
 
-async function Body({ searchParams }: { searchParams: SP }) {
-  await requireUser("manager", "admin");
-  const sp = await searchParams;
-  const { tab, page, status, from, to, unassigned, noNumber, everyLead, base, closeness, where, filtered } = await leadsFilter(sp);
-
-  const [unassignedCount, allCount, noNumberCount, total, rows, sources, dists, batchList, tcs] = await Promise.all([
-    db.$count(leads, unassigned),
-    db.$count(leads, everyLead),
-    db.$count(leads, noNumber),
-    db.$count(leads, where),
-    db
-      .select({
-        id: leads.id,
-        code: leads.sheetLeadId,
-        name: leads.consumerName,
-        first: leads.firstName,
-        mobile: leads.mobile,
-        mobileRaw: leads.mobileRaw,
-        district: districts.name,
-        districtRaw: leads.districtRaw,
-        source: sourceGroup,
-        // Employee who referred it / FE who brought it (Employee referral and FE leads only).
-        referrer: referrerName,
-        leadDate: leads.leadDate,
-        units: leads.units,
-        bill: leads.billAmount,
-        status: leads.status,
-        owner: users.name,
-      })
-      .from(leads)
-      .leftJoin(districts, eq(districts.id, leads.districtId))
-      .leftJoin(users, eq(users.id, leads.ownerId))
-      .where(where)
-      .orderBy(...(closeness ? [sql`${closeness} desc`] : []), sql`${leads.leadDate} desc nulls last`, desc(leads.id))
-      .limit(PAGE)
-      .offset((page - 1) * PAGE),
-    // Sorted by the selected column's position: Postgres won't match the repeated CASE expression for DISTINCT.
-    db.selectDistinct({ s: sourceGroup }).from(leads).where(base).orderBy(sql`1`),
-    districtOptions(),
-    db.select({ id: imports.id, no: imports.batchNo }).from(imports).where(await inState(imports.stateId)).orderBy(desc(imports.id)).limit(200),
-    db.select({ id: users.id, name: users.name }).from(users).where(eq(users.role, "telecaller")).orderBy(asc(users.name)),
-  ]);
+function Body({ searchParams }: { searchParams: SP }) {
+  const sp = searchParams;
+  const {
+    tab, page, status, from, to, closeness, filtered,
+    unassignedCount, allCount, noNumberCount, total, rows, sources, dists, batchList, tcs,
+    SHEETS, EMPLOYEE_SOURCE, UNMAPPED_SOURCE,
+  } = useServerData(loadLeadsPage, sp);
 
   const qs = (o: Record<string, string | number | undefined>) => {
     const p = new URLSearchParams();
@@ -107,7 +68,7 @@ async function Body({ searchParams }: { searchParams: SP }) {
           {(Object.keys(SHEETS) as (keyof typeof SHEETS)[]).map((k) => (
             <SheetDownloadButton
               key={k}
-              href={`/leads/unassigned/sheet-download?sheet=${k}`}
+              href={`/api/leads/unassigned/sheet-download?sheet=${k}`}
               label={SHEETS[k].button}
               title={`Download "${SHEETS[k].title}" as Excel, in the Google Sheet's layout, with every lead as the app has it now`}
             />
@@ -200,7 +161,7 @@ async function Body({ searchParams }: { searchParams: SP }) {
         <BulkDeleteBar />
         {/* Every lead matching these filters (all pages), as a formatted Excel file. */}
         <a
-          href={`/leads/unassigned/export${qs({ page: undefined })}`}
+          href={`/api/leads/unassigned/export${qs({ page: undefined })}`}
           download
           className="btn-ghost shrink-0"
           title="Download every lead matching these filters as an Excel file"

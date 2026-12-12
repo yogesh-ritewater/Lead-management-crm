@@ -1,6 +1,5 @@
 // Calling batches sent to Raya / VL / Interakt, their platform reports, and contacts used per district (spec 4.6, file 7B).
 import { districtOptions as stateDistricts, inState } from "@/lib/state";
-import "server-only";
 import { asc, desc, eq, sql } from "drizzle-orm";
 import { batchContacts, batchReports, batches, db, districts, users } from "@/db";
 import { districtKey, mobileProblem, normalizeMobile, parseAmount, text } from "@/lib/import/normalize";

@@ -1,19 +1,19 @@
-import type { Metadata } from "next";
-import Link from "next/link";
+import { Link, useSearchObject, useServerData } from "@/router";
 import { Suspense } from "react";
 import { Alert, n, PageTitle, tableWrap, th, theadCls } from "@/components/ui";
-import { districtCover } from "@/lib/assign/service";
-import { requireUser } from "@/lib/dal";
 import { saveCover } from "./actions";
 import { PageSkeleton } from "@/components/page-skeleton";
+import { loadDistrictsPage } from "./page.data";
 
-export const metadata: Metadata = { title: "Telecaller districts · Rite Solar Lead CRM" };
+const TITLE = "Telecaller districts · Rite Solar Lead CRM";
 
-type SP = Promise<{ saved?: string }>;
+type SP = { saved?: string };
 
-export default function DistrictsPage({ searchParams }: { searchParams: SP }) {
+export default function DistrictsPage() {
+  const searchParams = useSearchObject<SP>();
   return (
     <main className="mx-auto w-full max-w-7xl px-6 pb-6">
+      <title>{TITLE}</title>
       <Suspense fallback={<PageSkeleton />}>
         <Body searchParams={searchParams} />
       </Suspense>
@@ -23,10 +23,9 @@ export default function DistrictsPage({ searchParams }: { searchParams: SP }) {
 
 const cell = "border-zinc-200 px-3 py-2";
 
-async function Body({ searchParams }: { searchParams: SP }) {
-  await requireUser("manager", "admin");
-  const sp = await searchParams;
-  const { districts, links, telecallers } = await districtCover();
+function Body({ searchParams }: { searchParams: SP }) {
+  const sp = searchParams;
+  const { districts, links, telecallers } = useServerData(loadDistrictsPage);
   const on = new Set(links.map((l) => `${l.userId}_${l.districtId}`));
   const count = (uid: number) => links.filter((l) => l.userId === uid).length;
 

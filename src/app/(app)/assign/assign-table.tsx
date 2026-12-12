@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import { Link } from "@/router";
 import { useEffect, useState, useTransition } from "react";
 import { Alert, n, tbodyCls, td, th } from "@/components/ui";
 import {
@@ -14,7 +14,7 @@ import type { NowCalling, PlanRow } from "@/lib/assign/service";
 import { formatDay } from "@/lib/day";
 import {
   assignPreviewed,
-  currentCalls,
+  loadCurrentCalls,
   previewAssign,
   removeTodaysLeads,
   updateTarget,
@@ -49,7 +49,7 @@ export function AssignTable({
   useEffect(() => {
     const t = setInterval(() => {
       if (document.visibilityState !== "visible") return;
-      currentCalls()
+      loadCurrentCalls()
         .then((c) => {
           setCalling(c);
           setNow(Date.now());

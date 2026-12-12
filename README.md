@@ -1,6 +1,7 @@
 # Rite Solar Lead CRM
 
-Next.js 16 (App Router, TypeScript, Tailwind) · PostgreSQL 17 · Drizzle ORM · Auth.js v5.
+Vite + React 19 single-page app (React Router, TanStack Query, Tailwind) · Hono API server · PostgreSQL 17 · Drizzle ORM.
+Moved from Next.js to this stack on 12 Dec 2026 (screens unchanged); see `MIGRATION_NOTES.md` for how the pieces map.
 The product rules are in `../Rite Solar Lead CRM — Product & Build Specification v2.docx`, and the click-through prototype is `../Rite_Solar_Lead_CRM_Prototype_v2.html`.
 
 ## First-time setup
@@ -8,14 +9,15 @@ The product rules are in `../Rite Solar Lead CRM — Product & Build Specificati
 Needs Node 20+ and Docker Desktop.
 
 ```bash
-cp .env.example .env     # local database URL; then set AUTH_SECRET (npx auth secret)
+cp .env.example .env     # local database URL; then set AUTH_SECRET (any long random string)
 npm install
 npm run db:up            # starts PostgreSQL in Docker on 127.0.0.1:5434
 npm run db:migrate       # creates the 11 tables
 npm run db:seed          # 7 users, 36 districts, dropdown lists, 200 made-up leads
                          # every seeded user signs in with SEED_PASSWORD from .env
 npm run db:seed:demo     # optional: 3,000 unassigned leads + a realistic day for each telecaller
-npm run dev              # http://localhost:3000
+npm run dev              # http://localhost:3200 (Vite) + API on 3201
+# Production: npm run build && npm start   → one server on PORT (default 3200) serving dist/ and /api
 ```
 
 ## Database commands
@@ -29,12 +31,10 @@ npm run dev              # http://localhost:3000
 
 ## Login
 
-Auth.js with email and password: the Credentials provider, passwords stored as bcrypt hashes in `users.password_hash`, and JWT sessions that last 12 hours. Seeded logins are `vinay@` (admin), `aniket@` (manager), `naina@`, `shivani@`, `pallavi@`, `anushree@` and `bharti@ritewater.in`.
+Email and password, passwords stored as bcrypt hashes in `users.password_hash`, and a signed session cookie that lasts 12 hours. Seeded logins are `vinay@` (admin), `aniket@` (manager), `naina@`, `shivani@`, `pallavi@`, `anushree@` and `bharti@ritewater.in`.
 
-- `src/auth.config.ts`: shared settings and the role in the session (no database code)
-- `src/auth.ts`: the Credentials provider (checks the user is active and the password matches)
-- `src/proxy.ts`: sends anyone not signed in to `/login`
-- `src/lib/dal.ts`: `requireUser("manager", "admin")` returns the signed-in user or redirects. Every page and server action must call it, because the proxy alone isn't enough.
+- `src/auth.ts`: sign in (checks the user is active and the password matches), sign out, read the session cookie
+- `src/lib/dal.ts`: `requireUser("manager", "admin")` returns the signed-in user or redirects (to `/login` when not signed in). Every page loader and server action must call it.
 
 ## Screens (week 3)
 
@@ -47,7 +47,7 @@ Auth.js with email and password: the Credentials provider, passwords stored as b
 
 `/` sends telecallers to `/queue` and everyone else to `/assign`. "Today" is the IST calendar day, and Sundays are skipped as working days (`src/lib/day.ts`).
 
-Assignment is safe when two people click at once: leads are picked with `FOR UPDATE SKIP LOCKED` and only updated while still unassigned. Check it with `npx tsx --conditions=react-server scripts/dev/race-test.ts`.
+Assignment is safe when two people click at once: leads are picked with `FOR UPDATE SKIP LOCKED` and only updated while still unassigned. Check it with `npx tsx scripts/dev/race-test.ts`.
 
 ## Lead page and calls (week 4)
 
@@ -64,7 +64,7 @@ Assignment is safe when two people click at once: leads are picked with `FOR UPD
 ## Appointments and batches (week 5)
 
 - **Appointments** (manager and admin) has four tabs: To export, Upcoming, Changed after export and Export files.
-- **Export for SolarOps** puts every booked appointment not yet exported into one CSV (spec §7D), marks them Exported, and moves their leads to "Exported to SolarOps". Each appointment goes into exactly one export, even when two people click at once. Check it with `npx tsx --conditions=react-server scripts/dev/export-race-test.ts`.
+- **Export for SolarOps** puts every booked appointment not yet exported into one CSV (spec §7D), marks them Exported, and moves their leads to "Exported to SolarOps". Each appointment goes into exactly one export, even when two people click at once. Check it with `npx tsx scripts/dev/export-race-test.ts`.
 - **Export files** lets you download any earlier export again (the re-export for corrections).
 - The day-before confirmation call still works after export. A reschedule or cancellation after export shows under **Changed after export** until someone clicks "Updated in SolarOps".
 - **Batches** records each calling batch: platform, district, date sent and the batch file (spec §7B). Its numbers are stored in `batch_contacts`.
@@ -88,7 +88,7 @@ Assignment is safe when two people click at once: leads are picked with `FOR UPD
 - **Users** and **Lists** (admin only): add users, switch accounts off, set passwords, and edit the dropdown lists. A switched-off account is stopped at once, even mid-session.
 - **Sheet migration**: `npm run migrate:sheet -- <download.xlsx|.csv|.json> [--dry-run] [--today YYYY-MM-DD]` (spec §10). It prints the two switch-over checks and writes reports to `migration-output/`, which is gitignored because it holds customer data.
 - Guides: [docs/ADMIN_GUIDE.md](docs/ADMIN_GUIDE.md) and [docs/TELECALLER_GUIDE.md](docs/TELECALLER_GUIDE.md).
-- Dev check: `npx tsx --conditions=react-server scripts/dev/queue-speed.ts` times each telecaller's queue.
+- Dev check: `npx tsx scripts/dev/queue-speed.ts` times each telecaller's queue.
 
 ## Master sheet from raw exports
 
@@ -101,7 +101,7 @@ Assignment is safe when two people click at once: leads are picked with `FOR UPD
 | WhatsApp chat export (`Consumer Mobile Number`, `Chats / Messages`) | every chat; name, form number and city read from the chat | MetaAdvt (form fill) or Whatsapp |
 | Any other file with a phone column (Website, FE, Meta form download, a master sheet) | every row; columns found by their usual names | the file's source column, else its file name, else the source picked on the page |
 
-The lead rules follow the user's rule: never leave out a positive lead, even if a few negative ones get in. A CSV that was opened and saved in Excel has its phone numbers rounded (9.19E+11), and the page then tells you to download the file again. The same number in several files becomes one row. Numbers already in the CRM are listed apart and left out of the file. **Download master sheet** gives the .xlsx: its rows can be pasted under the Google Sheet's last row, and the file imports on Import leads as it is. **Import new leads** does that import directly. Check it from the command line with `npx tsx --conditions=react-server scripts/dev/master-sheet-check.ts <files…>` (writes `migration-output/master-sheet-check.xlsx`; nothing is saved).
+The lead rules follow the user's rule: never leave out a positive lead, even if a few negative ones get in. A CSV that was opened and saved in Excel has its phone numbers rounded (9.19E+11), and the page then tells you to download the file again. The same number in several files becomes one row. Numbers already in the CRM are listed apart and left out of the file. **Download master sheet** gives the .xlsx: its rows can be pasted under the Google Sheet's last row, and the file imports on Import leads as it is. **Import new leads** does that import directly. Check it from the command line with `npx tsx scripts/dev/master-sheet-check.ts <files…>` (writes `migration-output/master-sheet-check.xlsx`; nothing is saved).
 
 ## Google Sheet sync
 
@@ -116,7 +116,7 @@ After every import (Import leads or Master sheet), the batch's new leads are add
 2. Share the RC Lead Tracker sheet with the service account's e-mail as an **Editor**.
 3. In `.env`, set `GOOGLE_SERVICE_ACCOUNT_EMAIL` and `GOOGLE_PRIVATE_KEY` (in quotes, keeping the `\n` escapes). `GOOGLE_SHEET_ID` and `GOOGLE_SHEET_TAB` are already filled in `.env.example`.
 
-**Calling data into existing rows:** `npm run sheet:calls` (dry run, writes nothing) lists every cell it would change. Add `-- --apply` to write them, and `--since YYYY-MM-DD` for only leads called from that day. For each lead called in the CRM it sets N Date of Calling, O Telecaller Name, P Pipeline Stage and U Followup Date, and appends one line per call to V Telecaller Remarks. The row is found by the mobile number in column I at that moment. A number on several rows, or not in the sheet, is skipped and listed. Remarks are never replaced, a later stage set by the field team (Survey Done and so on) is kept, and running it again changes nothing. A report goes to `migration-output/`. Test: `npx tsx --conditions=react-server scripts/dev/sheet-calls-test.ts` (fake Google API).
+**Calling data into existing rows:** `npm run sheet:calls` (dry run, writes nothing) lists every cell it would change. Add `-- --apply` to write them, and `--since YYYY-MM-DD` for only leads called from that day. For each lead called in the CRM it sets N Date of Calling, O Telecaller Name, P Pipeline Stage and U Followup Date, and appends one line per call to V Telecaller Remarks. The row is found by the mobile number in column I at that moment. A number on several rows, or not in the sheet, is skipped and listed. Remarks are never replaced, a later stage set by the field team (Survey Done and so on) is kept, and running it again changes nothing. A report goes to `migration-output/`. Test: `npx tsx scripts/dev/sheet-calls-test.ts` (fake Google API).
 
 **Calling updates from the sheet into the CRM** (no Google setup needed): the telecallers also work in the sheet. Download "RS Maha Leads" as .xlsx (File → Download → Microsoft Excel) and upload it on **Import leads → Calling updates from the sheet**: **Check the sheet** lists the changes, **Bring in** saves them (`src/lib/gsheet/fetch.ts`). From the command line: `npm run sheet:fetch -- <download.xlsx>` (dry run; add `--apply` to write; without a file it reads the live sheet through the Google settings below).
 - Each row is matched to its lead by sheet row (checked against the mobile), else by mobile.
@@ -124,9 +124,9 @@ After every import (Import leads or Master sheet), the batch's new leads are add
 - The sheet's call also sets the lead's last outcome (`sheetOutcome` in `src/lib/gsheet/rows.ts`: stage first, then the remark, e.g. "Assigned" + "switch off" → Switched off, "Lost" + "not eligible" → Not eligible), so My queue shows it in the right tab. A row with only a date and a name has no outcome and shows under Marked as done only.
 - A lead with a CRM call on or after the sheet's date of calling keeps the CRM's status, owner, next call and appointment, and is listed as "kept the CRM's newer call".
 - Remarks, follow-up and telecaller changes are told apart by the earlier history notes, so a second run changes nothing. Against the 07-12-2026 16:53 download it finds 0 changes in 22,484 rows.
-- Test: `npx tsx --conditions=react-server scripts/dev/sheet-fetch-test.ts <download.xlsx>` against a copy of the database (DATABASE_URL must contain "test").
+- Test: `npx tsx scripts/dev/sheet-fetch-test.ts <download.xlsx>` against a copy of the database (DATABASE_URL must contain "test").
 
-Without these settings the sync is off and imports work as before. Test the logic against a fake Google API with `npx tsx --conditions=react-server scripts/dev/sheet-sync-test.ts <importId>`. It leaves the database as it was.
+Without these settings the sync is off and imports work as before. Test the logic against a fake Google API with `npx tsx scripts/dev/sheet-sync-test.ts <importId>`. It leaves the database as it was.
 
 ## Nightly job
 

@@ -1,7 +1,7 @@
 "use server";
 
-import { cookies } from "next/headers";
-import { revalidatePath } from "next/cache";
+import { cookies } from "@/server/request";
+import { revalidatePath } from "@/server/request";
 import { requireUser } from "@/lib/dal";
 import { STATE_COOKIE, activeStates } from "@/lib/state";
 

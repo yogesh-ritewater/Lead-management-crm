@@ -1,25 +1,23 @@
-import type { Metadata } from "next";
-import Link from "next/link";
+import { Link, useSearchObject, useServerData } from "@/router";
 import { Suspense } from "react";
 import { BulkDeleteBar, RowCheck } from "@/components/bulk-delete";
 import { ScrollTable } from "@/components/scroll-table";
 import { PageTitle, n, tableWrap, tbodyCls, td, th, theadCls } from "@/components/ui";
-import { requireUser } from "@/lib/dal";
 import { formatDay, istDate } from "@/lib/day";
-import { isDay } from "@/lib/assign/rules";
-import type { DateFilter } from "@/lib/queue/service";
-import { GROUPS, groupCounts, groupList, groupTotal, isGroup, noDateByOwner } from "@/lib/review/service";
 import { MarkDuplicate, ScheduleForm } from "./forms";
 import { PageSkeleton } from "@/components/page-skeleton";
+import { loadReviewPage } from "./page.data";
 
-export const metadata: Metadata = { title: "Sheet leads to sort out · Rite Solar Lead CRM" };
+const TITLE = "Sheet leads to sort out · Rite Solar Lead CRM";
 
 const PAGE = 100;
-type SP = Promise<{ group?: string; page?: string; q?: string; by?: string; from?: string; to?: string }>;
+type SP = { group?: string; page?: string; q?: string; by?: string; from?: string; to?: string };
 
-export default function ReviewPage({ searchParams }: { searchParams: SP }) {
+export default function ReviewPage() {
+  const searchParams = useSearchObject<SP>();
   return (
     <main className="mx-auto w-full max-w-7xl px-6 pb-6">
+      <title>{TITLE}</title>
       <PageTitle title="Sheet leads to sort out" sub="Copied from the Google Sheet as written. Each needs a decision before the team can work on it." />
       <Suspense fallback={<PageSkeleton />}>
         <Body searchParams={searchParams} />
@@ -28,25 +26,14 @@ export default function ReviewPage({ searchParams }: { searchParams: SP }) {
   );
 }
 
-async function Body({ searchParams }: { searchParams: SP }) {
-  await requireUser("manager", "admin");
-  const sp = await searchParams;
-  // Date filter: lead date (import day when the sheet gave none) or last called. A reversed range is swapped.
-  const by: DateFilter["by"] = sp.by === "called" ? "called" : "lead";
-  let from = isDay(sp.from) ? sp.from : null;
-  let to = isDay(sp.to) ? sp.to : null;
-  if (from && to && from > to) [from, to] = [to, from];
-  const dates: DateFilter | undefined = from || to ? { by, from, to } : undefined;
+function Body({ searchParams }: { searchParams: SP }) {
+  const sp = searchParams;
+  const { by, from, to, dates, counts, group, help, page, q, total, rows, owners, today } = useServerData(loadReviewPage, {
+    sp: { group: sp.group, page: sp.page, q: sp.q, by: sp.by, from: sp.from, to: sp.to },
+    perPage: PAGE,
+  });
   const dateParams: Record<string, string> = dates ? { by, ...(from ? { from } : {}), ...(to ? { to } : {}) } : {};
-
-  const counts = await groupCounts(dates);
-  const group = isGroup(sp.group) ? sp.group : (counts.find((c) => c.key !== "all" && c.n > 0)?.key ?? "all");
-  const page = Math.max(1, Number(sp.page) || 1);
-  const q = group === "all" ? (sp.q ?? "").trim().slice(0, 100) : "";
-  const total = q ? await groupTotal(group, q, dates) : counts.find((c) => c.key === group)!.n;
   const pages = Math.max(1, Math.ceil(total / PAGE));
-  const [rows, owners] = await Promise.all([groupList(group, page, PAGE, q, dates), group === "nodate" ? noDateByOwner() : Promise.resolve(null)]);
-  const today = istDate();
   const pageHref = (p: number) => `?${new URLSearchParams({ group, ...(q ? { q } : {}), ...dateParams, page: String(p) })}`;
   const field = "rounded-md border border-zinc-300 bg-white px-3 py-2 text-sm shadow-sm";
 
@@ -63,7 +50,7 @@ async function Body({ searchParams }: { searchParams: SP }) {
           </Link>
         ))}
       </div>
-      <p className="text-sm text-zinc-500">{GROUPS[group].help}</p>
+      <p className="text-sm text-zinc-500">{help}</p>
 
       <form method="get" className="flex flex-wrap items-center gap-2">
         <input type="hidden" name="group" value={group} />

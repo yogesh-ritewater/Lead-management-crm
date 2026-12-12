@@ -1,6 +1,5 @@
 // "Sheet leads to sort out": leads copied from the Google Sheet as written, which the app can't work on
 // until the admin or manager decides something (no next-call date, no visit date, no number, a repeated number).
-import "server-only";
 import { and, asc, eq, inArray, isNotNull, isNull, ne, or, sql, type SQL } from "drizzle-orm";
 import { db, leadEvents, leads, users } from "@/db";
 import type { CurrentUser } from "@/lib/dal";

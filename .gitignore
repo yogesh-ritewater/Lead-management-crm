@@ -46,3 +46,6 @@ next-env.d.ts
 
 # Google service account key (Sheet sync)
 secrets/
+
+# Vite build output
+/dist/

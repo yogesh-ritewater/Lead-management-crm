@@ -37,7 +37,7 @@ export function MasterSheetForm() {
   const download = () =>
     startDownload(async () => {
       setError(null);
-      const res = await fetch("/master-sheet/download", { method: "POST", body: new FormData(formRef.current!) });
+      const res = await fetch("/api/master-sheet/download", { method: "POST", body: new FormData(formRef.current!) });
       if (!res.ok) return setError((await res.text()) || "The master sheet could not be made.");
       const name = /filename="([^"]+)"/.exec(res.headers.get("Content-Disposition") ?? "")?.[1] ?? "Master sheet.xlsx";
       const url = URL.createObjectURL(await res.blob());

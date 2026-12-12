@@ -1,6 +1,6 @@
 "use server";
 
-import { revalidatePath } from "next/cache";
+import { revalidatePath } from "@/server/request";
 import { requireUser } from "@/lib/dal";
 import { markRepeatDuplicate, ReviewError, scheduleNoDate } from "@/lib/review/service";
 

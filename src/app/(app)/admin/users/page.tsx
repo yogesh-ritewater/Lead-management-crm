@@ -1,16 +1,16 @@
-import type { Metadata } from "next";
+import { useServerData } from "@/router";
 import { Suspense } from "react";
 import { PageTitle, n, tableWrap, tbodyCls, td, th, theadCls } from "@/components/ui";
-import { listUsers } from "@/lib/admin/service";
-import { requireUser } from "@/lib/dal";
 import { AddUserButton, UserControls } from "../forms";
 import { PageSkeleton } from "@/components/page-skeleton";
+import { loadUsersPage } from "./page.data";
 
-export const metadata: Metadata = { title: "Users · Rite Solar Lead CRM" };
+const TITLE = "Users · Rite Solar Lead CRM";
 
 export default function UsersPage() {
   return (
     <main className="mx-auto w-full max-w-7xl px-6 pb-6">
+      <title>{TITLE}</title>
       <Suspense fallback={<PageSkeleton />}>
         <Body />
       </Suspense>
@@ -20,9 +20,8 @@ export default function UsersPage() {
 
 const ROLE = { admin: "Admin", manager: "Calling Manager", telecaller: "Telecaller" } as const;
 
-async function Body() {
-  const me = await requireUser("admin");
-  const list = await listUsers();
+function Body() {
+  const { meId, list } = useServerData(loadUsersPage);
   return (
     <>
       <div className="flex items-center justify-between gap-4">
@@ -58,7 +57,7 @@ async function Body() {
                   )}
                 </td>
                 <td className={td}>
-                  <UserControls id={u.id} name={u.name} role={u.role} isActive={u.isActive} self={u.id === me.id} />
+                  <UserControls id={u.id} name={u.name} role={u.role} isActive={u.isActive} self={u.id === meId} />
                 </td>
               </tr>
             ))}

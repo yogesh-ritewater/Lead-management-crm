@@ -1,5 +1,4 @@
 // Admin: user accounts and the dropdown lists (spec section 3 and the hand-over admin guide).
-import "server-only";
 import bcrypt from "bcryptjs";
 import { asc, eq, sql } from "drizzle-orm";
 import { callerPresence, dailyStats, db, lookupValues, telecallerDistricts, users } from "@/db";

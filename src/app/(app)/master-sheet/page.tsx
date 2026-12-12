@@ -1,15 +1,16 @@
-import type { Metadata } from "next";
+import { useServerData } from "@/router";
 import { Suspense } from "react";
 import { PageTitle } from "@/components/ui";
-import { requireUser } from "@/lib/dal";
 import { MasterSheetForm } from "./master-sheet-form";
 import { PageSkeleton } from "@/components/page-skeleton";
+import { loadMasterSheetPage } from "./page.data";
 
-export const metadata: Metadata = { title: "Master sheet · Rite Solar Lead CRM" };
+const TITLE = "Master sheet · Rite Solar Lead CRM";
 
 export default function MasterSheetPage() {
   return (
     <main className="mx-auto w-full max-w-6xl px-6 pb-6">
+      <title>{TITLE}</title>
       <PageTitle
         title="Master sheet"
         sub={
@@ -26,8 +27,8 @@ export default function MasterSheetPage() {
   );
 }
 
-async function Body() {
-  await requireUser("manager", "admin");
+function Body() {
+  useServerData(loadMasterSheetPage);
   return (
     <div className="mt-6">
       <MasterSheetForm />

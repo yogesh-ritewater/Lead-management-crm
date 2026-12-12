@@ -1,5 +1,5 @@
 // Tests the Google Sheet sync against a fake Google API (no real sheet is touched).
-// Run: npx tsx --conditions=react-server scripts/dev/sheet-sync-test.ts <importId>
+// Run: npx tsx scripts/dev/sheet-sync-test.ts <importId>
 // Leaves the database as it found it: the notes it adds are removed and the batch's sync fields restored.
 import "dotenv/config";
 import { generateKeyPairSync } from "node:crypto";

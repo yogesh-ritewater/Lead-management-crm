@@ -1,21 +1,19 @@
 "use server";
 
-import { AuthError } from "next-auth";
-import { signIn, signOut } from "@/auth";
+import { AuthError, signIn, signOut } from "@/auth";
+import { redirect } from "@/server/request";
 
 export async function login(_prev: string | undefined, form: FormData): Promise<string | undefined> {
   try {
-    await signIn("credentials", {
-      email: form.get("email"),
-      password: form.get("password"),
-      redirectTo: "/",
-    });
+    await signIn(form.get("email"), form.get("password"));
   } catch (e) {
     if (e instanceof AuthError) return "Wrong email or password, or the account is switched off.";
-    throw e; // the redirect after a successful sign-in is thrown too
+    throw e;
   }
+  redirect("/");
 }
 
 export async function logout() {
-  await signOut({ redirectTo: "/login" });
+  await signOut();
+  redirect("/login");
 }

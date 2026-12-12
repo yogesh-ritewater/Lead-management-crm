@@ -1,5 +1,4 @@
 // Manager dashboard (spec 4.7). Every number is computed live from the database.
-import "server-only";
 import { type SQL, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { UNANSWERED } from "@/lib/calls/rules";

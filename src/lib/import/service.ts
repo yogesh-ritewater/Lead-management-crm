@@ -1,5 +1,4 @@
 // Lead import: check a file against the database (preview) and save only new leads (spec 4.1).
-import "server-only";
 import { and, eq, inArray, isNull, sql } from "drizzle-orm";
 import { db, districts, imports, leadEvents, leads, states, users } from "@/db";
 import { nextBatch } from "./batch";

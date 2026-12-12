@@ -1,5 +1,5 @@
 // Dev check: two assignments at the same moment must never give one lead twice.
-// Run: npx tsx --conditions=react-server scripts/dev/race-test.ts
+// Run: npx tsx scripts/dev/race-test.ts
 import "dotenv/config";
 import { inArray, sql } from "drizzle-orm";
 import { db, leads, leadEvents, users } from "@/db";

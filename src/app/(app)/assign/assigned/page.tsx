@@ -1,24 +1,21 @@
-import type { Metadata } from "next";
-import Link from "next/link";
+import { Link, useSearchObject, useServerData } from "@/router";
 import { Suspense } from "react";
-import { and, asc, eq } from "drizzle-orm";
-import { db, users } from "@/db";
 import { PageTitle, n, tableWrap, tbodyCls, td, th, theadCls } from "@/components/ui";
-import { isDay } from "@/lib/assign/rules";
-import { assignedOn } from "@/lib/assign/service";
-import { requireUser } from "@/lib/dal";
-import { formatDay, istDate } from "@/lib/day";
+import { formatDay } from "@/lib/day";
 import { PageSkeleton } from "@/components/page-skeleton";
+import { loadAssignedPage } from "./page.data";
 
-export const metadata: Metadata = { title: "Assigned leads · Rite Solar Lead CRM" };
+const TITLE = "Assigned leads · Rite Solar Lead CRM";
 
-type SP = Promise<{ day?: string; user?: string; page?: string }>;
+type SP = { day?: string; user?: string; page?: string };
 
 const PER_PAGE = 200;
 
-export default function AssignedPage({ searchParams }: { searchParams: SP }) {
+export default function AssignedPage() {
+  const searchParams = useSearchObject<SP>();
   return (
     <main className="mx-auto w-full max-w-7xl px-6 pb-6">
+      <title>{TITLE}</title>
       <Suspense fallback={<PageSkeleton />}>
         <Body searchParams={searchParams} />
       </Suspense>
@@ -29,22 +26,14 @@ export default function AssignedPage({ searchParams }: { searchParams: SP }) {
 const time = new Intl.DateTimeFormat("en-IN", { timeStyle: "short", timeZone: "Asia/Kolkata" });
 const field = "rounded-md border border-zinc-300 px-2 py-1.5 text-sm";
 
-async function Body({ searchParams }: { searchParams: SP }) {
-  await requireUser("manager", "admin");
-  const sp = await searchParams;
-  const today = istDate();
-  const day = isDay(sp.day) && sp.day <= today ? sp.day : today;
-  const userId = Number(sp.user) || null;
-  const page = Math.max(1, Math.floor(Number(sp.page)) || 1);
-
-  const [{ rows, perPerson, total }, tcs] = await Promise.all([
-    assignedOn(day, userId, page, PER_PAGE),
-    db
-      .select({ id: users.id, name: users.name })
-      .from(users)
-      .where(and(eq(users.role, "telecaller")))
-      .orderBy(asc(users.name)),
-  ]);
+function Body({ searchParams }: { searchParams: SP }) {
+  const sp = searchParams;
+  const { today, day, userId, page, rows, perPerson, total, tcs } = useServerData(loadAssignedPage, {
+    day: sp.day,
+    user: sp.user,
+    page: sp.page,
+    perPage: PER_PAGE,
+  });
   const pages = Math.max(1, Math.ceil(total / PER_PAGE));
   const qs = (p: number) => `/assign/assigned?${new URLSearchParams({ day, ...(userId ? { user: String(userId) } : {}), page: String(p) })}`;
   const names = new Map(tcs.map((t) => [t.id, t.name]));

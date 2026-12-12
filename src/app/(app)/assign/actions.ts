@@ -1,6 +1,6 @@
 "use server";
 
-import { revalidatePath } from "next/cache";
+import { revalidatePath } from "@/server/request";
 import { requireUser } from "@/lib/dal";
 import { istDate } from "@/lib/day";
 import { planErrors, readRange, type Ask } from "@/lib/assign/rules";
@@ -204,7 +204,7 @@ export async function shareTheirCallbacks(userId: number) {
 }
 
 /** Polled by Assign today every 20 seconds for the "Calling now" column. */
-export async function currentCalls() {
+export async function loadCurrentCalls() {
   await requireUser("manager", "admin");
   return nowCalling(istDate());
 }

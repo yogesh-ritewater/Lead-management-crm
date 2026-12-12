@@ -1,7 +1,7 @@
 "use client";
 
-import Link from "next/link";
-import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import { Link } from "@/router";
+import { usePathname, useRouter, useSearchParams } from "@/router";
 import { useEffect, useSyncExternalStore } from "react";
 
 const KEY = "crm:lastPage";

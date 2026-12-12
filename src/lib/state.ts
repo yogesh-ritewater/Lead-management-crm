@@ -1,9 +1,8 @@
 // The state the user is working in, picked in the top bar and kept in a cookie. "All states" = no filter.
 // Every list, count and dropdown of leads or districts goes through here, so adding a state is only data.
-import "server-only";
 import { asc, eq, type SQL, sql, type AnyColumn } from "drizzle-orm";
-import { cookies } from "next/headers";
-import { cache } from "react";
+import { cookies } from "@/server/request";
+import { cache } from "@/server/request";
 import { db, districts, leads, states } from "@/db";
 
 export const STATE_COOKIE = "state";

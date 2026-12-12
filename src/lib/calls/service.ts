@@ -1,5 +1,4 @@
 // Lead page data and the actions on it: log a call, Mark as done, reassign, reopen (spec §4.4, §5).
-import "server-only";
 import { and, asc, desc, eq, gte, inArray, sql } from "drizzle-orm";
 import { appointments, callerPresence, calls, dailyStats, db, districts, imports, leadEvents, leads, lookupValues, states, users } from "@/db";
 import type { CurrentUser } from "@/lib/dal";

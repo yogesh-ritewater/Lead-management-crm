@@ -1,6 +1,6 @@
 "use server";
 
-import { revalidatePath } from "next/cache";
+import { revalidatePath } from "@/server/request";
 import { clearChanged, createExport } from "@/lib/appointments/service";
 import { requireUser } from "@/lib/dal";
 

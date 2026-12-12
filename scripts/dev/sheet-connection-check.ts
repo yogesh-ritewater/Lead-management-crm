@@ -1,5 +1,5 @@
 // Read-only check of the Google Sheet sync settings: signs in and reads the sheet. Writes nothing.
-// Run: npx tsx --conditions=react-server scripts/dev/sheet-connection-check.ts
+// Run: npx tsx scripts/dev/sheet-connection-check.ts
 import "dotenv/config";
 import { existsSync } from "node:fs";
 import { readColumn, sheetConfig } from "@/lib/gsheet/client";

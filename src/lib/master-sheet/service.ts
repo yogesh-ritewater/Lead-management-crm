@@ -1,7 +1,6 @@
 // Master sheet: turns the day's raw lead exports into rows for "RS Maha Leads" (columns A:M).
 // The file it makes is imported on "Import leads" as it is, and its rows can be pasted under the sheet's last row.
 import { inState } from "@/lib/state";
-import "server-only";
 import { and, eq, inArray, isNull } from "drizzle-orm";
 import ExcelJS from "exceljs";
 import { batchContacts, db, districts, leads, users } from "@/db";

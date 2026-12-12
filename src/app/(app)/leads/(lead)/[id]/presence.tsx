@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect } from "react";
-import { leavePresence, pingPresence } from "./actions";
+import { pingLeave, pingPresence } from "./actions";
 
 /**
  * Tells the server this lead is open on her screen: now, then every 30 seconds while the tab is visible.
@@ -18,7 +18,7 @@ export function Presence({ leadId }: { leadId: number }) {
     return () => {
       clearInterval(t);
       document.removeEventListener("visibilitychange", ping);
-      leavePresence(leadId).catch(() => {});
+      pingLeave(leadId).catch(() => {});
     };
   }, [leadId]);
   return null;

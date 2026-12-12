@@ -1,6 +1,5 @@
 // Daily assignment (spec v2 §4.2 and §4.8): the "Assign today" numbers, the assignment itself,
 // leave, take-back and sharing callbacks. All reads and writes for one IST day.
-import "server-only";
 import { and, asc, desc, eq, gte, inArray, isNotNull, isNull, lt, lte, or, sql, type SQL } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import { appointments, callerPresence, dailyStats, db, districts, leadEvents, leads, states, telecallerDistricts, users } from "@/db";

@@ -1,9 +1,9 @@
 "use server";
 
 import { and, eq } from "drizzle-orm";
-import { revalidatePath } from "next/cache";
+import { revalidatePath } from "@/server/request";
 import { db, leads } from "@/db";
-import { redirect } from "next/navigation";
+import { redirect } from "@/server/request";
 import { requireUser } from "@/lib/dal";
 import { CallError, clearPresence, deleteLeads, markDone, noteActive, notePresence, reassign, reopen, saveCall, setMobile, updateDetails, type CallInput, type DetailsInput } from "@/lib/calls/service";
 
@@ -96,7 +96,8 @@ export async function pingPresence(leadId: number) {
   await notePresence(me.id, leadId);
 }
 
-export async function leavePresence(leadId: number) {
+// Named ping… so the call does not refetch the page data (see src/router/rpc.ts).
+export async function pingLeave(leadId: number) {
   const me = await requireUser();
   if (me.role !== "telecaller" || !Number.isInteger(leadId)) return;
   await clearPresence(me.id, leadId);

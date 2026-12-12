@@ -1,0 +1,64 @@
+// Calls a server function ("use server" file) over HTTP: POST /api/rpc/<file>#<export>.
+// The Vite plugin in vite.config.ts swaps every "use server" module in the browser build for stubs
+// made by createServerReference(), so components call server code just as they did in Next.js.
+import superjson from "superjson";
+import { queryClient, navigateTo } from "./client";
+
+export class NotFoundError extends Error {
+  constructor() {
+    super("Not found");
+  }
+}
+
+/** Server functions whose name starts with these only read, so calling them doesn't refresh the page data. */
+const READ_ONLY = /^(load|ping)/;
+
+async function callServer(id: string, args: unknown[]): Promise<unknown> {
+  let body: BodyInit;
+  const headers: Record<string, string> = {};
+  if (args.some((a) => a instanceof FormData)) {
+    const fd = new FormData();
+    args.forEach((a, i) => {
+      if (a instanceof FormData) for (const [k, v] of a) fd.append(`${i}:${k}`, v);
+    });
+    fd.set("__args", superjson.stringify(args.map((a, i) => (a instanceof FormData ? { __formData: i } : a))));
+    body = fd;
+  } else {
+    body = superjson.stringify(args);
+    headers["content-type"] = "application/json";
+  }
+  const send = () =>
+    fetch(`/api/rpc/${encodeURIComponent(id)}`, { method: "POST", body, headers, credentials: "same-origin" }).catch(() => null);
+  let res = await send();
+  // The API is (re)starting or the connection dropped: try again for up to ~20 s instead of showing an error.
+  for (let i = 0; i < 20 && (!res || (res.status >= 502 && res.status <= 504)); i++) {
+    await new Promise((r) => setTimeout(r, 1000));
+    res = await send();
+  }
+  if (!res) throw new Error("Can't reach the server. Check the connection and try again.");
+  const text = await res.text();
+  let out: { ok?: unknown; redirect?: string; notFound?: boolean; error?: string };
+  try {
+    out = superjson.parse(text);
+  } catch {
+    throw new Error(`Server error (${res.status})`);
+  }
+  const writes = !READ_ONLY.test(id.split("#")[1] ?? "");
+  if (out.redirect) {
+    if (writes) void queryClient.invalidateQueries();
+    // The page goes to the new address. The call then returns undefined: it must finish, because React holds a
+    // page change started inside an action until that action is done (a call that never returns would freeze it).
+    navigateTo(out.redirect);
+    return undefined;
+  }
+  if (out.notFound) throw new NotFoundError();
+  if (out.error !== undefined) throw new Error(out.error);
+  if (writes) void queryClient.invalidateQueries();
+  return out.ok;
+}
+
+export function createServerReference(id: string) {
+  const fn = (...args: unknown[]) => callServer(id, args);
+  (fn as unknown as { $$id: string }).$$id = id;
+  return fn;
+}

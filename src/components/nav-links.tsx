@@ -1,7 +1,7 @@
 "use client";
 
-import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { Link } from "@/router";
+import { usePathname } from "@/router";
 
 /** Menu links on the navy bar; the current page sits on a lighter pill. */
 export function NavLinks({ links }: { links: { href: string; label: string }[] }) {

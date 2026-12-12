@@ -1,26 +1,22 @@
-import type { Metadata } from "next";
-import Link from "next/link";
+import { Link, useSearchObject, useServerData } from "@/router";
 import { Suspense } from "react";
-import { and, eq } from "drizzle-orm";
-import { notFound, redirect } from "next/navigation";
 import { Alert, n } from "@/components/ui";
-import { db, users } from "@/db";
-import { requireUser } from "@/lib/dal";
-import { isDay } from "@/lib/assign/rules";
-import { formatDay, istDate } from "@/lib/day";
-import { ALL_TABS, getAllMine, getQueue, isAllTab, myDateRange } from "@/lib/queue/service";
+import { formatDay } from "@/lib/day";
 import { Fig, LeadTable, Sep } from "../parts";
 import { DateFields } from "./date-fields";
 import { PageSkeleton } from "@/components/page-skeleton";
+import { loadAllMyLeadsPage } from "./page.data";
 
-export const metadata: Metadata = { title: "All my leads · Rite Solar Lead CRM" };
+const TITLE = "All my leads · Rite Solar Lead CRM";
 
-type SP = Promise<{ tab?: string; user?: string; q?: string; page?: string; by?: string; from?: string; to?: string; saved?: string }>;
+type SP = { tab?: string; user?: string; q?: string; page?: string; by?: string; from?: string; to?: string; saved?: string };
 const PAGE = 100;
 
-export default function AllMyLeadsPage({ searchParams }: { searchParams: SP }) {
+export default function AllMyLeadsPage() {
+  const searchParams = useSearchObject<SP>();
   return (
     <main className="mx-auto w-full max-w-7xl px-6 pb-6">
+      <title>{TITLE}</title>
       <Suspense fallback={<PageSkeleton />}>
         <Body searchParams={searchParams} />
       </Suspense>
@@ -28,34 +24,17 @@ export default function AllMyLeadsPage({ searchParams }: { searchParams: SP }) {
   );
 }
 
-async function Body({ searchParams }: { searchParams: SP }) {
-  const me = await requireUser("telecaller", "manager", "admin");
-  const sp = await searchParams;
-  // As on My queue: a manager or admin may look at one telecaller's leads (?user=ID). Read-only.
-  const viewing = me.role === "telecaller" ? null : Number(sp.user) || null;
-  if (me.role !== "telecaller" && !viewing) redirect("/assign");
-  const owner = viewing
-    ? (await db.select({ id: users.id, name: users.name }).from(users).where(and(eq(users.id, viewing), eq(users.role, "telecaller"))))[0]
-    : null;
-  if (viewing && !owner) notFound();
-
-  const userId = owner?.id ?? me.id;
-  const tab = isAllTab(sp.tab) ? sp.tab : "all";
-  const q = (sp.q ?? "").trim().slice(0, 100);
-  const page = Math.max(1, Math.floor(Number(sp.page)) || 1);
-  const day = istDate();
-  // Date filter: lead date or last called; a bad or reversed range is ignored rather than showing nothing.
-  const by = sp.by === "called" ? "called" : "lead";
-  let from = isDay(sp.from) ? sp.from : null;
-  let to = isDay(sp.to) ? sp.to : null;
-  if (from && to && from > to) [from, to] = [to, from];
-  // From/To start filled with the whole range her leads cover. Sent back unchanged, that range is no filter at all,
-  // so a plain search still finds never-called leads and sheet dates typed in the future.
-  const ranges = await myDateRange(userId);
-  const fullTo = ranges[by].to && ranges[by].to! > day ? day : ranges[by].to;
-  if (from === ranges[by].from && to === fullTo) from = to = null;
-  const [today, all] = await Promise.all([getQueue(userId, day), getAllMine(userId, tab, q, { by, from, to }, page, PAGE)]);
-  const filtered = !!(q || from || to);
+function Body({ searchParams }: { searchParams: SP }) {
+  const sp = searchParams;
+  const { owner, tab, q, page, day, by, from, to, ranges, today, all, filtered, ALL_TABS } = useServerData(loadAllMyLeadsPage, {
+    tab: sp.tab,
+    user: sp.user,
+    q: sp.q,
+    page: sp.page,
+    by: sp.by,
+    from: sp.from,
+    to: sp.to,
+  });
 
   const total = all.counts[tab];
   const pages = Math.max(1, Math.ceil(total / PAGE));
