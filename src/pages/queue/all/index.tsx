@@ -1,0 +1,156 @@
+import { Link, useSearchObject, useServerData } from "@/router";
+import { Suspense } from "react";
+import { Alert, n } from "@/components/ui";
+import { formatDay } from "@/lib/day";
+import { Fig, LeadTable, Sep } from "../parts";
+import { DateFields } from "./date-fields";
+import { PageSkeleton } from "@/components/page-skeleton";
+import { loadAllMyLeadsPage } from "./data";
+
+const TITLE = "All my leads · Rite Solar Lead CRM";
+
+type SP = { tab?: string; user?: string; q?: string; page?: string; by?: string; from?: string; to?: string; saved?: string };
+const PAGE = 100;
+
+export default function AllMyLeadsPage() {
+  const searchParams = useSearchObject<SP>();
+  return (
+    <main className="mx-auto w-full max-w-7xl px-6 pb-6">
+      <title>{TITLE}</title>
+      <Suspense fallback={<PageSkeleton />}>
+        <Body searchParams={searchParams} />
+      </Suspense>
+    </main>
+  );
+}
+
+function Body({ searchParams }: { searchParams: SP }) {
+  const sp = searchParams;
+  const { owner, tab, q, page, day, by, from, to, ranges, today, all, filtered, ALL_TABS } = useServerData(loadAllMyLeadsPage, {
+    tab: sp.tab,
+    user: sp.user,
+    q: sp.q,
+    page: sp.page,
+    by: sp.by,
+    from: sp.from,
+    to: sp.to,
+  });
+
+  const total = all.counts[tab];
+  const pages = Math.max(1, Math.ceil(total / PAGE));
+  const href = (t: string, p = 1, keep = true) => {
+    const s = new URLSearchParams({
+      ...(owner ? { user: String(owner.id) } : {}),
+      ...(t === "all" ? {} : { tab: t }),
+      ...(keep && q ? { q } : {}),
+      ...(keep && (from || to) ? { by, ...(from ? { from } : {}), ...(to ? { to } : {}) } : {}),
+      ...(p > 1 ? { page: String(p) } : {}),
+    });
+    return `/queue/all${s.size ? `?${s}` : ""}`;
+  };
+  const pct = today.target ? Math.min(100, Math.round((today.callsMade / today.target) * 100)) : 0;
+
+  return (
+    <div className="mt-6 space-y-5">
+      {owner && (
+        <div>
+          <Link href="/assign" className="text-sm text-zinc-500 hover:underline">
+            ← Assign today
+          </Link>
+          <h1 className="mt-1 text-2xl font-semibold tracking-tight text-zinc-900">{owner.name}&apos;s leads</h1>
+          <p className="text-sm text-zinc-500">Every lead she has. You are viewing it; nothing here changes her list.</p>
+        </div>
+      )}
+
+      {/* Same card as My queue, but counting every lead she has. */}
+      <div className="flex flex-wrap items-center gap-x-6 gap-y-3 rounded-2xl border border-zinc-100 bg-white p-4 shadow-sm">
+        <Fig label="Date" value={formatDay(day, true)} />
+        <Sep />
+        <Fig label="All my leads" value={n(all.counts.all)} sub={`${n(today.toCall)} left to call today`} />
+        <Sep />
+        {/* Every lead she rang today, once each — new or old, hers or not. */}
+        <Fig label="Called today" value={n(today.calledToday)} sub="leads, new or old" />
+        <Sep />
+        <Fig label="Daily target" value={n(today.target)} />
+        <div className="ml-auto min-w-64 flex-1">
+          <div className="text-sm">
+            Calls made: <b>{today.callsMade}</b> / {today.target}
+          </div>
+          <div className="mt-1 h-2 rounded bg-zinc-200">
+            <div className="h-2 rounded bg-green-600" style={{ width: `${pct}%` }} />
+          </div>
+        </div>
+      </div>
+
+
+      {sp.saved && (
+        <Alert tone="green">Call saved. That was the last lead in this list{pages > 1 && page < pages ? " on this page; press Next → below for more" : ""}.</Alert>
+      )}
+
+      <form method="get" className="flex flex-wrap items-center gap-2">
+        {owner && <input type="hidden" name="user" value={owner.id} />}
+        {tab !== "all" && <input type="hidden" name="tab" value={tab} />}
+        <input
+          type="search"
+          name="q"
+          defaultValue={q}
+          placeholder="Search name, mobile or district"
+          aria-label="Search my leads"
+          className="field w-full max-w-xs"
+        />
+        <DateFields by={by} from={from} to={to} ranges={ranges} today={day} />
+        <button className="btn">Show</button>
+        {filtered && (
+          <>
+            <Link href={href(tab, 1, false)} className="px-2 text-sm text-zinc-500 hover:underline">
+              Clear
+            </Link>
+            <span className="text-sm text-zinc-500">
+              {n(total)} {total === 1 ? "lead" : "leads"}
+              {q && <> matching &quot;{q}&quot;</>}
+              {(from || to) && (
+                <>
+                  {" "}
+                  · {by === "called" ? "last called" : "lead date"} {from ? formatDay(from) : "…"} – {to ? formatDay(to) : "today"}
+                </>
+              )}
+            </span>
+          </>
+        )}
+      </form>
+
+      <div className="tabs">
+        {ALL_TABS.map((t) => (
+          <Link key={t.key} href={href(t.key)} className={`tab ${tab === t.key ? "tab-on" : ""}`}>
+            {t.label} ({n(all.counts[t.key])})
+          </Link>
+        ))}
+      </div>
+
+      <LeadTable leads={all.leads} dayStart={today.dayStart} nextCol topScroll />
+
+      {pages > 1 && (
+        <div className="flex items-center justify-between text-sm text-zinc-500">
+          <span>
+            Showing {n((page - 1) * PAGE + 1)}–{n(Math.min(page * PAGE, total))} of {n(total)}
+          </span>
+          <span className="flex items-center gap-3">
+            {page > 1 && (
+              <Link href={href(tab, page - 1)} className="btn-ghost btn-sm">
+                ← Previous
+              </Link>
+            )}
+            <span>
+              Page {page} of {pages}
+            </span>
+            {page < pages && (
+              <Link href={href(tab, page + 1)} className="btn-ghost btn-sm">
+                Next →
+              </Link>
+            )}
+          </span>
+        </div>
+      )}
+    </div>
+  );
+}

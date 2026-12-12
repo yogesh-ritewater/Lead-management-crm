@@ -1,4 +1,4 @@
-// API server: runs the app's server code (the "use server" functions and the route.ts download handlers)
+// API server: runs the app's server code (the "use server" functions and the Excel downloads)
 // and, in production, serves the built browser app from dist/.
 import { readdirSync, readFileSync, existsSync } from "node:fs";
 import path from "node:path";
@@ -8,6 +8,13 @@ import { serveStatic } from "@hono/node-server/serve-static";
 import { Hono, type Context } from "hono";
 import superjson from "superjson";
 import { NotFoundSignal, RedirectSignal, withRequest } from "../src/server/request";
+import { appointmentExport } from "./downloads/appointment-export";
+import { importTemplate } from "./downloads/import-template";
+import { leadsExport } from "./downloads/leads-export";
+import { masterSheetDownload } from "./downloads/master-sheet";
+import { queueExport } from "./downloads/queue-export";
+import { sheetDownload } from "./downloads/sheet-download";
+import { cronNightly } from "./routes/cron-nightly";
 
 const ROOT = path.resolve(import.meta.dirname, "..");
 const SRC = path.join(ROOT, "src");
@@ -73,30 +80,29 @@ app.post("/api/rpc/:id", (c) =>
   }),
 );
 
-// Download routes: src/app/**/route.ts → /api/<path> (route groups dropped, [id] → :id).
-for (const f of files.filter((f) => /[\\/]route\.ts$/.test(f))) {
-  const segs = rel(f).replace(/^app\//, "").replace(/\/?route\.ts$/, "").split("/");
-  const url = segs
-    .filter((s) => !/^\(.*\)$/.test(s))
-    .map((s) => s.replace(/^\[(.+)\]$/, ":$1"))
-    .join("/");
-  const route = url.startsWith("api/") ? `/${url}` : `/api/${url}`;
-  const mod = (await import(pathToFileURL(f).href)) as Record<string, (req: Request, ctx: unknown) => Promise<Response>>;
-  for (const method of ["GET", "POST"] as const) {
-    if (!mod[method]) continue;
-    app.on(method, route, (c) =>
-      inRequest(c, async () => {
-        try {
-          return await mod[method](c.req.raw, { params: Promise.resolve(c.req.param()) });
-        } catch (e) {
-          if (e instanceof RedirectSignal) return c.redirect(e.url);
-          if (e instanceof NotFoundSignal) return c.text("Not found", 404);
-          throw e;
-        }
-      }),
-    );
-  }
-  console.log(`route ${route}`);
+// Excel downloads and the nightly job: plain handlers, each at a fixed address.
+type Handler = (req: Request, params: Record<string, string>) => Promise<Response>;
+const routes: [method: "GET" | "POST", path: string, handler: Handler][] = [
+  ["GET", "/api/appointments/export/:id", appointmentExport],
+  ["GET", "/api/import/template", importTemplate],
+  ["GET", "/api/leads/unassigned/export", leadsExport],
+  ["GET", "/api/leads/unassigned/sheet-download", sheetDownload],
+  ["POST", "/api/master-sheet/download", masterSheetDownload],
+  ["GET", "/api/queue/export", queueExport],
+  ["GET", "/api/cron/nightly", cronNightly],
+];
+for (const [method, route, handler] of routes) {
+  app.on(method, route, (c) =>
+    inRequest(c, async () => {
+      try {
+        return await handler(c.req.raw, c.req.param());
+      } catch (e) {
+        if (e instanceof RedirectSignal) return c.redirect(e.url);
+        if (e instanceof NotFoundSignal) return c.text("Not found", 404);
+        throw e;
+      }
+    }),
+  );
 }
 
 app.all("/api/*", (c) => c.text("Not found", 404));

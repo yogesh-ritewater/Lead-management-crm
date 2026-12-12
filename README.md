@@ -26,12 +26,13 @@ The API server (`server/index.ts`, Hono) runs the server code. In production it 
 
 | Piece | Where |
 |---|---|
-| A screen | `src/app/**/page.tsx`: a React component that gets its data with `useServerData(loadX, args)` |
-| A screen's data | `page.data.ts` beside it: starts with `"use server"`, exports `load…()` functions (login check, queries) |
+| A screen | `src/pages/<screen>/index.tsx`: a React component that gets its data with `useServerData(loadX, args)`; addresses are listed in `src/routes.tsx` |
+| A screen's data | `data.ts` beside it: starts with `"use server"`, exports `load…()` functions (login check, queries) |
 | Saving (actions) | `actions.ts` files starting with `"use server"`. In the browser, the Vite plugin in `vite.config.ts` turns each export into a call to `POST /api/rpc/<file>#<name>` |
-| Excel downloads | `route.ts` files, served at `/api/<same path>` (e.g. `/api/queue/export`) |
+| Excel downloads | `server/downloads/*.ts`, registered in `server/index.ts` (e.g. `/api/queue/export`) |
 | Login | `src/auth.ts`: signed `session` cookie, 12 hours |
 | `redirect`, `notFound`, `cookies` on the server | `src/server/request.ts` |
+| Shared page frames (top bar, lead page) | `src/layouts/` |
 | Links and navigation in the browser | `src/router/index.tsx` (`Link`, `useRouter`, `useSearchObject`, `useParams`) |
 
 - Page data is kept for 60 s, so going back to a screen is instant. Any server call whose name doesn't start with `load` or `ping` refreshes the data on screen afterwards.
@@ -69,7 +70,7 @@ Assignment is safe when two people click at once: leads are picked with `FOR UPD
 
 ## Lead page and calls (week 4)
 
-- `/leads/[id]` opens from the queue or the Unassigned list. Telecallers see only their own leads.
+- `/leads/<id>` opens from the queue or the Unassigned list. Telecallers see only their own leads.
 - Every saved call needs an outcome. Some outcomes need more:
   - Call back later and Interested need a next call date.
   - Appointment booked needs a date, time slot, address and segment.
@@ -159,7 +160,7 @@ The same job runs at `GET /api/cron/nightly` with the header `Authorization: Bea
 - `src/db/schema.ts` defines all tables (spec §6). Enforced in the database:
   - mobile number is unique and must be 10 digits
   - every open lead must have a next call date
-- `src/db/index.ts` is the shared Drizzle client. It runs on the server only: import it from `"use server"` files (loaders, actions) and `route.ts` files, never from a page or component.
+- `src/db/index.ts` is the shared Drizzle client. It runs on the server only: import it from `"use server"` files (loaders, actions) and `server/`, never from a page or component.
 - `drizzle/` holds generated SQL migrations. Commit them.
 - `scripts/seed.ts` loads development seed data.
 - `src/lib/calls/rules.ts` holds the outcome rules; `src/lib/calls/service.ts` saves calls; `src/lib/jobs/nightly.ts` is the nightly job; `src/lib/appointments/service.ts` and `src/lib/batches/service.ts` hold week 5.

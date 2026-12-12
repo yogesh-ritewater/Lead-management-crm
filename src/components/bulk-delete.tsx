@@ -2,7 +2,7 @@
 // counts the ticked boxes on this page, ticks or clears them all, and deletes the ticked leads after a confirm.
 import { useEffect, useState, useTransition } from "react";
 import { useRouter } from "@/router";
-import { deleteLeadsAction } from "@/app/(app)/leads/(lead)/[id]/actions";
+import { deleteLeadsAction } from "@/pages/lead/actions";
 
 const SEL = 'input[type="checkbox"][data-bulk-lead]';
 const boxes = () => [...document.querySelectorAll<HTMLInputElement>(SEL)];

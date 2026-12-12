@@ -1,6 +1,6 @@
 import { Link, useServerData } from "@/router";
-import { logout } from "@/app/login/actions";
-import { loadHeader } from "@/app/(app)/layout.data";
+import { logout } from "@/pages/login/actions";
+import { loadHeader } from "@/layouts/app-layout.data";
 import { ActivePing } from "./active-ping";
 import { PageMemory } from "./back-link";
 import { NavLinks } from "./nav-links";
@@ -9,7 +9,7 @@ import { StatePicker } from "./state-picker";
 
 const ROLE_LABEL = { admin: "Admin", manager: "Calling Manager", telecaller: "Telecaller" } as const;
 
-/** Top bar with the menu for the signed-in user's role. Drawn once by src/app/(app)/layout.tsx, inside <Suspense>. */
+/** Top bar with the menu for the signed-in user's role. Drawn once by src/layouts/app-layout.tsx, inside <Suspense>. */
 export function AppHeader() {
   const { me, states, stateId } = useServerData(loadHeader);
   const links =

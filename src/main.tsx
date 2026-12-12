@@ -4,7 +4,7 @@ import { QueryClientProvider } from "@tanstack/react-query";
 import { RouterProvider } from "react-router/dom";
 import "@fontsource-variable/geist";
 import "@fontsource-variable/geist-mono";
-import "./app/globals.css";
+import "./styles/globals.css";
 import { queryClient, setNavigator } from "./router/client";
 import { router } from "./routes";
 

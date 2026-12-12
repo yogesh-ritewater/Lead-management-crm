@@ -1,6 +1,6 @@
 import { usePathname } from "@/router";
 import { useEffect } from "react";
-import { pingActive } from "@/app/(app)/leads/(lead)/[id]/actions";
+import { pingActive } from "@/pages/lead/actions";
 
 /**
  * A telecaller's pages other than a lead (My queue, All my leads) report "active" every 30 seconds while the tab
