@@ -36,12 +36,13 @@ export function PageMemory() {
 }
 
 /**
- * The list this lead was opened from, when it was "All my leads": the next lead in it (as shown) and the page to
- * return to. Save & next then follows that list instead of today's queue. Null for any other page.
+ * The list this lead was opened from (a queue tab, All my leads, Leads…): the next lead in it, in the order shown,
+ * and the page to return to. Save & next follows that list. Null when the lead wasn't opened from a list
+ * (e.g. opened in a new tab).
  */
 export function listContext(leadId: number): { next: number | null; back: string } | null {
   const back = sessionStorage.getItem(KEY);
-  if (!back || !/^\/queue\/all(\?|$)/.test(back)) return null;
+  if (!back || isLeadPage(back)) return null;
   let ids: number[] = [];
   try {
     ids = JSON.parse(sessionStorage.getItem(LIST) ?? "[]") as number[];

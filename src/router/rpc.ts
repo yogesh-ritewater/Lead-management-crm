@@ -45,7 +45,9 @@ async function callServer(id: string, args: unknown[]): Promise<unknown> {
   }
   const writes = !READ_ONLY.test(id.split("#")[1] ?? "");
   if (out.redirect) {
-    if (writes) void queryClient.invalidateQueries();
+    // Mark every page's data out of date without reloading the page being left: the page we go to fetches its
+    // data on opening (or shows the copy loaded ahead and refreshes it), so moving on doesn't wait for extra loads.
+    if (writes) void queryClient.invalidateQueries({ refetchType: "none" });
     // The page goes to the new address. The call then returns undefined: it must finish, because React holds a
     // page change started inside an action until that action is done (a call that never returns would freeze it).
     navigateTo(out.redirect);

@@ -1,5 +1,6 @@
-import { Link, useParams, useSearchObject, useServerData } from "@/router";
-import { BackLink, LeadPager } from "@/components/back-link";
+import { Link, prefetchServerData, useParams, useSearchObject, useServerData } from "@/router";
+import { useEffect } from "react";
+import { BackLink, LeadPager, listContext } from "@/components/back-link";
 import { Alert, n } from "@/components/ui";
 import { addWorkDays, formatDay, istDate } from "@/lib/day";
 import { CallForm, FixNumber, ManagerTools } from "./call-form";
@@ -10,7 +11,7 @@ import { loadLeadPage } from "./data";
 const TITLE = "Lead · Rite Solar Lead CRM";
 
 // Moving to the next lead waits for it on the current page (no loading screen in between); the loading
-// boundary is in ../layout.tsx and only shows when a lead is first opened.
+// boundary is in src/layouts/lead-layout.tsx and only shows when a lead is first opened.
 
 type SP = { from?: string };
 
@@ -20,7 +21,7 @@ export default function LeadPage() {
   return (
     <main className="mx-auto w-full max-w-7xl px-6 pb-6">
       <title>{TITLE}</title>
-      {/* Loading boundary: in ../layout.tsx, so moving to the next lead keeps this one on screen. */}
+      {/* Loading boundary: in src/layouts/lead-layout.tsx, so moving to the next lead keeps this one on screen. */}
       {/* Keyed by lead: the next lead starts with a fresh call form. */}
       <Body key={id} id={id} searchParams={searchParams} />
     </main>
@@ -47,6 +48,11 @@ const when = new Intl.DateTimeFormat("en-IN", { dateStyle: "medium", timeStyle: 
 function Body({ id, searchParams }: { id: string; searchParams: SP }) {
   const { from } = searchParams;
   const { me, d, today, stateList, districtList } = useServerData(loadLeadPage, { id });
+  // Load the next lead of the list in the background: after "Save & next lead" it opens at once.
+  useEffect(() => {
+    const next = listContext(Number(id))?.next;
+    if (next) prefetchServerData(loadLeadPage, { id: String(next) });
+  }, [id]);
   const L = d.lead;
 
   const sheetRemarks = d.history

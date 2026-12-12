@@ -247,9 +247,8 @@ export async function saveCall(input: CallInput, me: CurrentUser) {
 /**
  * Mark as done: runs right after a call is saved (Save also finishes the lead).
  * Saving the same lead twice in a day is fine: it is only marked and logged once.
- * Returns the telecaller's next lead to open, if any.
  */
-export async function markDone(leadId: number, me: CurrentUser): Promise<number | null> {
+export async function markDone(leadId: number, me: CurrentUser): Promise<void> {
   const today = istDate();
   const done = await db
     .update(leads)
@@ -263,9 +262,15 @@ export async function markDone(leadId: number, me: CurrentUser): Promise<number 
     )
     .returning({ id: leads.id });
   if (done.length) await db.insert(leadEvents).values({ leadId, userId: me.id, type: "marked_done" });
+}
 
+/**
+ * The telecaller's next lead in today's queue (for a lead not opened from a list). Builds her whole queue, so it is
+ * slow (about half a second or more): Save & next uses the list the lead was opened from instead whenever it can.
+ */
+export async function nextInQueue(me: CurrentUser, leadId: number): Promise<number | null> {
   if (me.role !== "telecaller") return null;
-  const q = await getQueue(me.id, today);
+  const q = await getQueue(me.id, istDate());
   const s = q.sections;
   // Same order as Today's calls: rescheduled calls, appointment confirmation, new assigned leads.
   const next = [...s.dueToday, ...s.confirm, ...s.fresh].find((l) => l.id !== leadId);

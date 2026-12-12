@@ -4,33 +4,42 @@ import { and, eq } from "drizzle-orm";
 import { db, leads } from "@/db";
 import { redirect } from "@/server/request";
 import { requireUser } from "@/lib/dal";
-import { CallError, clearPresence, deleteLeads, markDone, noteActive, notePresence, reassign, reopen, saveCall, setMobile, updateDetails, type CallInput, type DetailsInput } from "@/lib/calls/service";
+import { CallError, clearPresence, deleteLeads, markDone, nextInQueue, noteActive, notePresence, reassign, reopen, saveCall, setMobile, updateDetails, type CallInput, type DetailsInput } from "@/lib/calls/service";
 
 export type SaveState = { ok: true; message: string } | { ok: false; error: string };
 
 /**
- * Save the call, mark the lead done and, for a telecaller, open their next lead: the next one in "All my leads"
- * when she is working through that list (`list`), otherwise the next one in today's queue.
+ * Save the call, mark the lead done and open the next lead: the next one in the list the lead was opened from
+ * (`list`: a queue tab, All my leads, Leads…), in the order shown. At the end of that list, back to it.
+ * A telecaller who opened the lead some other way gets the next one in today's queue.
  */
 export async function saveCallAction(input: CallInput, list?: { next: number | null; back: string } | null): Promise<SaveState> {
   const me = await requireUser();
-  let next: number | null;
   try {
     await saveCall(input, me);
-    next = await markDone(input.leadId, me);
+    await markDone(input.leadId, me);
   } catch (e) {
     if (e instanceof CallError) return { ok: false, error: e.message };
     throw e;
   }
-  if (me.role === "telecaller" && list && /^\/queue\/all(\?|$)/.test(list.back)) {
-    // Only a lead that is still hers; at the end of the list, back to the same tab, filters and page.
-    const mine =
-      list.next && Number.isInteger(list.next)
-        ? (await db.select({ id: leads.id }).from(leads).where(and(eq(leads.id, list.next), eq(leads.ownerId, me.id))))[0]
-        : undefined;
-    redirect(mine ? `/leads/${mine.id}?from=done` : `${list.back}${list.back.includes("?") ? "&" : "?"}saved=1`);
+  const back = list && /^\/(?!\/)/.test(list.back) ? list.back : null; // a page of this app only
+  if (back) {
+    // A telecaller only moves on to a lead that is still hers.
+    const nextId = list?.next && Number.isInteger(list.next) ? list.next : null;
+    const ok = nextId
+      ? (
+          await db
+            .select({ id: leads.id })
+            .from(leads)
+            .where(me.role === "telecaller" ? and(eq(leads.id, nextId), eq(leads.ownerId, me.id)) : eq(leads.id, nextId))
+        )[0]
+      : undefined;
+    redirect(ok ? `/leads/${ok.id}?from=done` : `${back}${back.includes("?") ? "&" : "?"}saved=1`);
   }
-  if (me.role === "telecaller") redirect(next ? `/leads/${next}?from=done` : "/queue?tab=done");
+  if (me.role === "telecaller") {
+    const next = await nextInQueue(me, input.leadId);
+    redirect(next ? `/leads/${next}?from=done` : "/queue?tab=done");
+  }
   return { ok: true, message: "Saved." };
 }
 

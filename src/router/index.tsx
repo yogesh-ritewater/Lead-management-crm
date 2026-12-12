@@ -45,6 +45,15 @@ export function useSearchObject<T extends Record<string, string | undefined>>():
  * Kept for 60 s, and fetched again after any save.
  */
 export function useServerData<A extends unknown[], R>(load: (...args: A) => Promise<R>, ...args: A): R {
+  return useSuspenseQuery(serverQuery(load, args)).data as R;
+}
+
+/** Loads a page's data in the background (nothing shown), so opening that page later is instant. */
+export function prefetchServerData<A extends unknown[], R>(load: (...args: A) => Promise<R>, ...args: A) {
+  void queryClient.prefetchQuery(serverQuery(load, args));
+}
+
+function serverQuery<A extends unknown[], R>(load: (...args: A) => Promise<R>, args: A) {
   const id = (load as unknown as { $$id?: string }).$$id ?? load.name;
-  return useSuspenseQuery({ queryKey: [id, ...args], queryFn: async () => (await load(...args)) ?? null }).data as R;
+  return { queryKey: [id, ...args], queryFn: async () => ((await load(...args)) ?? null) as R };
 }
