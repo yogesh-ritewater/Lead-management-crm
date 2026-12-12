@@ -145,7 +145,8 @@ export async function planFetch(sheet: SheetRows, today = istDate()): Promise<Fe
     const L = match.get(x);
     const called = sheetDate(cell(r, "called"));
     const tcRaw = cell(r, "tc");
-    const owner = tcIds.get(tcName(tcRaw)) ?? null;
+    // Leads are assigned in the app only: the sheet's telecaller counts only for a row she has called.
+    const owner = called ? (tcIds.get(tcName(tcRaw)) ?? null) : null;
     const stage = cell(r, "stage");
     const apptDay = sheetDate(cell(r, "resched")) || sheetDate(cell(r, "survey"));
     const slot = /1899/.test(cell(r, "vtime")) ? "" : cell(r, "vtime"); // an empty time cell shows as 30-Dec-1899
@@ -184,7 +185,7 @@ export async function planFetch(sheet: SheetRows, today = istDate()): Promise<Fe
           priority: cell(r, "pri") || null, segment: seg || null,
           status, ownerId: owner,
           // Given to her in the sheet: dated by the sheet's call or lead date, not by this refresh.
-          assignedAt: owner ? (called ? atHour(called) : sheetDate(cell(r, "ldate")) ? atHour(sheetDate(cell(r, "ldate"))) : new Date()) : null,
+          assignedAt: owner ? atHour(called) : null,
           nextCallAt: OPEN.includes(status) && fuDay ? atHour(fuDay) : null,
           lastCalledAt: called ? atHour(called, 12) : null, lastOutcome: called ? sheetOutcome(stage, rem) : null, sheetRow: row, sheetStage: stage || null,
           sheetCalledOn: called || null, sheetCallerId: called && owner ? owner : null, repeatOf,
@@ -275,7 +276,7 @@ export async function planFetch(sheet: SheetRows, today = istDate()): Promise<Fe
       if (ownerChanged) {
         ch.push({ field: "Telecaller", from: nameOf.get(L.ownerId ?? -1) ?? "", to: tcName(tcRaw) });
         set.ownerId = owner;
-        set.assignedAt = new Date();
+        set.assignedAt = atHour(called || today);
         newOwner = owner;
       }
       let status = L.status;
