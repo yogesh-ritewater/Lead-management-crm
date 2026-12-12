@@ -1,6 +1,5 @@
 "use server";
 
-import { revalidatePath } from "@/server/request";
 import { addLookup, addUser, AdminError, deleteUser, resetPassword, setActive, setLookupActive, setRole } from "@/lib/admin/service";
 import { requireUser } from "@/lib/dal";
 
@@ -13,7 +12,6 @@ async function run(fn: () => Promise<void>, message: string, page: string): Prom
     if (e instanceof AdminError) return { ok: false, error: e.message };
     throw e;
   }
-  revalidatePath(page);
   return { ok: true, message };
 }
 
@@ -56,5 +54,4 @@ export async function addLookupAction(_p: AdminState, f: FormData): Promise<Admi
 export async function setLookupActiveAction(id: number, isActive: boolean) {
   await requireUser("admin");
   await setLookupActive(id, isActive);
-  revalidatePath("/admin/lists");
 }

@@ -1,5 +1,3 @@
-"use client";
-
 import { useRef, useState, useTransition } from "react";
 import { saveDayNote } from "./actions";
 

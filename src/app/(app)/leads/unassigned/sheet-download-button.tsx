@@ -1,5 +1,3 @@
-"use client";
-
 // A download button that shows it is working: the sheet files take 15–30 s to build on the server,
 // and a plain link gives no sign of that until the browser's download starts.
 import { useEffect, useState } from "react";

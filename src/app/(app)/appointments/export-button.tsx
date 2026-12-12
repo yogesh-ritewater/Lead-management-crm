@@ -1,5 +1,3 @@
-"use client";
-
 import { useRouter } from "@/router";
 import { useState, useTransition } from "react";
 import { Alert } from "@/components/ui";

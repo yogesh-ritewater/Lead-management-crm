@@ -1,6 +1,5 @@
 "use server";
 
-import { revalidatePath } from "@/server/request";
 import { AdminError } from "@/lib/admin/service";
 import { addDistricts, addState, deleteDistrict, setAliases, setStateActive } from "@/lib/admin/states";
 import { requireUser } from "@/lib/dal";
@@ -11,7 +10,6 @@ async function run(fn: () => Promise<{ message: string; stateId?: number }>): Pr
   await requireUser("admin");
   try {
     const r = await fn();
-    revalidatePath("/", "layout"); // the state picker and every district list change too
     return { ok: true, ...r };
   } catch (e) {
     if (e instanceof AdminError) return { ok: false, error: e.message };

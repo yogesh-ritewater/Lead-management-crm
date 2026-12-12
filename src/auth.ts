@@ -1,5 +1,5 @@
 // Sign-in with email + password, kept in a signed session cookie (12 hours, one working day).
-// Replaces next-auth; same rules: the account must exist, be switched on and the password must match.
+// The account must exist, be switched on and the password must match.
 import { createHmac, timingSafeEqual } from "node:crypto";
 import bcrypt from "bcryptjs";
 import { eq } from "drizzle-orm";

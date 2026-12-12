@@ -1,5 +1,3 @@
-"use client";
-
 import { useRef, useState, useTransition } from "react";
 import { SheetSyncNote } from "@/components/sheet-sync-note";
 import { previewImport, saveImport, type CommitState, type PreviewState } from "./actions";

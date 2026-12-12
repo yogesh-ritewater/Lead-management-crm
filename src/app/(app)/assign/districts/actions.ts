@@ -1,6 +1,5 @@
 "use server";
 
-import { revalidatePath } from "@/server/request";
 import { redirect } from "@/server/request";
 import { requireUser } from "@/lib/dal";
 import { saveDistrictCover } from "@/lib/assign/service";
@@ -13,6 +12,5 @@ export async function saveCover(form: FormData) {
     .filter((m): m is RegExpExecArray => !!m)
     .map((m) => ({ userId: Number(m[1]), districtId: Number(m[2]) }));
   await saveDistrictCover(links);
-  revalidatePath("/assign");
   redirect("/assign/districts?saved=1");
 }

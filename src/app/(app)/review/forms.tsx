@@ -1,5 +1,3 @@
-"use client";
-
 import { useActionState, useTransition } from "react";
 import { Alert } from "@/components/ui";
 import { markDuplicateAction, scheduleAction } from "./actions";

@@ -1,5 +1,3 @@
-"use client";
-
 import { useState, useTransition } from "react";
 import { listContext } from "@/components/back-link";
 import { Alert } from "@/components/ui";

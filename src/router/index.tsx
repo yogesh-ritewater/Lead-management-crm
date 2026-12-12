@@ -1,4 +1,4 @@
-// The few Next.js client APIs the screens use (next/link, next/navigation), on React Router.
+// Navigation helpers the screens use (Link, useRouter, usePathname…), on React Router, and useServerData for page data.
 import { useSuspenseQuery } from "@tanstack/react-query";
 import { type ComponentProps, startTransition } from "react";
 import {
@@ -25,7 +25,7 @@ export function useRouter() {
     replace: (to: string, o?: { scroll?: boolean }) =>
       startTransition(() => void navigate(to, { replace: true, preventScrollReset: o?.scroll === false })),
     back: () => navigate(-1),
-    /** Fetch the page's data again (Next's router.refresh()). */
+    /** Fetch the page's data again. */
     refresh: () => void queryClient.invalidateQueries(),
     prefetch: (_to: string) => {},
   };
@@ -35,7 +35,7 @@ export const usePathname = () => useLocation().pathname;
 export const useSearchParams = () => useRRSearchParams()[0];
 export const useParams = <T extends Record<string, string>>() => useRRParams() as T;
 
-/** The page's query string as a plain object (Next's searchParams prop). */
+/** The page's query string as a plain object. */
 export function useSearchObject<T extends Record<string, string | undefined>>(): T {
   return Object.fromEntries(useSearchParams()) as T;
 }

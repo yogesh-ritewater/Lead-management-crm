@@ -1,7 +1,6 @@
 "use server";
 
 import { and, eq } from "drizzle-orm";
-import { revalidatePath } from "@/server/request";
 import { db, leads } from "@/db";
 import { redirect } from "@/server/request";
 import { requireUser } from "@/lib/dal";
@@ -23,7 +22,6 @@ export async function saveCallAction(input: CallInput, list?: { next: number | n
     if (e instanceof CallError) return { ok: false, error: e.message };
     throw e;
   }
-  revalidatePath("/queue");
   if (me.role === "telecaller" && list && /^\/queue\/all(\?|$)/.test(list.back)) {
     // Only a lead that is still hers; at the end of the list, back to the same tab, filters and page.
     const mine =
@@ -33,20 +31,17 @@ export async function saveCallAction(input: CallInput, list?: { next: number | n
     redirect(mine ? `/leads/${mine.id}?from=done` : `${list.back}${list.back.includes("?") ? "&" : "?"}saved=1`);
   }
   if (me.role === "telecaller") redirect(next ? `/leads/${next}?from=done` : "/queue?tab=done");
-  revalidatePath(`/leads/${input.leadId}`);
   return { ok: true, message: "Saved." };
 }
 
 export async function reassignAction(leadId: number, ownerId: number | null) {
   const me = await requireUser("manager", "admin");
   await reassign(leadId, ownerId, me);
-  revalidatePath(`/leads/${leadId}`);
 }
 
 export async function reopenAction(leadId: number) {
   const me = await requireUser("manager", "admin");
   await reopen(leadId, me);
-  revalidatePath(`/leads/${leadId}`);
 }
 
 /** Calling manager and super-admin only: delete the lead for good. */
@@ -59,7 +54,6 @@ export async function deleteLeadsAction(leadIds: number[]): Promise<number> {
   await requireUser("manager", "admin");
   if (!Array.isArray(leadIds)) return 0;
   const done = await deleteLeads(leadIds.map(Number));
-  for (const p of ["/leads/unassigned", "/review", "/queue", "/dashboard", "/assign"]) revalidatePath(p);
   return done;
 }
 
@@ -71,8 +65,6 @@ export async function setMobileAction(leadId: number, mobile: string): Promise<S
     if (e instanceof CallError) return { ok: false, error: e.message };
     throw e;
   }
-  revalidatePath(`/leads/${leadId}`);
-  revalidatePath("/leads/unassigned");
   return { ok: true, message: "Number saved." };
 }
 
@@ -81,7 +73,6 @@ export async function updateDetailsAction(input: DetailsInput): Promise<SaveStat
   const me = await requireUser();
   try {
     const changed = await updateDetails(input, me);
-    revalidatePath(`/leads/${input.leadId}`);
     return { ok: true, message: changed ? "Details saved." : "Nothing changed." };
   } catch (e) {
     if (e instanceof CallError) return { ok: false, error: e.message };

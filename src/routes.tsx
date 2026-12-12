@@ -1,4 +1,4 @@
-// Every page of the app, at the same addresses as the Next.js version (src/app/**/page.tsx).
+// Every page of the app (src/app/**/page.tsx) and its address.
 import { createBrowserRouter, Outlet } from "react-router";
 import { RouteError } from "@/components/route-error";
 import Home from "@/app/page";

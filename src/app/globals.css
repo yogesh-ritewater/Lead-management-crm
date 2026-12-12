@@ -46,7 +46,7 @@
 }
 
 :root {
-  /* Geist from @fontsource-variable (src/main.tsx), in place of next/font. */
+  /* Geist from @fontsource-variable (src/main.tsx). */
   --font-geist-sans: "Geist Variable";
   --font-geist-mono: "Geist Mono Variable";
   --background: #f7f9fb;

@@ -1,5 +1,3 @@
-"use client";
-
 import { useRef, useState, useTransition } from "react";
 import { SheetSyncNote } from "@/components/sheet-sync-note";
 import { importMasterSheet, previewMasterSheet, type MasterImportState, type MasterPreview } from "./actions";

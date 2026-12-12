@@ -1,5 +1,3 @@
-"use client";
-
 import { useState, useTransition } from "react";
 import { fetchFromSheet, type FetchState } from "./fetch-actions";
 

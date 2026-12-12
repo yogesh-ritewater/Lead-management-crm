@@ -1,6 +1,5 @@
 "use server";
 
-import { revalidatePath } from "@/server/request";
 import { requireUser } from "@/lib/dal";
 import { applyFetch, type FetchPlan, planFetch } from "@/lib/gsheet/fetch";
 import { readSheetBuffer } from "@/lib/gsheet/rows";
@@ -45,7 +44,6 @@ export async function fetchFromSheet(form: FormData): Promise<FetchState> {
     const plan = await planFetch(await readSheetBuffer(Buffer.from(await file.arrayBuffer()), file.name));
     if (!apply) return { ok: true, summary: summarize(plan) };
     const r = await applyFetch(plan, me.id, `${file.name}, by ${me.name}`);
-    revalidatePath("/", "layout");
     return { ok: true, summary: summarize(plan), applied: { updated: r.updated, added: r.added } };
   } catch (e) {
     return { ok: false, error: e instanceof Error ? e.message : String(e) };

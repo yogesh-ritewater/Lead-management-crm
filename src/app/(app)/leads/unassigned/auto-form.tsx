@@ -1,5 +1,3 @@
-"use client";
-
 // The Leads filter bar: changing any dropdown or date updates the list right away (no Filter button).
 // The search box handles its own typing (with a short pause), so it is skipped here.
 import { usePathname, useRouter } from "@/router";

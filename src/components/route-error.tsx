@@ -1,7 +1,7 @@
 import { useRouteError } from "react-router";
 import { NotFoundError } from "@/router";
 
-/** Shown when a page is missing (Next's 404) or its data failed to load (Next's error page). */
+/** Shown when a page is missing (404) or its data failed to load. */
 export function RouteError({ notFound }: { notFound?: boolean }) {
   const err = useRouteError();
   if (notFound || err instanceof NotFoundError || (err as { status?: number } | null)?.status === 404)

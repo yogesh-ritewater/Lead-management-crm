@@ -1,5 +1,3 @@
-"use client";
-
 // A wide table's own scrollbar sits under its last row, out of sight. This wrapper adds a second, thin scrollbar
 // above the table (right-hand 30% of the width) that moves with it. Shown only when the table is too wide.
 //

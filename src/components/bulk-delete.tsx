@@ -1,5 +1,3 @@
-"use client";
-
 // Bulk delete on manager/admin lead lists. Each row has a <RowCheck>; the <BulkDeleteBar> above the table
 // counts the ticked boxes on this page, ticks or clears them all, and deletes the ticked leads after a confirm.
 import { useEffect, useState, useTransition } from "react";

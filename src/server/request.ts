@@ -1,5 +1,4 @@
-// Per-request context for the API server. Replaces what Next.js gave the server code:
-// cookies(), React's per-request cache(), redirect(), notFound() and revalidatePath().
+// Per-request context for the API server: cookies(), a per-request cache(), redirect() and notFound().
 import { AsyncLocalStorage } from "node:async_hooks";
 
 type Ctx = { cookies: Map<string, string>; setCookies: string[]; memo: Map<unknown, unknown> };
@@ -18,7 +17,7 @@ export function withRequest<T>(cookieHeader: string | null | undefined, fn: () =
 
 type CookieOpts = { path?: string; maxAge?: number; sameSite?: "lax" | "strict" | "none"; httpOnly?: boolean; secure?: boolean };
 
-/** Same shape as next/headers cookies(). Throws outside a request (scripts), like Next.js does. */
+/** The request's cookies: read them, set or delete one (sent back with the response). Throws outside a request (scripts). */
 export async function cookies() {
   const ctx = als.getStore();
   if (!ctx) throw new Error("cookies() called outside a request");
@@ -47,7 +46,7 @@ export async function cookies() {
   };
 }
 
-/** Like React's cache(): the result is kept for the rest of the request (outside a request: not kept). */
+/** The result is kept for the rest of the request (outside a request: not kept). */
 export function cache<A extends unknown[], R>(fn: (...args: A) => R): (...args: A) => R {
   return (...args: A) => {
     const ctx = als.getStore();
@@ -77,5 +76,3 @@ export function redirect(url: string): never {
 export function notFound(): never {
   throw new NotFoundSignal();
 }
-/** No-op: after any save the browser refetches the data on screen (see src/router/rpc.ts). */
-export function revalidatePath(_path: string, _type?: "layout" | "page") {}

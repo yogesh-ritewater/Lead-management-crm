@@ -1,6 +1,5 @@
 "use server";
 
-import { revalidatePath } from "@/server/request";
 import { linkLeadsToBatches } from "@/lib/batches/service";
 import { requireUser } from "@/lib/dal";
 import { syncConfigured, syncImport, type SyncResult } from "@/lib/gsheet/sync";
@@ -55,7 +54,6 @@ export async function importMasterSheet(form: FormData): Promise<MasterImportSta
     const result = await commitFile(file, null, me.id, stateId);
     await linkLeadsToBatches();
     const sheet = syncConfigured() ? await syncImport(result.importId, me.id) : null;
-    revalidatePath("/import");
     return { ok: true, result, sheet };
   } catch (e) {
     if (e instanceof ImportFileError) return { ok: false, error: e.message };

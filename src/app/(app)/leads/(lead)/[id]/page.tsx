@@ -21,7 +21,7 @@ export default function LeadPage() {
     <main className="mx-auto w-full max-w-7xl px-6 pb-6">
       <title>{TITLE}</title>
       {/* Loading boundary: in ../layout.tsx, so moving to the next lead keeps this one on screen. */}
-      {/* Keyed by lead, like Next's per-segment page: the next lead starts with a fresh call form. */}
+      {/* Keyed by lead: the next lead starts with a fresh call form. */}
       <Body key={id} id={id} searchParams={searchParams} />
     </main>
   );

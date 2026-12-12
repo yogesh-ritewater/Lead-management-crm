@@ -1,6 +1,5 @@
 "use server";
 
-import { revalidatePath } from "@/server/request";
 import { linkLeadsToBatches } from "@/lib/batches/service";
 import { requireUser } from "@/lib/dal";
 import { syncConfigured, syncImport, syncPending, type SyncResult } from "@/lib/gsheet/sync";
@@ -57,7 +56,6 @@ export async function saveImport(form: FormData): Promise<CommitState> {
     await linkLeadsToBatches(); // new leads whose numbers were in a calling batch
     // The new leads go into the Google Sheet too, so it keeps holding every lead.
     const sheet = syncConfigured() ? await syncImport(result.importId, me.id) : null;
-    revalidatePath("/import");
     return { ok: true, result, sheet };
   } catch (e) {
     if (e instanceof ImportFileError) return { ok: false, error: e.message };
@@ -69,6 +67,5 @@ export async function saveImport(form: FormData): Promise<CommitState> {
 export async function syncToSheet(importId: number | "all"): Promise<SyncResult[]> {
   const me = await requireUser("manager", "admin");
   const out = importId === "all" ? await syncPending(me.id) : [await syncImport(importId, me.id)];
-  revalidatePath("/import");
   return out;
 }

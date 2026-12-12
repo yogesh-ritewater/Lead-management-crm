@@ -1,5 +1,3 @@
-"use client";
-
 // Search box that updates the list as you type (after a short pause), without pressing Filter.
 // The current list stays on screen while the new one loads; a small spinner shows it's working.
 import { usePathname, useRouter, useSearchParams } from "@/router";

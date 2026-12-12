@@ -1,6 +1,5 @@
 "use server";
 
-import { revalidatePath } from "@/server/request";
 import { addReport, BatchError, createBatch, setMasterContacts } from "@/lib/batches/service";
 import { requireUser } from "@/lib/dal";
 
@@ -27,7 +26,6 @@ export async function recordBatch(_prev: FormState, form: FormData): Promise<For
       },
       me.id,
     );
-    revalidatePath("/batches");
     const extra = [r.invalid && `${r.invalid} invalid ${r.invalid === 1 ? "number" : "numbers"} skipped`, r.linked && `${r.linked} existing ${r.linked === 1 ? "lead" : "leads"} linked to it`]
       .filter(Boolean)
       .join(" · ");
@@ -53,8 +51,6 @@ export async function recordReport(_prev: FormState, form: FormData): Promise<Fo
       },
       me.id,
     );
-    revalidatePath(`/batches/${batchId}`);
-    revalidatePath("/batches");
     return { ok: true, message: "Report saved." };
   } catch (e) {
     if (e instanceof BatchError) return { ok: false, error: e.message };
@@ -71,6 +67,5 @@ export async function updateMasterContacts(districtId: number, value: string) {
     if (e instanceof BatchError) return { ok: false as const, error: e.message };
     throw e;
   }
-  revalidatePath("/batches");
   return { ok: true as const };
 }

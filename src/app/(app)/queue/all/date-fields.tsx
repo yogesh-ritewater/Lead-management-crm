@@ -1,5 +1,3 @@
-"use client";
-
 import { useState } from "react";
 
 type Range = { from: string | null; to: string | null };

@@ -1,5 +1,3 @@
-"use client";
-
 import { useState, useTransition } from "react";
 import { Alert } from "@/components/ui";
 import { updateDetailsAction, type SaveState } from "./actions";

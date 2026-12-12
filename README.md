@@ -1,7 +1,6 @@
 # Rite Solar Lead CRM
 
 Vite + React 19 single-page app (React Router, TanStack Query, Tailwind) · Hono API server · PostgreSQL 17 · Drizzle ORM.
-Moved from Next.js to this stack on 12 Dec 2026 (screens unchanged); see `MIGRATION_NOTES.md` for how the pieces map.
 The product rules are in `../Rite Solar Lead CRM — Product & Build Specification v2.docx`, and the click-through prototype is `../Rite_Solar_Lead_CRM_Prototype_v2.html`.
 
 ## First-time setup
@@ -19,6 +18,25 @@ npm run db:seed:demo     # optional: 3,000 unassigned leads + a realistic day fo
 npm run dev              # http://localhost:3200 (Vite) + API on 3201
 # Production: npm run build && npm start   → one server on PORT (default 3200) serving dist/ and /api
 ```
+
+## How the app works
+
+The browser app (Vite, `src/main.tsx`, routes in `src/routes.tsx`) loads once; moving between screens only fetches data.
+The API server (`server/index.ts`, Hono) runs the server code. In production it also serves the built app from `dist/`.
+
+| Piece | Where |
+|---|---|
+| A screen | `src/app/**/page.tsx`: a React component that gets its data with `useServerData(loadX, args)` |
+| A screen's data | `page.data.ts` beside it: starts with `"use server"`, exports `load…()` functions (login check, queries) |
+| Saving (actions) | `actions.ts` files starting with `"use server"`. In the browser, the Vite plugin in `vite.config.ts` turns each export into a call to `POST /api/rpc/<file>#<name>` |
+| Excel downloads | `route.ts` files, served at `/api/<same path>` (e.g. `/api/queue/export`) |
+| Login | `src/auth.ts`: signed `session` cookie, 12 hours |
+| `redirect`, `notFound`, `cookies` on the server | `src/server/request.ts` |
+| Links and navigation in the browser | `src/router/index.tsx` (`Link`, `useRouter`, `useSearchObject`, `useParams`) |
+
+- Page data is kept for 60 s, so going back to a screen is instant. Any server call whose name doesn't start with `load` or `ping` refreshes the data on screen afterwards.
+- Never import `@/db`, `drizzle-orm`, `@/lib/dal`, `@/lib/state` or a `lib/**/service.ts` into a page or component (`import type` is fine). The build stops with the file's name if that happens.
+- Loaders can return Dates, Maps and Sets (sent with superjson).
 
 ## Database commands
 
@@ -141,12 +159,12 @@ The same job runs at `GET /api/cron/nightly` with the header `Authorization: Bea
 - `src/db/schema.ts` defines all tables (spec §6). Enforced in the database:
   - mobile number is unique and must be 10 digits
   - every open lead must have a next call date
-- `src/db/index.ts` is the shared Drizzle client. It is server-only, so import it only from server components and actions.
+- `src/db/index.ts` is the shared Drizzle client. It runs on the server only: import it from `"use server"` files (loaders, actions) and `route.ts` files, never from a page or component.
 - `drizzle/` holds generated SQL migrations. Commit them.
 - `scripts/seed.ts` loads development seed data.
 - `src/lib/calls/rules.ts` holds the outcome rules; `src/lib/calls/service.ts` saves calls; `src/lib/jobs/nightly.ts` is the nightly job; `src/lib/appointments/service.ts` and `src/lib/batches/service.ts` hold week 5.
 
 ## Still to decide (spec §12)
-- Whether to add company Microsoft/Google login (an Auth.js provider can be added later)
+- Whether to add company Microsoft/Google login
 - Where nightly jobs run
 - Where PostgreSQL is hosted in production (managed service in Mumbai, or a company server)

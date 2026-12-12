@@ -1,6 +1,5 @@
 "use server";
 
-import { revalidatePath } from "@/server/request";
 import { requireUser } from "@/lib/dal";
 import { istDate } from "@/lib/day";
 import { planErrors, readRange, type Ask } from "@/lib/assign/rules";
@@ -79,8 +78,6 @@ function doneMessage(
   own?: Map<number, number>,
   asked?: Map<number, number>,
 ): AssignResult {
-  revalidatePath("/assign");
-  revalidatePath("/leads");
   const total = [...given.values()].reduce((s, n) => s + n, 0);
   const parts = [...given]
     .filter(([, n]) => n)
@@ -160,7 +157,6 @@ export async function assignPreviewed(
     return doneMessage(given, new Map(rows.map((r) => [r.id, r.name])));
   } catch (e) {
     if (e instanceof AssignError) {
-      revalidatePath("/assign");
       return { kind: "error", errors: [e.message] } satisfies AssignResult;
     }
     throw e;
@@ -172,34 +168,29 @@ export async function removeTodaysLeads(userId: number) {
   const me = await requireUser("manager", "admin");
   if (!Number.isInteger(userId) || userId <= 0) return 0;
   const n = await removeToday(userId, me.id);
-  for (const p of ["/assign", "/queue", "/leads/unassigned", "/dashboard"]) revalidatePath(p);
   return n;
 }
 
 export async function toggleLeave(userId: number, onLeave: boolean) {
   await requireUser("manager", "admin");
   await setLeave(userId, istDate(), onLeave);
-  revalidatePath("/assign");
 }
 
 export async function updateTarget(userId: number, target: number) {
   await requireUser("manager", "admin");
   if (!Number.isInteger(target) || target < 0 || target > 1000) return;
   await setTarget(userId, target);
-  revalidatePath("/assign");
 }
 
 export async function takeBackLeads(userId: number) {
   const me = await requireUser("manager", "admin");
   const n = await takeBack(userId, istDate(), me.id);
-  revalidatePath("/assign");
   return n;
 }
 
 export async function shareTheirCallbacks(userId: number) {
   const me = await requireUser("manager", "admin");
   const n = await shareCallbacks(userId, istDate(), me.id);
-  revalidatePath("/assign");
   return n;
 }
 

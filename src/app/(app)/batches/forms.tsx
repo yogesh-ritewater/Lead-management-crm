@@ -1,5 +1,3 @@
-"use client";
-
 import { useActionState, useState, useTransition } from "react";
 import { Alert } from "@/components/ui";
 import { recordBatch, recordReport, updateMasterContacts, type FormState } from "./actions";

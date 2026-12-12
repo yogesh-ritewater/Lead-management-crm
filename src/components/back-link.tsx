@@ -1,5 +1,3 @@
-"use client";
-
 import { Link } from "@/router";
 import { usePathname, useRouter, useSearchParams } from "@/router";
 import { useEffect, useSyncExternalStore } from "react";

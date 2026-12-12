@@ -1,6 +1,6 @@
 // Calls a server function ("use server" file) over HTTP: POST /api/rpc/<file>#<export>.
 // The Vite plugin in vite.config.ts swaps every "use server" module in the browser build for stubs
-// made by createServerReference(), so components call server code just as they did in Next.js.
+// made by createServerReference(), so components call server functions as if they were local.
 import superjson from "superjson";
 import { queryClient, navigateTo } from "./client";
 

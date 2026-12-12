@@ -1,6 +1,6 @@
 import { QueryClient } from "@tanstack/react-query";
 
-// A page opened in the last 60 s shows again at once when you go back to it (same as staleTimes.dynamic in Next).
+// A page opened in the last 60 s shows again at once when you go back to it.
 // Saving anything clears it (src/router/rpc.ts), so changes still show straight away.
 export const queryClient = new QueryClient({
   defaultOptions: { queries: { staleTime: 60_000, gcTime: 5 * 60_000, retry: false, refetchOnWindowFocus: false } },
