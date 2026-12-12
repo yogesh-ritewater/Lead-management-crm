@@ -1,6 +1,7 @@
 // Fills in the district of leads that have none, from the sheet's District text (spelling mistakes allowed)
 // or, failing that, from the address (district names, Marathi/Hindi spellings, and towns/talukas → district).
-// Only touches leads whose district is empty; never changes a lead's state.
+// Only touches leads whose district is empty. A lead whose District cell names another state's district
+// ("Patna", "Jabalpur") or only a state ("Bihar") is moved to that state (and district).
 //
 //   npx tsx scripts/fill-districts.ts                 dry run on the local database (prints what it would do)
 //   npx tsx scripts/fill-districts.ts --apply         writes, after saving the changed lead ids to migration-output/
@@ -171,7 +172,13 @@ async function main() {
   const leads = (await db.query<{ id: number; state_id: number; district_raw: string | null; address: string | null }>(
     "select id, state_id, district_raw, address from leads where district_id is null",
   )).rows;
-  const changes: { id: number; districtId: number; how: string; from: string }[] = [];
+  const states = (await db.query<{ id: number; code: string; name: string }>("select id, code, name from states")).rows;
+  // A District cell that names only a state.
+  const STATE_WORDS: Record<string, string[]> = { BR: ["bihar"], MP: ["madhya pradesh", "mp"] };
+  const stateOnly = new Map<string, number>();
+  for (const st of states) for (const w of [norm(st.name), ...(STATE_WORDS[st.code] ?? [])]) stateOnly.set(w, st.id);
+  const stateOfDistrict = new Map(ds.map((d) => [d.id, d.state_id]));
+  const changes: { id: number; districtId: number | null; stateId: number | null; how: string; from: string }[] = [];
   for (const l of leads) {
     const keys = keysByState.get(l.state_id) ?? [];
     const raw = l.district_raw?.trim() || "";
@@ -181,19 +188,27 @@ async function main() {
     if (!id && raw) { id = fuzzy(raw, keys, true); how = "district (spelling)"; }
     if (!id && addr) { id = choose(found(addr, keys, true)); how = "address"; }
     if (!id && addr) { id = fuzzy(addr, keys, false); how = "address (spelling)"; }
-    if (id) changes.push({ id: l.id, districtId: id, how, from: (raw ? `[${raw}] ` : "") + addr.slice(0, 70) });
+    if (id) { changes.push({ id: l.id, districtId: id, stateId: null, how, from: (raw ? `[${raw}] ` : "") + addr.slice(0, 70) }); continue; }
+    if (!raw) continue;
+    // Another state's district, written by name or alias (not towns, no spelling guesses): moved to that state.
+    const other = [...keysByState].filter(([sid]) => sid !== l.state_id).flatMap(([, ks]) => ks.filter((k) => !k.town && !k.generic));
+    const hit = choose(found(raw, other, false));
+    if (hit) { changes.push({ id: l.id, districtId: hit, stateId: stateOfDistrict.get(hit)!, how: "other state's district", from: `[${raw}]` }); continue; }
+    const sid = stateOnly.get(norm(raw.replace(/\(.*\)/g, " ")));
+    if (sid && sid !== l.state_id) changes.push({ id: l.id, districtId: null, stateId: sid, how: "state only", from: `[${raw}]` });
   }
 
   const tally = (f: (c: (typeof changes)[number]) => string) =>
     Object.entries(changes.reduce<Record<string, number>>((m, c) => ((m[f(c)] = (m[f(c)] ?? 0) + 1), m), {})).sort((a, b) => b[1] - a[1]);
   console.log(`${where}: ${leads.length} leads with no district; ${changes.length} can be filled`);
   console.log("by source:", JSON.stringify(tally((c) => c.how)));
-  console.log("by district:", tally((c) => nameOf.get(c.districtId)!).map(([k, v]) => `${k} ${v}`).join(", "));
+  const stateName = new Map(states.map((s) => [s.id, s.name]));
+  console.log("by district:", tally((c) => (c.stateId ? `${stateName.get(c.stateId)}/` : "") + (c.districtId ? nameOf.get(c.districtId)! : "(no district)")).map(([k, v]) => `${k} ${v}`).join(", "));
   if (!APPLY) {
-    for (const how of ["district (spelling)", "address", "address (spelling)"]) {
+    for (const how of ["district (spelling)", "address", "address (spelling)", "other state's district", "state only"]) {
       const s = changes.filter((c) => c.how === how);
       console.log(`\n-- samples: ${how}`);
-      for (const c of s.sort(() => Math.random() - 0.5).slice(0, how === "address" ? 30 : 25)) console.log(`${nameOf.get(c.districtId)!.padEnd(16)} ← ${c.from}`);
+      for (const c of s.sort(() => Math.random() - 0.5).slice(0, how === "address" ? 30 : 25)) console.log(`${(c.districtId ? nameOf.get(c.districtId)! : stateName.get(c.stateId!)!).padEnd(16)} ← ${c.from}`);
     }
     await db.end();
     return;
@@ -203,18 +218,19 @@ async function main() {
   // One file per run (date and time), so a later run never overwrites an earlier backup.
   const backup = `migration-output/district_fill_${where}_${new Date().toISOString().slice(0, 19).replace(/[:T]/g, "-")}.csv`;
   if (existsSync(backup)) throw new Error(`${backup} already exists`);
-  writeFileSync(backup, "lead_id,district_id,how\n" + changes.map((c) => `${c.id},${c.districtId},${c.how}`).join("\n"));
+  writeFileSync(backup, "lead_id,district_id,new_state_id,how\n" + changes.map((c) => `${c.id},${c.districtId ?? ""},${c.stateId ?? ""},${c.how}`).join("\n"));
   await db.query("begin");
   for (let i = 0; i < changes.length; i += 2000) {
     const part = changes.slice(i, i + 2000);
     await db.query(
-      `update leads l set district_id = v.d from unnest($1::int[], $2::int[]) v(id, d) where l.id = v.id and l.district_id is null`,
-      [part.map((c) => c.id), part.map((c) => c.districtId)],
+      `update leads l set district_id = v.d, state_id = coalesce(v.s, l.state_id), updated_at = now()
+         from unnest($1::int[], $2::int[], $3::int[]) v(id, d, s) where l.id = v.id and l.district_id is null`,
+      [part.map((c) => c.id), part.map((c) => c.districtId), part.map((c) => c.stateId)],
     );
   }
   await db.query("commit");
   const left = (await db.query("select count(*)::int n from leads where district_id is null")).rows[0].n;
-  console.log(`applied; saved ${backup} (undo: set district_id = null for these ids); still without district: ${left}`);
+  console.log(`applied; saved ${backup} (undo: district_id = null, and state back to Maharashtra for new_state_id rows); still without district: ${left}`);
   await db.end();
 }
 main().catch((e) => { console.error(String(e).replace(/postgres(ql)?:\/\/\S+/g, "postgres://…")); process.exit(1); });
