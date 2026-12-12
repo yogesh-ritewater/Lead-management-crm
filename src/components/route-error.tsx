@@ -1,9 +1,12 @@
-import { useRouteError } from "react-router";
+import { useLocation, useNavigate, useRouteError } from "react-router";
+import { queryClient } from "@/router/client";
 import { NotFoundError } from "@/router";
 
 /** Shown when a page is missing (404) or its data failed to load. */
 export function RouteError({ notFound }: { notFound?: boolean }) {
   const err = useRouteError();
+  const navigate = useNavigate();
+  const location = useLocation();
   if (notFound || err instanceof NotFoundError || (err as { status?: number } | null)?.status === 404)
     return (
       <main className="flex flex-1 items-center justify-center py-24 text-center">
@@ -18,7 +21,11 @@ export function RouteError({ notFound }: { notFound?: boolean }) {
     <main className="mx-auto w-full max-w-xl px-6 py-20">
       <h1 className="text-xl font-semibold">Something went wrong</h1>
       <p className="mt-2 text-sm text-zinc-500">{err instanceof Error ? err.message : "The page could not be loaded."}</p>
-      <button className="btn mt-6" onClick={() => window.location.reload()}>
+      <button className="btn mt-6" // Try the page again inside the app: forget the failed data and show the same address again.
+        onClick={() => {
+          queryClient.resetQueries();
+          navigate(location, { replace: true });
+        }}>
         Try again
       </button>
     </main>

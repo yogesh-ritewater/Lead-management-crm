@@ -1,4 +1,5 @@
 import { useState, useTransition } from "react";
+import { Link } from "@/router";
 import { fetchFromSheet, type FetchState } from "./fetch-actions";
 
 /** Upload the downloaded "RS Maha Leads" sheet: check first (nothing saved), then bring the changes in. */
@@ -71,7 +72,7 @@ export function SheetFetch() {
                     <tr key={`${x.row}-${x.what}`} className="border-t border-zinc-100">
                       <td className="px-2 py-1">{x.row}</td>
                       <td className="px-2 py-1">
-                        {x.leadId ? <a className="text-blue-700 hover:underline" href={`/leads/${x.leadId}`}>#{x.leadId}</a> : "new"}
+                        {x.leadId ? <Link className="text-blue-700 hover:underline" href={`/leads/${x.leadId}`}>#{x.leadId}</Link> : "new"}
                       </td>
                       <td className="px-2 py-1">{x.mobile}</td>
                       <td className="px-2 py-1">{x.what}</td>

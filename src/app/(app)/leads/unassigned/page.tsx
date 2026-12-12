@@ -1,5 +1,5 @@
 import { Link, useSearchObject, useServerData } from "@/router";
-import { Suspense } from "react";
+import { Suspense, useState } from "react";
 import { BulkDeleteBar, RowCheck } from "@/components/bulk-delete";
 import { ScrollTable } from "@/components/scroll-table";
 import { PageTitle, n, tableWrap, tbodyCls, td, th, theadCls } from "@/components/ui";
@@ -38,6 +38,13 @@ function Body({ searchParams }: { searchParams: SP }) {
     unassignedCount, allCount, noNumberCount, total, rows, sources, dists, batchList, tcs,
     SHEETS, EMPLOYEE_SOURCE, UNMAPPED_SOURCE,
   } = useServerData(loadLeadsPage, sp);
+  // When the filters are cleared (✕ Clear), draw the filter bar afresh so every field shows empty again.
+  const [wasFiltered, setWasFiltered] = useState(filtered);
+  const [formKey, setFormKey] = useState(0);
+  if (wasFiltered !== filtered) {
+    setWasFiltered(filtered);
+    if (!filtered) setFormKey((k) => k + 1);
+  }
 
   const qs = (o: Record<string, string | number | undefined>) => {
     const p = new URLSearchParams();
@@ -76,7 +83,7 @@ function Body({ searchParams }: { searchParams: SP }) {
       </div>
       </div>
 
-      <AutoForm className="flex flex-wrap items-center gap-2 text-sm">
+      <AutoForm key={formKey} className="flex flex-wrap items-center gap-2 text-sm">
         <input type="hidden" name="tab" value={tab} />
         <SearchBox className={`${fieldCls} ${tab === "unassigned" ? "w-64" : "w-44"} pr-8`} />
         <select name="source" defaultValue={sp.source ?? ""} className={`${fieldCls} w-28`}>
@@ -130,10 +137,9 @@ function Body({ searchParams }: { searchParams: SP }) {
         <span className="text-zinc-500">to</span>
         <input type="date" name="to" defaultValue={to ?? ""} aria-label="Lead date to" className={`${fieldCls} w-[8.5rem]`} />
         {filtered && (
-          // A full page load, so the search box empties too.
-          <a href={`/leads/unassigned?tab=${tab}`} className="shrink-0 text-zinc-500 hover:underline">
+          <Link href={`/leads/unassigned?tab=${tab}`} className="shrink-0 text-zinc-500 hover:underline">
             ✕ Clear
-          </a>
+          </Link>
         )}
       </AutoForm>
 

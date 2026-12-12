@@ -1,4 +1,5 @@
 import { useRef, useState, useTransition } from "react";
+import { Link } from "@/router";
 import { SheetSyncNote } from "@/components/sheet-sync-note";
 import { importMasterSheet, previewMasterSheet, type MasterImportState, type MasterPreview } from "./actions";
 
@@ -211,7 +212,7 @@ export function MasterSheetForm() {
               head={["Mobile", "Name", "Source in this file", "CRM lead", "Status", "Telecaller"]}
               rows={p.inCrm.map((r) => [
                 r.mobile, r.consumerName, r.leadSource,
-                <a key="l" href={`/leads/${r.leadId}`} className="text-blue-700 hover:underline dark:text-blue-400">#{r.leadId}</a>,
+                <Link key="l" href={`/leads/${r.leadId}`} className="text-blue-700 hover:underline dark:text-blue-400">#{r.leadId}</Link>,
                 r.status, r.owner ?? "Unassigned",
               ])}
               more={p.inCrmCount - p.inCrm.length}
