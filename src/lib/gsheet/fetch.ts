@@ -202,7 +202,9 @@ export async function planFetch(sheet: SheetRows, today = istDate()): Promise<Fe
     const seen = notes.get(L.id) ?? "";
     const ch: Change[] = [];
     const set: LeadUpdate["set"] = {};
-    const calledChanged = !!called && called !== (L.sheetCalledOn ?? "");
+    // A Date of Calling that is the day of the CRM's own latest call is that call written back (e.g. from the
+    // "RC Lead Tracker" download), not a second call made in the sheet.
+    const calledChanged = !!called && called !== (L.sheetCalledOn ?? "") && called !== crmCall.get(L.id);
     const stageChanged = stage !== (L.sheetStage ?? "");
     // Same call date, but the sheet now names another telecaller for it (a corrected name): credit the call to her.
     const callerChanged = !calledChanged && !!called && !!owner && owner !== L.sheetCallerId;
@@ -288,7 +290,8 @@ export async function planFetch(sheet: SheetRows, today = istDate()): Promise<Fe
       }
       if (OPEN.includes(status) && fuChanged && fuDay) {
         const next = atHour(fuDay);
-        if (L.nextCallAt?.getTime() !== next.getTime()) { ch.push({ field: "Next call", from: fmt(L.nextCallAt), to: dmy(fuDay) }); set.nextCallAt = next; }
+        // Same day already: the CRM's time of day is kept.
+        if (!L.nextCallAt || istDate(L.nextCallAt) !== fuDay) { ch.push({ field: "Next call", from: fmt(L.nextCallAt), to: dmy(fuDay) }); set.nextCallAt = next; }
       } else if (fuChanged) ch.push({ field: "Follow-up (note only)", from: "", to: fu });
       if (calledChanged && called === today && (owner ?? L.ownerId)) { set.doneOn = today; set.doneBy = owner ?? L.ownerId; }
 

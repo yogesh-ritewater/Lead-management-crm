@@ -7,6 +7,7 @@ import { BulkDeleteBar, RowCheck } from "@/components/bulk-delete";
 import { ScrollTable } from "@/components/scroll-table";
 import { PageTitle, n, tableWrap, tbodyCls, td, th, theadCls } from "@/components/ui";
 import { requireUser } from "@/lib/dal";
+import { SHEETS } from "@/lib/sheet-export/service";
 import { districtOptions, inState } from "@/lib/state";
 import { formatDay } from "@/lib/day";
 import { EMPLOYEE_SOURCE, referrerName, sourceGroup, UNMAPPED_SOURCE } from "@/lib/lead-source";
@@ -183,6 +184,19 @@ async function Body({ searchParams }: { searchParams: SP }) {
 
       <div className="flex items-center justify-between gap-3">
         <BulkDeleteBar />
+        <div className="flex shrink-0 items-center gap-2">
+        {/* The two Google Sheets, rebuilt from the CRM in their own layout (every lead, all states). */}
+        {(Object.keys(SHEETS) as (keyof typeof SHEETS)[]).map((k) => (
+          <a
+            key={k}
+            href={`/leads/unassigned/sheet-download?sheet=${k}`}
+            download
+            className="btn-ghost shrink-0"
+            title={`Download "${SHEETS[k].title}" as Excel, in the Google Sheet's layout, with every lead as the app has it now`}
+          >
+            ⬇ {SHEETS[k].button}
+          </a>
+        ))}
         {/* Every lead matching these filters (all pages), as a formatted Excel file. */}
         <a
           href={`/leads/unassigned/export${qs({ page: undefined })}`}
@@ -192,6 +206,7 @@ async function Body({ searchParams }: { searchParams: SP }) {
         >
           ⬇ Export Excel ({n(total)})
         </a>
+        </div>
       </div>
       <ScrollTable className={tableWrap}>
         <table className="w-full min-w-[64rem] text-sm">
