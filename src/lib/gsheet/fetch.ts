@@ -182,7 +182,9 @@ export async function planFetch(sheet: SheetRows, today = istDate()): Promise<Fe
           address: cell(r, "addr") || null, units: amount(cell(r, "units")), billAmount: amount(cell(r, "bill")),
           leadSource: cell(r, "src") || null, leadDate: sheetDate(cell(r, "ldate")) || null, waStatus: cell(r, "wa") || null,
           priority: cell(r, "pri") || null, segment: seg || null,
-          status, ownerId: owner, assignedAt: owner ? new Date() : null,
+          status, ownerId: owner,
+          // Given to her in the sheet: dated by the sheet's call or lead date, not by this refresh.
+          assignedAt: owner ? (called ? atHour(called) : sheetDate(cell(r, "ldate")) ? atHour(sheetDate(cell(r, "ldate"))) : new Date()) : null,
           nextCallAt: OPEN.includes(status) && fuDay ? atHour(fuDay) : null,
           lastCalledAt: called ? atHour(called, 12) : null, lastOutcome: called ? sheetOutcome(stage, rem) : null, sheetRow: row, sheetStage: stage || null,
           sheetCalledOn: called || null, sheetCallerId: called && owner ? owner : null, repeatOf,

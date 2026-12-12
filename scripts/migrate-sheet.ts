@@ -388,7 +388,9 @@ async function main() {
         mobile: L.mobile, mobileRaw: L.mobileRaw, otherMobiles: L.otherMobiles, consumerName: L.consumerName, firstName: L.firstName,
         electricityConsumerNo: L.electricityConsumerNo, districtId: L.districtId, districtRaw: L.districtRaw, address: L.address, units: L.units,
         billAmount: L.billAmount, leadSource: L.leadSource, leadDate: L.leadDate, waStatus: L.waStatus, priority: L.priority, segment: L.segment,
-        status: L.status, ownerId: L.owner ? tcIds.get(L.owner)! : null, assignedAt: L.owner ? now : null, nextCallAt: L.nextCallAt,
+        status: L.status, ownerId: L.owner ? tcIds.get(L.owner)! : null, // The sheet gave her the lead earlier: dated by the sheet's call, else the lead date (not the day of this run,
+        // or every migrated lead shows as "New assigned leads" today).
+        assignedAt: L.owner ? (L.lastCalledAt ?? (L.leadDate ? at(L.leadDate) : now)) : null, nextCallAt: L.nextCallAt,
         attempts: L.attempts, lastOutcome: L.lastOutcome, lastCalledAt: L.lastCalledAt, importId: imp.id, sheetRow: L.row, sheetStage: L.stage || null,
         // The sheet's own call, kept apart from last_called_at so the dashboard still counts it after later app calls.
         sheetCalledOn: L.lastCalledAt ? istDate(L.lastCalledAt) : null,
