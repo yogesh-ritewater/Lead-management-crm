@@ -14,6 +14,7 @@ import { EMPLOYEE_SOURCE, referrerName, sourceGroup, UNMAPPED_SOURCE } from "@/l
 import { PageSkeleton } from "@/components/page-skeleton";
 import { AutoForm } from "./auto-form";
 import { SearchBox } from "./search-box";
+import { SheetDownloadButton } from "./sheet-download-button";
 import { leadsFilter, STATUSES, type LeadsSearch } from "./filters";
 
 export const metadata: Metadata = { title: "Leads · Rite Solar Lead CRM" };
@@ -187,15 +188,12 @@ async function Body({ searchParams }: { searchParams: SP }) {
         <div className="flex shrink-0 items-center gap-2">
         {/* The two Google Sheets, rebuilt from the CRM in their own layout (every lead, all states). */}
         {(Object.keys(SHEETS) as (keyof typeof SHEETS)[]).map((k) => (
-          <a
+          <SheetDownloadButton
             key={k}
             href={`/leads/unassigned/sheet-download?sheet=${k}`}
-            download
-            className="btn-ghost shrink-0"
+            label={SHEETS[k].button}
             title={`Download "${SHEETS[k].title}" as Excel, in the Google Sheet's layout, with every lead as the app has it now`}
-          >
-            ⬇ {SHEETS[k].button}
-          </a>
+          />
         ))}
         {/* Every lead matching these filters (all pages), as a formatted Excel file. */}
         <a
