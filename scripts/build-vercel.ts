@@ -20,7 +20,7 @@ await build({
   outfile: path.join(fn, "index.js"),
   bundle: true,
   platform: "node",
-  target: "node20",
+  target: "node22",
   format: "cjs",
   alias: { "@": path.join(ROOT, "src") },
   external: ["pg-native"],
@@ -30,7 +30,12 @@ await build({
 writeFileSync(path.join(fn, "package.json"), JSON.stringify({ type: "commonjs" }));
 writeFileSync(
   path.join(fn, ".vc-config.json"),
-  JSON.stringify({ runtime: "nodejs20.x", handler: "index.js", launcherType: "Nodejs", shouldAddHelpers: false, maxDuration: 60 }, null, 2),
+  JSON.stringify(
+    // Node 22 (Vercel no longer runs Node 20 functions); Tokyo, next to the database.
+    { runtime: "nodejs22.x", handler: "index.js", launcherType: "Nodejs", shouldAddHelpers: false, maxDuration: 60, regions: ["hnd1"] },
+    null,
+    2,
+  ),
 );
 
 writeFileSync(
