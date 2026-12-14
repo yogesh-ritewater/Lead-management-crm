@@ -40,7 +40,8 @@ function Body({ searchParams }: { searchParams: SP }) {
           <Alert tone="green">Saved. Assign today now uses these districts.</Alert>
         </div>
       )}
-      <form action={saveCover} className="mt-5 space-y-4">
+      {/* Keyed by the saved ticks: after saving, the boxes are redrawn from what was saved. */}
+      <form key={[...on].sort().join(",")} action={saveCover} className="mt-5 space-y-4">
         <div className={tableWrap}>
           <table className="w-full text-sm">
             <thead className={`${theadCls} border-b border-zinc-200`}>

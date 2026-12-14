@@ -51,6 +51,9 @@ async function callServer(id: string, args: unknown[]): Promise<unknown> {
     // The page goes to the new address. The call then returns undefined: it must finish, because React holds a
     // page change started inside an action until that action is done (a call that never returns would freeze it).
     navigateTo(out.redirect);
+    // Then reload what is on screen: the page gone to, or the same page when the save comes back to it
+    // (e.g. Save districts → /assign/districts?saved=1), which would otherwise keep showing the old data.
+    if (writes) setTimeout(() => void queryClient.refetchQueries({ type: "active", stale: true }), 0);
     return undefined;
   }
   if (out.notFound) throw new NotFoundError();
