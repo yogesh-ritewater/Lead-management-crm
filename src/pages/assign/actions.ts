@@ -1,8 +1,11 @@
 "use server";
 
 import { requireUser } from "@/lib/dal";
-import { istDate } from "@/lib/day";
-import { planErrors, readRange, type Ask } from "@/lib/assign/rules";
+import { addWorkDays, formatDay, istDate } from "@/lib/day";
+import { planErrors, readFor, readRange, type Ask } from "@/lib/assign/rules";
+
+/** The day leads are given for: today, or the next working day. */
+const dayFor = (which: unknown) => (readFor(which) === "tomorrow" ? addWorkDays(istDate(), 1) : istDate());
 import {
   AssignError,
   assignExact,
@@ -36,10 +39,9 @@ export type PreviewResult =
  * Reads the plan the page sent and checks it against today's numbers and the leads available in the dates.
  * People on leave, unknown people and bad numbers are refused here, whatever the page sent.
  */
-async function checked(entries: Entry[], from: string | null, to: string | null) {
+async function checked(entries: Entry[], from: string | null, to: string | null, day: string) {
   const { range, error } = readRange(from, to);
   if (error) return { ok: false as const, errors: [error] };
-  const day = istDate();
   const [{ rows }, avail] = await Promise.all([getPlan(day), availability(range)]);
 
   const errors: string[] = [];
@@ -99,15 +101,17 @@ export async function previewAssign(
   from: string | null,
   to: string | null,
   clearUsers: number[] = [],
+  which?: string,
 ): Promise<PreviewResult> {
   await requireUser("manager", "admin");
-  const c = await checked(entries, from, to);
+  const day = dayFor(which);
+  const c = await checked(entries, from, to, day);
   if (!c.ok) return { kind: "error", errors: c.errors };
   const items = toItems(c.asks);
   if (!items.length) return { kind: "error", errors: ["Type how many leads to give before previewing."] };
   try {
     const clear = cleanIds(clearUsers).filter((id) => c.plan.some((p) => p.row.id === id));
-    const lists = await previewLeads(items, c.range, clear);
+    const lists = await previewLeads(items, c.range, clear, day);
     return {
       kind: "preview",
       lists: lists.map((l) => {
@@ -138,11 +142,13 @@ export async function assignPreviewed(
   from: string | null,
   to: string | null,
   clearUsers: number[] = [],
+  which?: string,
 ) {
   const me = await requireUser("manager", "admin");
   const { range, error } = readRange(from, to);
   if (error) return { kind: "error", errors: [error] } satisfies AssignResult;
-  const { rows } = await getPlan(istDate());
+  const day = dayFor(which);
+  const { rows } = await getPlan(day);
   const errors: string[] = [];
   for (const l of lists) {
     const r = rows.find((x) => x.id === l.userId);
@@ -153,8 +159,11 @@ export async function assignPreviewed(
   if (errors.length) return { kind: "error", errors: [...new Set(errors)] } satisfies AssignResult;
   try {
     const clear = cleanIds(clearUsers).filter((id) => rows.some((r) => r.id === id));
-    const given = await assignExact(lists, range, me.id, clear);
-    return doneMessage(given, new Map(rows.map((r) => [r.id, r.name])));
+    const given = await assignExact(lists, range, me.id, clear, day);
+    const res = doneMessage(given, new Map(rows.map((r) => [r.id, r.name])));
+    // Say which day they are for, when it is not today.
+    if (res.kind === "done" && day !== istDate()) res.message = res.message.replace(/^Assigned/, `Assigned for ${formatDay(day, true)}:`);
+    return res;
   } catch (e) {
     if (e instanceof AssignError) {
       return { kind: "error", errors: [e.message] } satisfies AssignResult;
@@ -164,16 +173,16 @@ export async function assignPreviewed(
 }
 
 /** Takes back one telecaller's leads given today that she has not called yet (back to Unassigned). */
-export async function removeTodaysLeads(userId: number) {
+export async function removeTodaysLeads(userId: number, which?: string) {
   const me = await requireUser("manager", "admin");
   if (!Number.isInteger(userId) || userId <= 0) return 0;
-  const n = await removeToday(userId, me.id);
+  const n = await removeToday(userId, me.id, dayFor(which));
   return n;
 }
 
-export async function toggleLeave(userId: number, onLeave: boolean) {
+export async function toggleLeave(userId: number, onLeave: boolean, which?: string) {
   await requireUser("manager", "admin");
-  await setLeave(userId, istDate(), onLeave);
+  await setLeave(userId, dayFor(which), onLeave);
 }
 
 export async function updateTarget(userId: number, target: number) {

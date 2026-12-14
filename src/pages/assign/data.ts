@@ -1,18 +1,21 @@
 "use server";
 
-import { readRange } from "@/lib/assign/rules";
+import { readFor, readRange } from "@/lib/assign/rules";
 import { availability, getPlan, nowCalling } from "@/lib/assign/service";
 import { requireUser } from "@/lib/dal";
-import { istDate } from "@/lib/day";
+import { addWorkDays, istDate } from "@/lib/day";
 
-export async function loadAssignPage({ from, to }: { from?: string; to?: string }) {
+export async function loadAssignPage({ from, to, for: forParam }: { from?: string; to?: string; for?: string }) {
   await requireUser("manager", "admin");
   const { range, error } = readRange(from, to);
-  const day = istDate();
+  const today = istDate();
+  const which = readFor(forParam);
+  // Tomorrow = the next working day (Sunday skipped).
+  const day = which === "tomorrow" ? addWorkDays(today, 1) : today;
   const [{ rows }, avail, calling] = await Promise.all([
     getPlan(day),
     availability(error ? { from: null, to: null } : range),
-    nowCalling(day),
+    nowCalling(today),
   ]);
-  return { day, range, error, rows, avail, calling };
+  return { today, day, which, tomorrow: addWorkDays(today, 1), range, error, rows, avail, calling };
 }

@@ -1,7 +1,7 @@
 import { Link } from "@/router";
 import { useEffect, useState, useTransition } from "react";
 import { Alert, n, tbodyCls, td, th } from "@/components/ui";
-import {
+import { type AssignFor,
   planErrors,
   rangeLabel,
   readCount,
@@ -35,11 +35,14 @@ export function AssignTable({
   calling: initialCalling,
   avail,
   range,
+  which = "today",
 }: {
   rows: PlanRow[];
   calling: NowCalling[];
   avail: Availability;
   range: DateRange;
+  /** The day leads are given for: today, or tomorrow (the next working day). */
+  which?: AssignFor;
 }) {
   // "Calling now" refreshes on its own every 20 seconds, without reloading the table (typed numbers stay).
   const [calling, setCalling] = useState(initialCalling);
@@ -108,7 +111,7 @@ export function AssignTable({
 
   const openPreview = () =>
     start(async () => {
-      const res = await previewAssign(entries(), range.from, range.to, clearUsers());
+      const res = await previewAssign(entries(), range.from, range.to, clearUsers(), which);
       if (res.kind === "error")
         return setMsg({
           tone: "red",
@@ -131,6 +134,7 @@ export function AssignTable({
           range.from,
           range.to,
           clearUsers(),
+          which,
         ),
       ),
     );
@@ -165,7 +169,7 @@ export function AssignTable({
                 "Now",
                 "Daily target",
                 "Yesterday",
-                "Given today",
+                which === "tomorrow" ? "Given for tomorrow" : "Given today",
                 "New leads to give",
                 "Her districts",
                 "Calls made",
@@ -353,7 +357,7 @@ export function AssignTable({
             const r = asking;
             setAsking(null);
             act(
-              () => removeTodaysLeads(r.id),
+              () => removeTodaysLeads(r.id, which),
               (v) => `Removed ${v} of today's uncalled leads from ${r.name}. They are back in Unassigned.`,
             );
           }}

@@ -58,14 +58,14 @@ export async function getPlan(day: string): Promise<{ rows: PlanRow[]; unassigne
         Number,
       ),
       // Columns written as "leads"."id": inside the subquery, Drizzle's bare "id" would mean lead_events.id.
-      // Given today = leads a manager gave her today from Assign today that she has not called yet. Called leads
+      // Given today = leads a manager gave her for this day (today, or ahead for tomorrow) that she has not called yet. Called leads
       // show in "Calls made" instead; leads the sheet refresh moved to her are not counted at all.
-      today: sql<number>`count(*) filter (where ${leads.status} = 'New' and ${leads.assignedAt} >= ${start}
+      today: sql<number>`count(*) filter (where ${leads.status} = 'New' and ${leads.assignedAt} >= ${start} and ${leads.assignedAt} < ${end}
           and ${leads.attempts} = 0 and ${leads.lastCalledAt} is null and ${leads.sheetCalledOn} is null
-          and exists (select 1 from lead_events e where e.lead_id = "leads"."id" and e.type = 'assigned' and e.at >= ${start}
+          and exists (select 1 from lead_events e where e.lead_id = "leads"."id" and e.type = 'assigned'
             and e.user_id is not null and e.new_value = "leads"."owner_id"::text))`.mapWith(Number),
       uncalled: sql<number>`count(*) filter (where ${leads.status} = 'New' and ${leads.attempts} = 0 and ${leads.lastCalledAt} is null
-        and ${leads.sheetCalledOn} is null and ${leads.assignedAt} >= ${start})`.mapWith(Number),
+        and ${leads.sheetCalledOn} is null and ${leads.assignedAt} >= ${start} and ${leads.assignedAt} < ${end})`.mapWith(Number),
     })
     .from(leads)
     .where(and(inArray(leads.ownerId, ids), await inState()))
@@ -208,17 +208,18 @@ export type Picked = { byUser: Map<number, number[]>; own: Map<number, number> }
  * They are taken back first (see clearToday) and go into the pool again, so the fresh set may include them.
  * With "Assign more" nothing is cleared and the new leads are added on top.
  */
-function redoToday(userIds: number[]) {
+/** The day's uncalled leads of these people (today's, or those already given for tomorrow). */
+function redoToday(userIds: number[], day = istDate()) {
   return sql`owner_id = any(${intArray(userIds)}) and status = 'New' and attempts = 0 and last_called_at is null
-    and sheet_called_on is null and assigned_at >= ${istDayStart(istDate())}`;
+    and sheet_called_on is null and assigned_at >= ${istDayStart(day)} and assigned_at < ${istDayEnd(day)}`;
 }
 
 /** Takes back today's uncalled leads of these people (back to Unassigned), before their fresh set is given. */
-async function clearToday(tx: Tx, userIds: number[], actorId: number) {
+async function clearToday(tx: Tx, userIds: number[], actorId: number, day = istDate()) {
   if (!userIds.length) return 0;
   const back = (
     await tx.execute<{ id: number; owner_id: number }>(sql`
-      update leads set owner_id = null, assigned_at = null where ${redoToday(userIds)} returning id, owner_id`)
+      update leads set owner_id = null, assigned_at = null where ${redoToday(userIds, day)} returning id, owner_id`)
   ).rows;
   if (back.length)
     await tx.insert(leadEvents).values(
@@ -234,8 +235,8 @@ async function clearToday(tx: Tx, userIds: number[], actorId: number) {
 }
 
 /** Remove button in the popup: takes back today's uncalled leads of one telecaller now, without giving new ones. */
-export async function removeToday(userId: number, actorId: number) {
-  return db.transaction((tx) => clearToday(tx, [userId], actorId));
+export async function removeToday(userId: number, actorId: number, day = istDate()) {
+  return db.transaction((tx) => clearToday(tx, [userId], actorId, day));
 }
 
 async function pick(
@@ -245,6 +246,7 @@ async function pick(
   lock: boolean,
   stateId: number | null,
   clearUsers: number[] = [],
+  day = istDate(),
 ): Promise<Picked> {
   const wanted = plan.filter((p) => p.count > 0);
   const byUser = new Map<number, number[]>(wanted.map((p) => [p.userId, []]));
@@ -263,7 +265,7 @@ async function pick(
     // A lead with no lead date counts as unmapped (no district), so it is shared out in turn.
     await tx.execute<{ id: number; district_id: number | null }>(sql`
       select id, case when lead_date is null then null else district_id end as district_id from leads
-      where (owner_id is null ${clearUsers.length ? sql`or (${redoToday(clearUsers)})` : sql``})
+      where (owner_id is null ${clearUsers.length ? sql`or (${redoToday(clearUsers, day)})` : sql``})
         and status = 'New' and mobile is not null and repeat_of is null
         ${range.from ? sql`and (lead_date >= ${range.from} or lead_date is null)` : sql``}
         ${range.to ? sql`and (lead_date <= ${range.to} or lead_date is null)` : sql``}
@@ -292,10 +294,11 @@ async function pick(
 }
 
 /** Writes owners for exact lead ids. Every lead must still be unassigned, callable and in the range, or nothing is written. */
-async function give(tx: Tx, byUser: Map<number, number[]>, actorId: number, range: DateRange, stateId: number | null) {
+async function give(tx: Tx, byUser: Map<number, number[]>, actorId: number, range: DateRange, stateId: number | null, day = istDate()) {
   const all = [...byUser.values()].flat();
   if (new Set(all).size !== all.length) throw new AssignError("The same lead is in two lists. Nothing was assigned: preview again.");
-  const now = new Date();
+  // Given for a later day: stamped with that day's start, so they join her list on that day, not before.
+  const now = day > istDate() ? istDayStart(day) : new Date();
   const given = new Map<number, number>();
   for (const [userId, leadIds] of byUser) {
     if (!leadIds.length) continue;
@@ -332,6 +335,7 @@ export async function assignExact(
   range: DateRange,
   actorId: number,
   clearUsers: number[] = [],
+  day = istDate(),
 ) {
   const sid = await currentStateId();
   return db.transaction(async (tx) => {
@@ -339,8 +343,8 @@ export async function assignExact(
     // Lock the rows first, so a second manager waits instead of racing.
     if (ids.length) await tx.execute(sql`select id from leads where id = any(${intArray(ids)}) for update`);
     // "Clear today's leads, then assign": those people first give back today's uncalled leads.
-    await clearToday(tx, clearUsers, actorId);
-    return give(tx, new Map(lists.map((l) => [l.userId, l.leadIds])), actorId, range, sid);
+    await clearToday(tx, clearUsers, actorId, day);
+    return give(tx, new Map(lists.map((l) => [l.userId, l.leadIds])), actorId, range, sid, day);
   });
 }
 
@@ -354,9 +358,9 @@ export type PreviewLead = {
 };
 
 /** The leads a plan would give each person, without assigning anything. */
-export async function previewLeads(plan: PlanItem[], range: DateRange, clearUsers: number[] = []) {
+export async function previewLeads(plan: PlanItem[], range: DateRange, clearUsers: number[] = [], day = istDate()) {
   const sid = await currentStateId();
-  const { byUser, own } = await db.transaction(async (tx) => pick(tx, plan, range, false, sid, clearUsers));
+  const { byUser, own } = await db.transaction(async (tx) => pick(tx, plan, range, false, sid, clearUsers, day));
   const ids = [...byUser.values()].flat();
   const rows = ids.length
     ? await db

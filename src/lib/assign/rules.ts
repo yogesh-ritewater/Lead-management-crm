@@ -72,3 +72,7 @@ export function readCount(v: string): number {
   const x = Number(v);
   return Number.isInteger(x) && x >= 0 ? x : Number.NaN;
 }
+
+/** "today" or "tomorrow" (the next working day): which day Assign gives leads for. */
+export type AssignFor = "today" | "tomorrow";
+export const readFor = (v: unknown): AssignFor => (v === "tomorrow" ? "tomorrow" : "today");

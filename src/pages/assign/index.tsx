@@ -9,7 +9,7 @@ import { loadAssignPage } from "./data";
 
 const TITLE = "Assign today · Rite Solar Lead CRM";
 
-type SP = { from?: string; to?: string };
+type SP = { from?: string; to?: string; for?: string };
 
 export default function AssignPage() {
   const searchParams = useSearchObject<SP>();
@@ -27,13 +27,24 @@ const field = "w-40 rounded-md border border-zinc-300 px-2 py-1.5 text-sm text-z
 
 function AssignBody({ searchParams }: { searchParams: SP }) {
   const sp = searchParams;
-  const { day, range, error, rows, avail, calling } = useServerData(loadAssignPage, { from: sp.from, to: sp.to });
+  const { day, which, tomorrow, range, error, rows, avail, calling } = useServerData(loadAssignPage, { from: sp.from, to: sp.to, for: sp.for });
   const hasRange = !!(range.from || range.to);
+  // Same dates, other day.
+  const forLink = (w: "today" | "tomorrow") => {
+    const q = new URLSearchParams();
+    if (sp.from) q.set("from", sp.from);
+    if (sp.to) q.set("to", sp.to);
+    if (w === "tomorrow") q.set("for", "tomorrow");
+    const s = q.toString();
+    return s ? `/assign?${s}` : "/assign";
+  };
+  const tab = (on: boolean) =>
+    `rounded-md px-3 py-1.5 text-sm font-medium ${on ? "bg-blue-600 text-white" : "text-zinc-600 hover:bg-zinc-100"}`;
 
   return (
     <>
       <PageTitle
-        title="Assign today"
+        title={which === "tomorrow" ? "Assign for tomorrow" : "Assign today"}
         sub={
           <>
             {formatDay(day, true)} · <b className="font-semibold text-blue-600">{avail.total.toLocaleString("en-IN")}</b>{" "}
@@ -41,6 +52,15 @@ function AssignBody({ searchParams }: { searchParams: SP }) {
           </>
         }
       />
+
+      <div className="mt-4 inline-flex gap-1 rounded-lg border border-zinc-200 bg-white p-1 shadow-sm">
+        <Link href={forLink("today")} className={tab(which === "today")}>
+          Today
+        </Link>
+        <Link href={forLink("tomorrow")} className={tab(which === "tomorrow")}>
+          Tomorrow · {formatDay(tomorrow, true)}
+        </Link>
+      </div>
 
       <form
         method="get"
@@ -58,10 +78,11 @@ function AssignBody({ searchParams }: { searchParams: SP }) {
           <span className="mb-0.5 block text-xs text-zinc-600">To</span>
           <input type="date" name="to" defaultValue={sp.to ?? ""} max={day} className={field} />
         </label>
+        {which === "tomorrow" && <input type="hidden" name="for" value="tomorrow" />}
         <div className="hidden h-9 w-px self-center bg-zinc-200 sm:block" />
         <button className="btn">Apply</button>
         {(hasRange || error) && (
-          <Link href="/assign" className="self-center text-sm text-zinc-500 hover:underline">
+          <Link href={which === "tomorrow" ? "/assign?for=tomorrow" : "/assign"} className="self-center text-sm text-zinc-500 hover:underline">
             Clear dates
           </Link>
         )}
@@ -83,7 +104,8 @@ function AssignBody({ searchParams }: { searchParams: SP }) {
       )}
 
       <AssignTable
-        key={`${range.from}|${range.to}|${!!error}`}
+        key={`${which}|${range.from}|${range.to}|${!!error}`}
+        which={which}
         rows={rows}
         calling={calling}
         avail={avail}

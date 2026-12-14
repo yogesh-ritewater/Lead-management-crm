@@ -118,6 +118,7 @@ export async function getQueue(userId: number, day: string) {
           mine,
           eq(leads.status, "New"),
           gte(leads.assignedAt, start),
+          lt(leads.assignedAt, end), // leads already given for tomorrow show tomorrow
           eq(leads.attempts, 0),
           isNull(leads.lastCalledAt),
           isNull(leads.sheetCalledOn),
