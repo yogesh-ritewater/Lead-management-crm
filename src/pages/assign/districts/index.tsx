@@ -42,6 +42,12 @@ function Body({ searchParams }: { searchParams: SP }) {
       )}
       {/* Keyed by the saved ticks: after saving, the boxes are redrawn from what was saved. */}
       <form key={[...on].sort().join(",")} action={saveCover} className="mt-5 space-y-4">
+        <div className="flex items-center justify-end gap-3">
+          <Link href="/assign" className="btn-ghost">
+            Back to Assign today
+          </Link>
+          <button className="btn">Save districts</button>
+        </div>
         <div className={tableWrap}>
           <table className="w-full text-sm">
             <thead className={`${theadCls} border-b border-zinc-200`}>
