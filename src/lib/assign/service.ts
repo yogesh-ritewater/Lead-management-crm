@@ -57,12 +57,13 @@ export async function getPlan(day: string): Promise<{ rows: PlanRow[]; unassigne
       left: sql<number>`count(*) filter (where ${leads.status} = 'New' and ${leads.assignedAt} < ${start})`.mapWith(
         Number,
       ),
+      // Columns written as "leads"."id": inside the subquery, Drizzle's bare "id" would mean lead_events.id.
       // Given today = leads a manager gave her today from Assign today that she has not called yet. Called leads
       // show in "Calls made" instead; leads the sheet refresh moved to her are not counted at all.
       today: sql<number>`count(*) filter (where ${leads.status} = 'New' and ${leads.assignedAt} >= ${start}
           and ${leads.attempts} = 0 and ${leads.lastCalledAt} is null and ${leads.sheetCalledOn} is null
-          and exists (select 1 from lead_events e where e.lead_id = ${leads.id} and e.type = 'assigned' and e.at >= ${start}
-            and e.user_id is not null and e.new_value = ${leads.ownerId}::text))`.mapWith(Number),
+          and exists (select 1 from lead_events e where e.lead_id = "leads"."id" and e.type = 'assigned' and e.at >= ${start}
+            and e.user_id is not null and e.new_value = "leads"."owner_id"::text))`.mapWith(Number),
       uncalled: sql<number>`count(*) filter (where ${leads.status} = 'New' and ${leads.attempts} = 0 and ${leads.lastCalledAt} is null
         and ${leads.sheetCalledOn} is null and ${leads.assignedAt} >= ${start})`.mapWith(Number),
     })
