@@ -1,0 +1,65 @@
+# Nightly backup of the live database (Supabase), kept as an encrypted file on the workflow run for 30 days.
+#
+# Needs two repository secrets (Settings → Secrets and variables → Actions):
+#   PROD_DATABASE_URL   the live DATABASE_URL (as in Vercel). The pooler's port 6543 is switched to 5432,
+#                       the session port, because pg_dump cannot run through the transaction pooler.
+#   BACKUP_PASSPHRASE   a long passphrase; the backup holds customer data, so it is encrypted with it.
+# Restore: see docs/BACKUP.md.
+name: Database backup
+
+on:
+  schedule:
+    - cron: "30 20 * * *" # 02:00 IST every night
+  workflow_dispatch: {} # "Run workflow" button for a backup now
+
+permissions:
+  contents: read
+
+concurrency:
+  group: db-backup
+  cancel-in-progress: false
+
+jobs:
+  backup:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Check secrets
+        env:
+          DB: ${{ secrets.PROD_DATABASE_URL }}
+          PASS: ${{ secrets.BACKUP_PASSPHRASE }}
+        run: |
+          [ -n "$DB" ] || { echo "::error::Secret PROD_DATABASE_URL is not set"; exit 1; }
+          [ -n "$PASS" ] || { echo "::error::Secret BACKUP_PASSPHRASE is not set"; exit 1; }
+
+      - name: Dump the database
+        env:
+          DB: ${{ secrets.PROD_DATABASE_URL }}
+        run: |
+          URL="${DB/:6543\//:5432/}"
+          echo "::add-mask::$URL"
+          STAMP=$(TZ=Asia/Kolkata date +%Y-%m-%d_%H%M)
+          echo "STAMP=$STAMP" >> "$GITHUB_ENV"
+          # pg_dump 17, the same major version as the server.
+          docker run --rm -e URL="$URL" -v "$PWD:/out" postgres:17 \
+            sh -c 'pg_dump --format=custom --no-owner --no-privileges --schema=public --schema=drizzle --file=/out/leadcrm.dump "$URL"'
+          # Check it is a real backup: it lists its tables, and the leads table is in it.
+          docker run --rm -v "$PWD:/out" postgres:17 pg_restore --list /out/leadcrm.dump > toc.txt
+          grep -q "TABLE DATA public leads" toc.txt || { echo "::error::The backup has no leads table"; exit 1; }
+          echo "Backup $STAMP: $(du -h leadcrm.dump | cut -f1), $(grep -c 'TABLE DATA' toc.txt) tables"
+
+      - name: Encrypt
+        env:
+          PASS: ${{ secrets.BACKUP_PASSPHRASE }}
+        run: |
+          gpg --batch --yes --pinentry-mode loopback --passphrase "$PASS" \
+            --symmetric --cipher-algo AES256 --output "leadcrm_${STAMP}.dump.gpg" leadcrm.dump
+          rm leadcrm.dump
+
+      - name: Keep it for 30 days
+        uses: actions/upload-artifact@v4
+        with:
+          name: leadcrm_${{ env.STAMP }}
+          path: leadcrm_${{ env.STAMP }}.dump.gpg
+          retention-days: 30
+          if-no-files-found: error
