@@ -262,9 +262,9 @@ async function pick(
   for (const l of links) mine.set(l.userId, (mine.get(l.userId) ?? new Set()).add(l.districtId));
 
   const pool = (
-    // A lead with no lead date counts as unmapped (no district), so it is shared out in turn.
+    // A lead counts for its district even without a lead date (as on the Telecaller districts page).
     await tx.execute<{ id: number; district_id: number | null }>(sql`
-      select id, case when lead_date is null then null else district_id end as district_id from leads
+      select id, district_id from leads
       where (owner_id is null ${clearUsers.length ? sql`or (${redoToday(clearUsers, day)})` : sql``})
         and status = 'New' and mobile is not null and repeat_of is null
         ${range.from ? sql`and (lead_date >= ${range.from} or lead_date is null)` : sql``}
@@ -274,21 +274,32 @@ async function pick(
       ${lock ? sql`for update skip locked` : sql``}`)
   ).rows;
 
-  // Blocks: each person in turn takes the newest leads still free that she may take.
+  // 1. Her districts first: each person takes the newest free leads of the districts she covers.
+  // 2. Then the shared leads, newest first, one person at a time: leads with no district, and leads of a
+  //    district nobody in this plan covers. Someone with no districts ticked can take any free lead.
+  // A lead of a district another person covers is left for that person.
+  const covered = new Set<number>();
+  for (const p of wanted) for (const d of mine.get(p.userId) ?? []) covered.add(d);
   const taken = new Set<number>();
-  for (const p of wanted) {
-    const ds = mine.get(p.userId);
+  const districtOf = (r: { district_id: number | null }) => (r.district_id ? Number(r.district_id) : null);
+  const take = (p: PlanItem, ok: (d: number | null) => boolean, isOwn: boolean) => {
     const list = byUser.get(p.userId)!;
     for (const r of pool) {
       if (list.length >= p.count) break;
       const id = Number(r.id);
-      if (taken.has(id)) continue;
-      const d = r.district_id ? Number(r.district_id) : null;
-      if (ds && d !== null && !ds.has(d)) continue; // another district: not hers
+      if (taken.has(id) || !ok(districtOf(r))) continue;
       taken.add(id);
       list.push(id);
-      if (ds && d !== null) own.set(p.userId, own.get(p.userId)! + 1);
+      if (isOwn) own.set(p.userId, own.get(p.userId)! + 1);
     }
+  };
+  for (const p of wanted) {
+    const ds = mine.get(p.userId);
+    if (ds?.size) take(p, (d) => d !== null && ds.has(d), true);
+  }
+  for (const p of wanted) {
+    const ds = mine.get(p.userId);
+    take(p, (d) => !ds?.size || d === null || !covered.has(d), false);
   }
   return { byUser, own };
 }
