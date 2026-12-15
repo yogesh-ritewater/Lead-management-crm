@@ -277,7 +277,7 @@ async function pick(
   // 1. Her districts first: each person takes the newest free leads of the districts she covers.
   // 2. Then the shared leads, newest first, one person at a time: leads with no district, and leads of a
   //    district nobody in this plan covers. Someone with no districts ticked can take any free lead.
-  // A lead of a district another person covers is left for that person.
+  // 3. Only then, if there is still room, leads of districts another person covers.
   const covered = new Set<number>();
   for (const p of wanted) for (const d of mine.get(p.userId) ?? []) covered.add(d);
   const taken = new Set<number>();
@@ -301,6 +301,8 @@ async function pick(
     const ds = mine.get(p.userId);
     take(p, (d) => !ds?.size || d === null || !covered.has(d), false);
   }
+  // 3. Still room: any lead left, including other people's districts (after they had theirs).
+  for (const p of wanted) take(p, () => true, false);
   return { byUser, own };
 }
 
