@@ -3,7 +3,7 @@
 import { Link, useSearchObject, useServerData } from "@/router";
 import { Suspense } from "react";
 import { ScrollTable } from "@/components/scroll-table";
-import { PageTitle, n, tableWrap, tbodyCls, td, th, theadCls } from "@/components/ui";
+import { PageTitle, n, tableWrap, tbodyCls, theadCls } from "@/components/ui";
 import { PageSkeleton } from "@/components/page-skeleton";
 import { formatDay } from "@/lib/day";
 import { loadRecentLeads } from "./data";
@@ -24,17 +24,24 @@ export default function RecentLeadsPage() {
 }
 
 // Columns that hold long text get room; the rest stay on one line.
-const WIDE: Record<string, string> = { Name: "min-w-40", Remarks: "min-w-72 max-w-md", Stage: "min-w-36" };
+// Compact cells: tight padding, small text; long text is cut to one line (full text on hover).
+const cell = "whitespace-nowrap px-2 py-1 text-xs";
+const head = "whitespace-nowrap px-2 py-2 text-left text-[11px] font-semibold uppercase tracking-wide text-zinc-600";
+const CUT: Record<string, string> = { Name: "max-w-36", Stage: "max-w-32", District: "max-w-28", Source: "max-w-24", Remarks: "max-w-56" };
 
 const BADGE = {
-  new: { label: "New added", cls: "bg-sky-100 text-sky-800 ring-sky-200" },
-  called: { label: "Called", cls: "bg-amber-100 text-amber-800 ring-amber-200" },
-  booked: { label: "Appointment booked", cls: "bg-green-100 text-green-800 ring-green-200" },
+  new: { label: "New added", short: "New", cls: "bg-sky-100 text-sky-800 ring-sky-200" },
+  called: { label: "Called", short: "Called", cls: "bg-amber-100 text-amber-800 ring-amber-200" },
+  booked: { label: "Appointment booked", short: "Booked", cls: "bg-green-100 text-green-800 ring-green-200" },
 } as const;
 
-function Badge({ kind }: { kind: keyof typeof BADGE }) {
+function Badge({ kind, short }: { kind: keyof typeof BADGE; short?: boolean }) {
   const b = BADGE[kind];
-  return <span className={`inline-block whitespace-nowrap rounded-full px-2 py-0.5 text-xs font-medium ring-1 ${b.cls}`}>{b.label}</span>;
+  return (
+    <span title={b.label} className={`inline-block whitespace-nowrap rounded-full font-medium ring-1 ${short ? "px-1.5 text-[11px]" : "px-2 py-0.5 text-xs"} ${b.cls}`}>
+      {short ? b.short : b.label}
+    </span>
+  );
 }
 
 function Body({ searchParams }: { searchParams: SP }) {
@@ -99,12 +106,12 @@ function Body({ searchParams }: { searchParams: SP }) {
       </div>
 
       <ScrollTable className={tableWrap}>
-        <table className="w-full text-sm">
+        <table className="w-auto min-w-full text-sm">
           <thead className={theadCls}>
             <tr>
-              <th className={th}>Activity</th>
+              <th className={head}>Activity</th>
               {d.head.map((h) => (
-                <th key={h} className={th}>
+                <th key={h} className={head}>
                   {h.trim()}
                 </th>
               ))}
@@ -120,10 +127,10 @@ function Body({ searchParams }: { searchParams: SP }) {
             )}
             {d.rows.map((r) => (
               <tr key={r.id} className="hover:bg-blue-50/40">
-                <td className={td}>
+                <td className={cell}>
                   <span className="flex gap-1">
                     {r.tags.map((t) => (
-                      <Badge key={t} kind={t} />
+                      <Badge key={t} kind={t} short />
                     ))}
                   </span>
                 </td>
@@ -131,14 +138,14 @@ function Body({ searchParams }: { searchParams: SP }) {
                   const h = d.head[i];
                   if (i === 0)
                     return (
-                      <td key={i} className={td}>
+                      <td key={i} className={cell}>
                         <Link href={`/leads/${r.id}`} className="text-blue-700 hover:underline">
                           {c || r.id}
                         </Link>
                       </td>
                     );
                   return (
-                    <td key={i} className={`${td} ${WIDE[h] ? `${WIDE[h]} whitespace-normal` : ""} ${typeof c === "number" ? "text-right tabular-nums" : ""}`}>
+                    <td key={i} className={`${cell} ${CUT[h] ? `${CUT[h]} truncate` : ""}`} title={CUT[h] && c ? c : undefined}>
                       {c}
                     </td>
                   );

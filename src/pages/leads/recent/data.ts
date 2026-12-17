@@ -10,6 +10,13 @@ const PAGE = 100;
 
 /** The few columns the page shows, taken from the tracker row (RS Maha Leads A–W). */
 const HEAD = ["Lead ID", "Name", "Telecaller", "Mobile", "District", "Source", "Stage", "Called on", "Appointment", "Remarks"];
+const MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+/** "17-12-2026" or "17-Dec-2026" → "17 Dec". */
+const short = (v: string | number | undefined) => {
+  const t = String(v ?? "");
+  const m = t.match(/^(\d{2})-(\d{2}|[A-Za-z]{3})-\d{4}$/);
+  return m ? `${m[1]} ${/\d/.test(m[2]) ? MON[Number(m[2]) - 1] : m[2]}` : t;
+};
 const pick = (c: (string | number)[]) => [
   c[0],
   c[5] || c[7], // consumer name, else first name
@@ -18,8 +25,8 @@ const pick = (c: (string | number)[]) => [
   c[9],
   c[2],
   c[15],
-  c[13],
-  [c[17] || c[18], c[19]].filter(Boolean).join(" · "), // survey (or rescheduled) date · visit time
+  short(c[13]),
+  [short(c[17] || c[18]), c[19]].filter(Boolean).join(" · "), // survey (or rescheduled) date · visit time
   c[21],
 ].map((v) => String(v ?? ""));
 
