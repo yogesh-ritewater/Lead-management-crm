@@ -25,20 +25,27 @@ export function AppHeader() {
           { href: "/dashboard", label: "Dashboard" },
           { href: "/assign", label: "Assign today" },
           { href: "/leads", label: "Leads" },
-          { href: "/import", label: "Import leads" },
           { href: "/appointments", label: "Appointments" },
-          { href: "/dashboard/notes", label: "Daily notes" },
         ];
-  // Admin pages live under the ⚙ Settings menu, not as tabs.
-  const settings =
-    me.role === "admin"
+  // ⚙ Settings menu: Import leads and Daily notes for managers and admins, then the admin pages.
+  const work =
+    me.role === "telecaller"
+      ? []
+      : [
+          { href: "/import", label: "Import leads", hint: "Upload lead files and sheet updates" },
+          { href: "/dashboard/notes", label: "Daily notes", hint: "What each telecaller wrote" },
+        ];
+  const settings = [
+    ...work,
+    ...(me.role === "admin"
       ? [
           { href: "/admin/users", label: "Users", hint: "Logins, roles, passwords" },
           { href: "/admin/states", label: "States and districts", hint: "Add states and their districts" },
           { href: "/admin/lists", label: "Dropdown lists", hint: "Lead sources, reasons, slots" },
           { href: "/admin/log", label: "Activity log", hint: "Who did what, day by day" },
         ]
-      : [];
+      : []),
+  ];
 
   const initials = me.name
     .split(/\s+/)
