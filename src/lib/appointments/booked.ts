@@ -5,6 +5,7 @@ import { appointments, db, districts, leads, states } from "@/db";
 import { eq } from "drizzle-orm";
 import { istDate, istDayEnd, istDayStart } from "@/lib/day";
 import { inState } from "@/lib/state";
+import { EMPLOYEE_SOURCE, UNMAPPED_SOURCE, sourceGroup } from "@/lib/lead-source";
 
 /** Columns of SolarOps' "tasks template" CSV, in its order. */
 export const TASK_COLUMNS = [
@@ -42,6 +43,7 @@ export async function bookedBetween(from: string, to: string) {
       state: states.name,
       district: districts.name,
       source: leads.leadSource,
+      sourceGroup,
       sourceEmployee: leads.sourceEmployee,
       telecaller: sql<string | null>`(select u.name from users u where u.id = ${appointments.bookedBy})`,
       bookedAt: appointments.createdAt,
@@ -68,7 +70,8 @@ export function taskRow(r: BookedRow): Record<(typeof TASK_COLUMNS)[number], str
     r.remarks && `Remarks: ${r.remarks}`,
     `CRM lead #${r.leadId}`,
   ].filter(Boolean);
-  const isCp = /^cp$/i.test(r.source?.trim() ?? "") && !!r.sourceEmployee?.trim();
+  const group = r.sourceGroup;
+  const byPerson = group === EMPLOYEE_SOURCE || group === "FE";
   return {
     title: `Site visit - ${r.name?.trim() || r.mobile || `Lead ${r.leadId}`}`,
     description: parts.join(" · "),
@@ -77,11 +80,12 @@ export function taskRow(r: BookedRow): Record<(typeof TASK_COLUMNS)[number], str
     dueDate: r.apptDate, // YYYY-MM-DD, as in the template
     state: r.state ?? "",
     district: r.district ?? "",
-    // A channel partner's lead goes as CP with the partner's name; any other as Employee, with the FE / employee
-    // who brought the lead when the admin typed one in, else the telecaller who booked it.
-    leadSource: isCp ? "CP" : "Employee",
-    leadSourceEmployeeName: isCp ? "" : (r.sourceEmployee?.trim() || r.telecaller || ""),
-    leadSourceCpName: isCp ? (r.sourceEmployee?.trim() ?? "") : "",
+    // The lead's real source, as the Leads page groups it (Inbound, WhatsApp, Raya, VL, Meta Ads, Website…); an
+    // employee referral goes as "Employee". Only leads brought in by a person carry a name: the employee / FE in
+    // leadSourceEmployeeName, the channel partner in leadSourceCpName. Blank when the source is not known.
+    leadSource: group === UNMAPPED_SOURCE ? "" : group === EMPLOYEE_SOURCE ? "Employee" : group,
+    leadSourceEmployeeName: byPerson ? (r.sourceEmployee?.trim() ?? "") : "",
+    leadSourceCpName: group === "CP" ? (r.sourceEmployee?.trim() ?? "") : "",
     leadGeneratedByCode: "",
   };
 }
