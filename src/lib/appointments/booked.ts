@@ -23,6 +23,11 @@ export const TASK_COLUMNS = [
 
 /** Every appointment booked on `day` (IST), in the chosen state, by appointment date then booking time. */
 export async function bookedOn(day: string) {
+  return bookedBetween(day, day);
+}
+
+/** Appointments booked from one IST day to another (inclusive), soonest visit first. */
+export async function bookedBetween(from: string, to: string) {
   return db
     .select({
       id: appointments.id,
@@ -48,7 +53,7 @@ export async function bookedOn(day: string) {
     .leftJoin(districts, eq(districts.id, leads.districtId))
     .leftJoin(states, eq(states.id, leads.stateId))
     // A visit cancelled since is left out, so SolarOps never gets a task for it.
-    .where(and(gte(appointments.createdAt, istDayStart(day)), lt(appointments.createdAt, istDayEnd(day)), ne(appointments.status, "cancelled"), await inState()))
+    .where(and(gte(appointments.createdAt, istDayStart(from)), lt(appointments.createdAt, istDayEnd(to)), ne(appointments.status, "cancelled"), await inState()))
     .orderBy(asc(appointments.apptDate), asc(appointments.createdAt));
 }
 
@@ -82,10 +87,10 @@ export function taskRow(r: BookedRow): Record<(typeof TASK_COLUMNS)[number], str
 }
 
 /** The day's bookings as the SolarOps tasks CSV. */
-export async function bookedCsv(day: string) {
-  const rows = await bookedOn(day);
+export async function bookedCsv(day: string, to = day) {
+  const rows = await bookedBetween(day, to);
   const csv = Papa.unparse({ fields: [...TASK_COLUMNS], data: rows.map((r) => TASK_COLUMNS.map((c) => taskRow(r)[c])) }, { quotes: true });
-  return { fileName: `solarops_tasks_booked_${day}.csv`, csv, count: rows.length };
+  return { fileName: `solarops_tasks_booked_${day}${to !== day ? `_to_${to}` : ""}.csv`, csv, count: rows.length };
 }
 
 export const isDay = (s?: string) => !!s && /^\d{4}-\d{2}-\d{2}$/.test(s) && s <= istDate();

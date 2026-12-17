@@ -25,7 +25,7 @@ export function AppHeader() {
           { href: "/dashboard", label: "Dashboard" },
           { href: "/assign", label: "Assign today" },
           { href: "/leads", label: "Leads" },
-          { href: "/appointments", label: "Appointments" },
+          { href: "/appointments/booked", label: "Appointments" },
         ];
   // ⚙ Settings menu: Import leads and Daily notes for managers and admins, then the admin pages.
   const work =
