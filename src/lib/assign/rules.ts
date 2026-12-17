@@ -76,3 +76,19 @@ export function readCount(v: string): number {
 /** "today" or "tomorrow" (the next working day): which day Assign gives leads for. */
 export type AssignFor = "today" | "tomorrow";
 export const readFor = (v: unknown): AssignFor => (v === "tomorrow" ? "tomorrow" : "today");
+
+/** Lead sources a telecaller can be given first on Assign today (optional, one per telecaller). */
+export const PREFERRED_SOURCES = ["Inbound", "Whatsapp", "Meta Ads", "Website"] as const;
+export type PreferredSource = (typeof PREFERRED_SOURCES)[number];
+export const readSource = (v: unknown): PreferredSource | null =>
+  PREFERRED_SOURCES.find((s) => s === v) ?? null;
+
+/**
+ * Whether a lead's source is the chosen one. The data spells sources several ways (Whatsapp / WhatsApp / whatsapp,
+ * MetaAdvt / Meta Advt / Meta Ads), so letters only, any case. "VL Inbound" is a VL lead, not Inbound.
+ */
+export function sourceIs(leadSource: string | null, want: PreferredSource): boolean {
+  const k = (leadSource ?? "").toLowerCase().replace(/[^a-z]/g, "");
+  if (want === "Meta Ads") return k.startsWith("meta");
+  return k === want.toLowerCase().replace(/[^a-z]/g, "");
+}

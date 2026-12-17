@@ -3,6 +3,7 @@ import { useEffect, useState, useTransition } from "react";
 import { Alert, n, tbodyCls, td, th } from "@/components/ui";
 import { type AssignFor,
   planErrors,
+  PREFERRED_SOURCES,
   rangeLabel,
   readCount,
   type Availability,
@@ -15,6 +16,7 @@ import {
   loadCurrentCalls,
   previewAssign,
   removeTodaysLeads,
+  updatePreferredSource,
   updateTarget,
   type AssignResult,
   type PreviewResult,
@@ -171,6 +173,7 @@ export function AssignTable({
                 "Yesterday",
                 which === "tomorrow" ? "Given for tomorrow" : "Given today",
                 "New leads to give",
+                "Lead source",
                 "Her districts",
                 "Calls made",
                 "Progress",
@@ -181,7 +184,9 @@ export function AssignTable({
                   title={
                     h === "Now"
                       ? "Green: calling · Blue: active · Grey: offline. Beside it: last call saved."
-                      : undefined
+                      : h === "Lead source"
+                        ? "Optional. Her leads of this source are given first; other leads fill the room left."
+                        : undefined
                   }
                 >
                   {h}
@@ -286,6 +291,24 @@ export function AssignTable({
                         {choice[r.id] === "clear" ? "Clear first" : "Add more"}
                       </button>
                     )}
+                  </td>
+                  <td className={cell}>
+                    <select
+                      key={r.preferredSource ?? ""}
+                      defaultValue={r.preferredSource ?? ""}
+                      aria-label={`${r.name} lead source given first`}
+                      onChange={(e) => act(() => updatePreferredSource(r.id, e.target.value))}
+                      className={`rounded-md border px-2 py-1 ${
+                        r.preferredSource ? "border-blue-300 bg-blue-50 font-medium text-blue-800" : "border-zinc-300 bg-white text-zinc-500"
+                      }`}
+                    >
+                      <option value="">Any source</option>
+                      {PREFERRED_SOURCES.map((s) => (
+                        <option key={s} value={s}>
+                          {s}
+                        </option>
+                      ))}
+                    </select>
                   </td>
                   <td
                     className={`${cell} max-w-48 truncate`}

@@ -6,7 +6,7 @@ import { appointments, callerPresence, dailyStats, db, districts, leadEvents, le
 import { addWorkDays, istDate, istDayEnd, istDayStart } from "@/lib/day";
 import { currentStateId, inState } from "@/lib/state";
 import { ownSheetCall } from "@/lib/calls/sheet";
-import type { Availability, DateRange } from "./rules";
+import { readSource, sourceIs, type Availability, type DateRange, type PreferredSource } from "./rules";
 
 /** Open statuses that come back as callbacks on their next call date. */
 export const CALLBACK_STATUSES = ["In progress", "Callback scheduled"] as const;
@@ -29,6 +29,7 @@ export type PlanRow = {
   room: number; // target − calls made − already in list
   toGive: number; // suggested: room, or 0 on leave
   districts: string[]; // the districts she covers (Telecaller districts)
+  preferredSource: PreferredSource | null; // given first when assigning (optional)
 };
 
 export async function getPlan(day: string): Promise<{ rows: PlanRow[]; unassigned: number }> {
@@ -38,7 +39,7 @@ export async function getPlan(day: string): Promise<{ rows: PlanRow[]; unassigne
   const tomorrow = addWorkDays(day, 1);
 
   const tcs = await db
-    .select({ id: users.id, name: users.name, target: users.dailyTarget })
+    .select({ id: users.id, name: users.name, target: users.dailyTarget, preferredSource: users.preferredSource })
     .from(users)
     .where(and(eq(users.role, "telecaller"), eq(users.isActive, true)))
     .orderBy(asc(users.name));
@@ -139,6 +140,7 @@ export async function getPlan(day: string): Promise<{ rows: PlanRow[]; unassigne
       room,
       toGive: onLeave ? 0 : room,
       districts: covers.filter((c) => c.userId === t.id).map((c) => c.name),
+      preferredSource: readSource(t.preferredSource),
     };
   });
   return { rows, unassigned: await countUnassigned() };
@@ -258,13 +260,15 @@ async function pick(
     .select({ userId: telecallerDistricts.userId, districtId: telecallerDistricts.districtId })
     .from(telecallerDistricts)
     .where(inArray(telecallerDistricts.userId, ids));
+  const prefs = await tx.select({ id: users.id, src: users.preferredSource }).from(users).where(inArray(users.id, ids));
+  const prefOf = new Map(prefs.map((u) => [u.id, readSource(u.src)]));
   const mine = new Map<number, Set<number>>();
   for (const l of links) mine.set(l.userId, (mine.get(l.userId) ?? new Set()).add(l.districtId));
 
   const pool = (
     // A lead counts for its district even without a lead date (as on the Telecaller districts page).
-    await tx.execute<{ id: number; district_id: number | null }>(sql`
-      select id, district_id from leads
+    await tx.execute<{ id: number; district_id: number | null; lead_source: string | null }>(sql`
+      select id, district_id, lead_source from leads
       where (owner_id is null ${clearUsers.length ? sql`or (${redoToday(clearUsers, day)})` : sql``})
         and status = 'New' and mobile is not null and repeat_of is null
         ${range.from ? sql`and (lead_date >= ${range.from} or lead_date is null)` : sql``}
@@ -282,26 +286,31 @@ async function pick(
   for (const p of wanted) for (const d of mine.get(p.userId) ?? []) covered.add(d);
   const taken = new Set<number>();
   const districtOf = (r: { district_id: number | null }) => (r.district_id ? Number(r.district_id) : null);
-  const take = (p: PlanItem, ok: (d: number | null) => boolean, isOwn: boolean) => {
+  // bySource: only leads of her chosen lead source (a first pass, before the same pass with any source).
+  const take = (p: PlanItem, ok: (d: number | null) => boolean, isOwn: boolean, bySource = false) => {
     const list = byUser.get(p.userId)!;
+    const src = prefOf.get(p.userId) ?? null;
+    if (bySource && !src) return;
     for (const r of pool) {
       if (list.length >= p.count) break;
       const id = Number(r.id);
       if (taken.has(id) || !ok(districtOf(r))) continue;
+      if (bySource && !sourceIs(r.lead_source, src!)) continue;
       taken.add(id);
       list.push(id);
       if (isOwn) own.set(p.userId, own.get(p.userId)! + 1);
     }
   };
-  for (const p of wanted) {
-    const ds = mine.get(p.userId);
-    if (ds?.size) take(p, (d) => d !== null && ds.has(d), true);
-  }
-  for (const p of wanted) {
-    const ds = mine.get(p.userId);
-    take(p, (d) => !ds?.size || d === null || !covered.has(d), false);
-  }
+  // 0. Her chosen lead source first (Assign today → Lead source), within the same district rules as 1 and 2;
+  //    other sources only fill the room left.
+  const ownOk = (p: PlanItem) => { const ds = mine.get(p.userId); return (d: number | null) => !!ds?.size && d !== null && ds.has(d); };
+  const sharedOk = (p: PlanItem) => { const ds = mine.get(p.userId); return (d: number | null) => !ds?.size || d === null || !covered.has(d); };
+  for (const p of wanted) take(p, ownOk(p), true, true);
+  for (const p of wanted) take(p, sharedOk(p), false, true);
+  for (const p of wanted) take(p, ownOk(p), true);
+  for (const p of wanted) take(p, sharedOk(p), false);
   // 3. Still room: any lead left, including other people's districts (after they had theirs).
+  for (const p of wanted) take(p, () => true, false, true);
   for (const p of wanted) take(p, () => true, false);
   return { byUser, own };
 }
@@ -451,6 +460,14 @@ export async function setLeave(userId: number, day: string, onLeave: boolean) {
     .insert(dailyStats)
     .values({ userId, date: day, target: u.target, onLeave })
     .onConflictDoUpdate({ target: [dailyStats.userId, dailyStats.date], set: { onLeave } });
+}
+
+/** Assign today → Lead source: the source she is given first (null = none). */
+export async function setPreferredSource(userId: number, source: PreferredSource | null) {
+  await db
+    .update(users)
+    .set({ preferredSource: source })
+    .where(and(eq(users.id, userId), eq(users.role, "telecaller")));
 }
 
 export async function setTarget(userId: number, target: number) {

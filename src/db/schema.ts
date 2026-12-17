@@ -95,6 +95,7 @@ export const users = pgTable("users", {
   phone: text("phone"),
   isActive: boolean("is_active").notNull().default(true),
   dailyTarget: integer("daily_target").notNull().default(150),
+  preferredSource: text("preferred_source"), // Assign today gives this lead source first (Inbound, Whatsapp, Meta Ads, Website); null = none
   passwordHash: text("password_hash"), // bcrypt; null = cannot log in yet
   ...timestamps,
 });

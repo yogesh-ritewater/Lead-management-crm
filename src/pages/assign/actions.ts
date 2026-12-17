@@ -2,7 +2,7 @@
 
 import { requireUser } from "@/lib/dal";
 import { addWorkDays, formatDay, istDate } from "@/lib/day";
-import { planErrors, readFor, readRange, type Ask } from "@/lib/assign/rules";
+import { planErrors, readFor, readRange, readSource, type Ask } from "@/lib/assign/rules";
 
 /** The day leads are given for: today, or the next working day. */
 const dayFor = (which: unknown) => (readFor(which) === "tomorrow" ? addWorkDays(istDate(), 1) : istDate());
@@ -15,6 +15,7 @@ import {
   previewLeads,
   removeToday,
   setLeave,
+  setPreferredSource,
   setTarget,
   shareCallbacks,
   takeBack,
@@ -189,6 +190,13 @@ export async function updateTarget(userId: number, target: number) {
   await requireUser("manager", "admin");
   if (!Number.isInteger(target) || target < 0 || target > 1000) return;
   await setTarget(userId, target);
+}
+
+/** Lead source column: the source this telecaller is given first ("" = none). */
+export async function updatePreferredSource(userId: number, source: string) {
+  await requireUser("manager", "admin");
+  if (source !== "" && !readSource(source)) return;
+  await setPreferredSource(userId, readSource(source));
 }
 
 export async function takeBackLeads(userId: number) {
