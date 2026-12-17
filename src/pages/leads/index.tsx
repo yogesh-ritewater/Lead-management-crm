@@ -10,7 +10,6 @@ import { SearchBox } from "./search-box";
 import { SheetDownloadButton } from "./sheet-download-button";
 import { STATUSES, type LeadsSearch } from "./filter-options";
 import { loadLeadsPage } from "./data";
-import { LeadsSwitch } from "./leads-switch";
 
 const TITLE = "Leads · Rite Solar Lead CRM";
 
@@ -24,8 +23,12 @@ export default function LeadsPage() {
   return (
     <main className="mx-auto w-full max-w-7xl px-6 pb-6">
       <title>{TITLE}</title>
-      <PageTitle title="Leads" />
-      <LeadsSwitch on="leads" />
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <PageTitle title="Leads · full breakdown" />
+        <Link href="/leads" className="btn-ghost btn-sm">
+          ← Back to Leads
+        </Link>
+      </div>
       <Suspense fallback={<PageSkeleton />}>
         <Body searchParams={searchParams} />
       </Suspense>
@@ -38,7 +41,7 @@ function Body({ searchParams }: { searchParams: SP }) {
   const {
     tab, page, status, from, to, closeness, filtered,
     unassignedCount, allCount, noNumberCount, total, rows, sources, dists, batchList, tcs,
-    SHEETS, EMPLOYEE_SOURCE, UNMAPPED_SOURCE, canAdd,
+    SHEETS, EMPLOYEE_SOURCE, UNMAPPED_SOURCE,
   } = useServerData(loadLeadsPage, sp);
   // When the filters are cleared (✕ Clear), draw the filter bar afresh so every field shows empty again.
   const [wasFiltered, setWasFiltered] = useState(filtered);
@@ -73,11 +76,6 @@ function Body({ searchParams }: { searchParams: SP }) {
         ))}
       </div>
       <div className="flex shrink-0 items-start gap-2">
-          {canAdd && (
-            <Link href="/leads/add" className="btn" title="Add one lead by hand, e.g. from a field executive, with its appointment">
-              + Add lead
-            </Link>
-          )}
           {/* The two Google Sheets, rebuilt from the CRM in their own layout (every lead, all states). */}
           {(Object.keys(SHEETS) as (keyof typeof SHEETS)[]).map((k) => (
             <SheetDownloadButton

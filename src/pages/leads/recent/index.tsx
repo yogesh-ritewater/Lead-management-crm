@@ -1,23 +1,21 @@
-// Leads → Full breakdown: every lead called in the last 5 days, in the RS Maha Leads (RC Lead Tracker) layout.
+// Leads: a light page — the leads called in the last 5 days, in the RS Maha Leads (RC Lead Tracker) layout.
+// Everything else (tabs, filters, downloads) is on "Full breakdown" (/leads/unassigned).
 import { Link, useSearchObject, useServerData } from "@/router";
 import { Suspense } from "react";
 import { ScrollTable } from "@/components/scroll-table";
 import { PageTitle, n, tableWrap, tbodyCls, td, th, theadCls } from "@/components/ui";
 import { PageSkeleton } from "@/components/page-skeleton";
 import { formatDay } from "@/lib/day";
-import { LeadsSwitch } from "../leads-switch";
-import { loadBreakdownPage } from "./data";
+import { loadRecentLeads } from "./data";
 
-const TITLE = "Full breakdown · Rite Solar Lead CRM";
+const TITLE = "Leads · Rite Solar Lead CRM";
 type SP = { day?: string; tc?: string; page?: string };
 
-export default function BreakdownPage() {
+export default function RecentLeadsPage() {
   const searchParams = useSearchObject<SP>();
   return (
     <main className="mx-auto w-full max-w-7xl px-6 pb-6">
       <title>{TITLE}</title>
-      <PageTitle title="Leads" />
-      <LeadsSwitch on="breakdown" />
       <Suspense fallback={<PageSkeleton />}>
         <Body searchParams={searchParams} />
       </Suspense>
@@ -30,19 +28,28 @@ const WIDE: Record<string, string> = { "Consumer Name": "min-w-44", Address: "mi
 
 function Body({ searchParams }: { searchParams: SP }) {
   const sp = searchParams;
-  const d = useServerData(loadBreakdownPage, sp);
+  const d = useServerData(loadRecentLeads, sp);
   const qs = (o: Record<string, string | number | null | undefined>) => {
     const p = new URLSearchParams();
     for (const [k, v] of Object.entries({ day: d.day, tc: d.tc, ...o })) if (v != null && v !== "") p.set(k, String(v));
-    return `/leads/breakdown${p.size ? `?${p}` : ""}`;
+    return `/leads${p.size ? `?${p}` : ""}`;
   };
 
   return (
-    <div className="mt-4 space-y-4">
-      <p className="text-sm text-zinc-600">
-        Leads called from {formatDay(d.from)} to {formatDay(d.to)} (in the app, or on the sheet before 15 Dec), as the RC Lead Tracker
-        sheet shows them. A lead called on several days is listed once, on its latest call. <b>{n(d.total)}</b> leads.
-      </p>
+    <div className="space-y-4">
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <PageTitle title="Leads" sub={`Called in the last 5 days · ${n(d.total)} leads, as in the RC Lead Tracker sheet`} />
+        <div className="flex gap-2">
+          {d.canAdd && (
+            <Link href="/leads/add" className="btn-ghost">
+              + Add lead
+            </Link>
+          )}
+          <Link href="/leads/unassigned" className="btn">
+            Full breakdown →
+          </Link>
+        </div>
+      </div>
 
       {/* Day-wise: click a day to see only its calls. */}
       <div className="flex flex-wrap items-center gap-2 text-sm">
@@ -54,7 +61,7 @@ function Body({ searchParams }: { searchParams: SP }) {
             {formatDay(x.day)} ({n(x.count)})
           </Link>
         ))}
-        <form method="get" action="/leads/breakdown" className="ml-auto flex items-center gap-2">
+        <form method="get" action="/leads" className="ml-auto flex items-center gap-2">
           {d.day && <input type="hidden" name="day" value={d.day} />}
           <select name="tc" defaultValue={d.tc ?? ""} className="field" onChange={(e) => e.currentTarget.form?.requestSubmit()}>
             <option value="">All telecallers</option>

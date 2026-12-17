@@ -14,8 +14,8 @@ const shift = (day: string, n: number) => {
   return d.toISOString().slice(0, 10);
 };
 
-export async function loadBreakdownPage(sp: { day?: string; tc?: string; page?: string }) {
-  await requireUser("manager", "admin");
+export async function loadRecentLeads(sp: { day?: string; tc?: string; page?: string }) {
+  const me = await requireUser("manager", "admin");
   const to = istDate();
   const from = shift(to, -(DAYS - 1));
   const all = await calledTrackerRows(from, to, await inState());
@@ -28,6 +28,7 @@ export async function loadBreakdownPage(sp: { day?: string; tc?: string; page?: 
   const pages = Math.max(1, Math.ceil(shown.length / PAGE));
   const page = Math.min(pages, Math.max(1, Number(sp.page) || 1));
   return {
+    canAdd: me.role === "admin",
     head: TRACKER_HEAD,
     from,
     to,

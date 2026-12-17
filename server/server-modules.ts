@@ -28,8 +28,8 @@ import * as m25 from "../src/pages/lead/actions";
 import * as m26 from "../src/pages/lead/data";
 import * as m27 from "../src/pages/leads/add/actions";
 import * as m28 from "../src/pages/leads/add/data";
-import * as m29 from "../src/pages/leads/breakdown/data";
-import * as m30 from "../src/pages/leads/data";
+import * as m29 from "../src/pages/leads/data";
+import * as m30 from "../src/pages/leads/recent/data";
 import * as m31 from "../src/pages/login/actions";
 import * as m32 from "../src/pages/master-sheet/actions";
 import * as m33 from "../src/pages/master-sheet/data";
@@ -69,8 +69,8 @@ export const serverModules = new Map<string, Record<string, unknown>>([
   ["pages/lead/data.ts", m26],
   ["pages/leads/add/actions.ts", m27],
   ["pages/leads/add/data.ts", m28],
-  ["pages/leads/breakdown/data.ts", m29],
-  ["pages/leads/data.ts", m30],
+  ["pages/leads/data.ts", m29],
+  ["pages/leads/recent/data.ts", m30],
   ["pages/login/actions.ts", m31],
   ["pages/master-sheet/actions.ts", m32],
   ["pages/master-sheet/data.ts", m33],

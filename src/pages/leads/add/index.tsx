@@ -170,7 +170,7 @@ function Body() {
           <button disabled={busy} className="btn">
             {busy ? "Saving…" : "Save lead"}
           </button>
-          <Link href="/leads/unassigned" className="btn-ghost">
+          <Link href="/leads" className="btn-ghost">
             Back to leads
           </Link>
         </div>
