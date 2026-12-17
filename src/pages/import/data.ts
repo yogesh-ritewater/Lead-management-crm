@@ -41,7 +41,7 @@ export async function loadRecentImports() {
   const inCrm = new Map<number, number>();
   if (rows.length) {
     const r = await db.execute<{ id: number; n: number }>(sql`
-      select i.id, count(e.id)::int as n from imports i join lead_events e on ${alreadyInCrm}
+      select i.id, count(distinct e.lead_id)::int as n from imports i join lead_events e on ${alreadyInCrm}
       where i.id in (${sql.join(rows.map((x) => sql`${x.id}`), sql`, `)}) group by i.id`);
     for (const x of r.rows) inCrm.set(Number(x.id), Number(x.n));
   }
@@ -50,10 +50,11 @@ export async function loadRecentImports() {
 
 /**
  * A batch's numbers that were already in the CRM. The import writes "Appeared again in <file> on <date>" on each
- * such lead at upload time; that note (same file, within half an hour of the upload) ties the lead to the batch.
+ * such lead in the same transaction as the batch row, so the note's time equals the batch's upload time exactly.
+ * (Uploading the same file twice makes two batches with different times, so neither picks up the other's notes.)
  */
-const alreadyInCrm = sql`e.type = 'reappeared' and starts_with(e.new_value, 'Appeared again in ' || i.file_name || ' on ')
-  and e.at >= i.uploaded_at - interval '2 minutes' and e.at <= i.uploaded_at + interval '30 minutes'`;
+const alreadyInCrm = sql`e.type = 'reappeared' and e.at = i.uploaded_at
+  and starts_with(e.new_value, 'Appeared again in ' || i.file_name || ' on ')`;
 
 export async function loadImportDuplicates(importId: number) {
   await requireUser("manager", "admin");

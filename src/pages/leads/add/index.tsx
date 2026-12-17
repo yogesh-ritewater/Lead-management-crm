@@ -144,7 +144,7 @@ function Body() {
             <>
               <label className={`${label} w-48`}>
                 Appointment date *
-                <input name="apptDate" type="date" required defaultValue={d.today} className={field} />
+                <input name="apptDate" type="date" required defaultValue={d.today} min={d.today} className={field} />
               </label>
               <label className={`${label} w-48`}>
                 Time slot *

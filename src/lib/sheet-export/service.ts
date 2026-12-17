@@ -12,7 +12,7 @@
 // Whole sheets: the state picked in the top bar does not narrow them.
 import { PassThrough } from "node:stream";
 import ExcelJS from "exceljs";
-import { and, asc, eq, gte, inArray, like, lte, ne, or, sql, type SQL } from "drizzle-orm";
+import { and, asc, eq, gte, like, lte, ne, or, sql, type SQL } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import { appointments, calls, db, districts, leadEvents, leads, states, users } from "@/db";
 import { istDate, istDayEnd, istDayStart } from "@/lib/day";
@@ -114,6 +114,9 @@ function shortRow(l: Lead, x: Extra, sno: number): (string | number)[] {
 }
 
 // ---------- reading the CRM ----------
+/** Lead ids as one Postgres int[] parameter (a list of single parameters breaks past ~65k ids). */
+const intArray = (ids: number[]) => sql`${`{${ids.join(",")}}`}::int[]`;
+
 async function readLeads(where?: SQL) {
   const caller = alias(users, "caller");
   const list: Lead[] = await db
@@ -138,7 +141,7 @@ async function readLeads(where?: SQL) {
   // A narrowed read (the Leads page breakdown) only looks up the extras of its own leads.
   if (where && list.length === 0) return { list, extra };
   const ids = where ? list.map((l) => l.id) : null;
-  const only = (col: typeof calls.leadId | typeof leadEvents.leadId | typeof appointments.leadId) => (ids ? sql` and ${inArray(col, ids)}` : sql``);
+  const only = (col: typeof calls.leadId | typeof leadEvents.leadId | typeof appointments.leadId) => (ids ? sql` and ${col} = any(${intArray(ids)})` : sql``);
 
   // Latest remark written in the app.
   const appRem = await db.execute<{ lead_id: number; remarks: string }>(sql`
@@ -150,7 +153,7 @@ async function readLeads(where?: SQL) {
   const notes = await db
     .selectDistinctOn([leadEvents.leadId], { leadId: leadEvents.leadId, v: leadEvents.newValue })
     .from(leadEvents)
-    .where(and(like(leadEvents.newValue, "From the Google Sheet:%"), ids ? inArray(leadEvents.leadId, ids) : undefined))
+    .where(and(like(leadEvents.newValue, "From the Google Sheet:%"), ids ? sql`${leadEvents.leadId} = any(${intArray(ids)})` : undefined))
     .orderBy(leadEvents.leadId, sql`${leadEvents.at} desc`);
   for (const n of notes) {
     const v = n.v ?? "";
@@ -164,7 +167,7 @@ async function readLeads(where?: SQL) {
   const appts = await db
     .selectDistinctOn([appointments.leadId], { leadId: appointments.leadId, date: appointments.apptDate, slot: appointments.timeSlot, status: appointments.status })
     .from(appointments)
-    .where(and(ne(appointments.status, "cancelled"), ids ? inArray(appointments.leadId, ids) : undefined))
+    .where(and(ne(appointments.status, "cancelled"), ids ? sql`${appointments.leadId} = any(${intArray(ids)})` : undefined))
     .orderBy(appointments.leadId, sql`${appointments.id} desc`);
   for (const a of appts) get(a.leadId).appt = { date: a.date, slot: /1899/.test(a.slot) ? "" : a.slot, status: a.status };
 

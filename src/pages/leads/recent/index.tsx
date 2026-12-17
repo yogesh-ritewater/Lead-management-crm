@@ -50,7 +50,8 @@ function Body({ searchParams }: { searchParams: SP }) {
   const qs = (o: Record<string, string | number | null | undefined>) => {
     const p = new URLSearchParams();
     for (const [k, v] of Object.entries({ day: d.day, tc: d.tc, kind: d.kind, ...o })) if (v != null && v !== "") p.set(k, String(v));
-    return `/leads${p.size ? `?${p}` : ""}`;
+    const q = p.toString();
+    return `/leads${q ? `?${q}` : ""}`;
   };
 
   return (

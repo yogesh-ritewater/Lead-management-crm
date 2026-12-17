@@ -1,5 +1,5 @@
 // Appointments booked on a day by the telecallers, and the same list in the SolarOps tasks template.
-import { and, asc, gte, lt, sql } from "drizzle-orm";
+import { and, asc, gte, lt, ne, sql } from "drizzle-orm";
 import Papa from "papaparse";
 import { appointments, db, districts, leads, states } from "@/db";
 import { eq } from "drizzle-orm";
@@ -47,7 +47,8 @@ export async function bookedOn(day: string) {
     .innerJoin(leads, eq(leads.id, appointments.leadId))
     .leftJoin(districts, eq(districts.id, leads.districtId))
     .leftJoin(states, eq(states.id, leads.stateId))
-    .where(and(gte(appointments.createdAt, istDayStart(day)), lt(appointments.createdAt, istDayEnd(day)), await inState()))
+    // A visit cancelled since is left out, so SolarOps never gets a task for it.
+    .where(and(gte(appointments.createdAt, istDayStart(day)), lt(appointments.createdAt, istDayEnd(day)), ne(appointments.status, "cancelled"), await inState()))
     .orderBy(asc(appointments.apptDate), asc(appointments.createdAt));
 }
 
