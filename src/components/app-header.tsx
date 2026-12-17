@@ -11,7 +11,10 @@ const ROLE_LABEL = { admin: "Admin", manager: "Calling Manager", telecaller: "Te
 
 /** Top bar with the menu for the signed-in user's role. Drawn once by src/layouts/app-layout.tsx, inside <Suspense>. */
 export function AppHeader() {
-  const { me, states, stateId } = useServerData(loadHeader);
+  const data = useServerData(loadHeader);
+  // Signed out (the app is on its way to the login page): no bar, rather than an error screen.
+  if (!data) return null;
+  const { me, states, stateId } = data;
   const links =
     me.role === "telecaller"
       ? [
