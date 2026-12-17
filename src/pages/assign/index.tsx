@@ -1,10 +1,8 @@
 import { Link, useSearchObject, useServerData } from "@/router";
-import { Suspense } from "react";
 import { Alert, PageTitle } from "@/components/ui";
 import { rangeLabel } from "@/lib/assign/rules";
 import { formatDay } from "@/lib/day";
 import { AssignTable } from "./assign-table";
-import { PageSkeleton } from "@/components/page-skeleton";
 import { loadAssignPage } from "./data";
 
 const TITLE = "Assign today · Rite Solar Lead CRM";
@@ -16,9 +14,9 @@ export default function AssignPage() {
   return (
     <main className="mx-auto w-full max-w-7xl px-6 pb-6">
       <title>{TITLE}</title>
-      <Suspense fallback={<PageSkeleton />}>
+      <>
         <AssignBody searchParams={searchParams} />
-      </Suspense>
+      </>
     </main>
   );
 }

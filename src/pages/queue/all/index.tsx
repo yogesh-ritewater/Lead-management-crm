@@ -1,10 +1,8 @@
 import { Link, useSearchObject, useServerData } from "@/router";
-import { Suspense } from "react";
 import { Alert, n } from "@/components/ui";
 import { formatDay } from "@/lib/day";
 import { Fig, LeadTable, Sep } from "../parts";
 import { DateFields } from "./date-fields";
-import { PageSkeleton } from "@/components/page-skeleton";
 import { loadAllMyLeadsPage } from "./data";
 
 const TITLE = "All my leads · Rite Solar Lead CRM";
@@ -17,9 +15,9 @@ export default function AllMyLeadsPage() {
   return (
     <main className="mx-auto w-full max-w-7xl px-6 pb-6">
       <title>{TITLE}</title>
-      <Suspense fallback={<PageSkeleton />}>
+      <>
         <Body searchParams={searchParams} />
-      </Suspense>
+      </>
     </main>
   );
 }

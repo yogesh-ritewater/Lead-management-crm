@@ -1,8 +1,6 @@
 import { Link, useSearchObject, useServerData } from "@/router";
-import { Suspense } from "react";
 import { PageTitle, n, tableWrap, tbodyCls, td, th, theadCls } from "@/components/ui";
 import { formatDay } from "@/lib/day";
-import { PageSkeleton } from "@/components/page-skeleton";
 import { loadAssignedPage } from "./data";
 
 const TITLE = "Assigned leads · Rite Solar Lead CRM";
@@ -16,9 +14,9 @@ export default function AssignedPage() {
   return (
     <main className="mx-auto w-full max-w-7xl px-6 pb-6">
       <title>{TITLE}</title>
-      <Suspense fallback={<PageSkeleton />}>
+      <>
         <Body searchParams={searchParams} />
-      </Suspense>
+      </>
     </main>
   );
 }

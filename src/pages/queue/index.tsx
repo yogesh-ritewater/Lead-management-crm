@@ -1,10 +1,8 @@
 import { Link, useSearchObject, useServerData } from "@/router";
-import { Suspense } from "react";
 import { n } from "@/components/ui";
 import { formatDay } from "@/lib/day";
 import { Fig, LeadTable, Sep } from "./parts";
 import { DayNote } from "./day-note";
-import { PageSkeleton } from "@/components/page-skeleton";
 import { loadQueuePage } from "./data";
 
 const TITLE = "Queue · Rite Solar Lead CRM";
@@ -17,9 +15,9 @@ export default function QueuePage() {
   return (
     <main className="mx-auto w-full max-w-7xl px-6 pb-6">
       <title>{TITLE}</title>
-      <Suspense fallback={<PageSkeleton />}>
+      <>
         <Body searchParams={searchParams} />
-      </Suspense>
+      </>
     </main>
   );
 }

@@ -1,10 +1,8 @@
 import { Link, useServerData } from "@/router";
 import { ImportGap } from "./import-dupes";
-import { Suspense } from "react";
 import { PageTitle } from "@/components/ui";
 import { ImportForm } from "./import-form";
 import { SyncButton } from "./sync-button";
-import { PageSkeleton } from "@/components/page-skeleton";
 import { loadImportPage, loadRecentImports } from "./data";
 
 const TITLE = "Import leads · Rite Solar Lead CRM";
@@ -14,9 +12,9 @@ export default function ImportPage() {
     <main className="mx-auto w-full max-w-6xl px-6 pb-6">
       <title>{TITLE}</title>
       <PageTitle title="Import leads" />
-      <Suspense fallback={<PageSkeleton />}>
+      <>
         <ImportBody />
-      </Suspense>
+      </>
     </main>
   );
 }

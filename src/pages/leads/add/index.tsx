@@ -1,8 +1,7 @@
 // Admin: add one lead by hand, e.g. one a field executive (FE) brings in, with the appointment the FE fixed.
 import { Link, useServerData } from "@/router";
-import { Suspense, useActionState, useState } from "react";
+import { useActionState, useState } from "react";
 import { Alert, PageTitle } from "@/components/ui";
-import { PageSkeleton } from "@/components/page-skeleton";
 import { addLeadAction } from "./actions";
 import { loadAddLeadPage } from "./data";
 
@@ -15,9 +14,9 @@ export default function AddLeadPage() {
     <main className="mx-auto w-full max-w-7xl px-6 pb-10">
       <title>{TITLE}</title>
       <PageTitle title="Add a lead" sub="One lead typed in by hand, e.g. from a field executive. Tick the appointment box if the visit is already fixed." />
-      <Suspense fallback={<PageSkeleton />}>
+      <>
         <Body />
-      </Suspense>
+      </>
     </main>
   );
 }

@@ -13,7 +13,40 @@ export class NotFoundError extends Error {
 /** Server functions whose name starts with these only read, so calling them doesn't refresh the page data. */
 const READ_ONLY = /^(load|ping)/;
 
+/** How many server calls are in flight: the top loading bar (src/components/top-progress.tsx) shows while > 0. */
+let inFlight = 0;
+const listeners = new Set<() => void>();
+const changed = (d: number) => {
+  inFlight += d;
+  for (const l of listeners) l();
+};
+export const busy = {
+  subscribe: (l: () => void) => (listeners.add(l), () => void listeners.delete(l)),
+  count: () => inFlight,
+};
+
+/** Background loads (a page fetched ahead) don't show the bar: see quietly(). */
+let quiet = 0;
+export function quietly<T>(fn: () => Promise<T>): Promise<T> {
+  quiet++;
+  try {
+    return fn(); // the server call starts in this same tick, so it sees quiet > 0
+  } finally {
+    quiet--;
+  }
+}
+
 async function callServer(id: string, args: unknown[]): Promise<unknown> {
+  if (quiet) return callServerNow(id, args);
+  changed(1);
+  try {
+    return await callServerNow(id, args);
+  } finally {
+    changed(-1);
+  }
+}
+
+async function callServerNow(id: string, args: unknown[]): Promise<unknown> {
   let body: BodyInit;
   const headers: Record<string, string> = {};
   if (args.some((a) => a instanceof FormData)) {

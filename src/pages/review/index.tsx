@@ -1,11 +1,9 @@
 import { Link, useSearchObject, useServerData } from "@/router";
-import { Suspense } from "react";
 import { BulkDeleteBar, RowCheck } from "@/components/bulk-delete";
 import { ScrollTable } from "@/components/scroll-table";
 import { PageTitle, n, tableWrap, tbodyCls, td, th, theadCls } from "@/components/ui";
 import { formatDay, istDate } from "@/lib/day";
 import { MarkDuplicate, ScheduleForm } from "./forms";
-import { PageSkeleton } from "@/components/page-skeleton";
 import { loadReviewPage } from "./data";
 
 const TITLE = "Sheet leads to sort out · Rite Solar Lead CRM";
@@ -19,9 +17,9 @@ export default function ReviewPage() {
     <main className="mx-auto w-full max-w-7xl px-6 pb-6">
       <title>{TITLE}</title>
       <PageTitle title="Sheet leads to sort out" sub="Copied from the Google Sheet as written. Each needs a decision before the team can work on it." />
-      <Suspense fallback={<PageSkeleton />}>
+      <>
         <Body searchParams={searchParams} />
-      </Suspense>
+      </>
     </main>
   );
 }

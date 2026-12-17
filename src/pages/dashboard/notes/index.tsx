@@ -1,8 +1,7 @@
 // Daily notes: what each telecaller wrote, 10 days at a time, latest day first. Manager and admin only.
 import { Link, useSearchObject, useServerData } from "@/router";
-import { Fragment, Suspense } from "react";
+import { Fragment } from "react";
 import { PageTitle, tableWrap, tbodyCls, td, th, theadCls } from "@/components/ui";
-import { PageSkeleton } from "@/components/page-skeleton";
 import { formatDay } from "@/lib/day";
 import { loadNotesPage } from "./data";
 
@@ -16,9 +15,9 @@ export default function NotesPage() {
   return (
     <main className="mx-auto w-full max-w-5xl px-6 pb-6">
       <title>{TITLE}</title>
-      <Suspense fallback={<PageSkeleton />}>
+      <>
         <Body searchParams={searchParams} />
-      </Suspense>
+      </>
     </main>
   );
 }

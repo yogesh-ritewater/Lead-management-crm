@@ -9,6 +9,7 @@ import {
   useSearchParams as useRRSearchParams,
 } from "react-router";
 import { queryClient } from "./client";
+import { quietly } from "./rpc";
 
 export { NotFoundError } from "./rpc";
 
@@ -50,7 +51,8 @@ export function useServerData<A extends unknown[], R>(load: (...args: A) => Prom
 
 /** Loads a page's data in the background (nothing shown), so opening that page later is instant. */
 export function prefetchServerData<A extends unknown[], R>(load: (...args: A) => Promise<R>, ...args: A) {
-  void queryClient.prefetchQuery(serverQuery(load, args));
+  const q = serverQuery(load, args);
+  void queryClient.prefetchQuery({ ...q, queryFn: () => quietly(q.queryFn) });
 }
 
 function serverQuery<A extends unknown[], R>(load: (...args: A) => Promise<R>, args: A) {

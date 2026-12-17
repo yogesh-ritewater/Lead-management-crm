@@ -1,8 +1,6 @@
 // Appointments: booked today, or in the last 5 days (by day), with the SolarOps tasks template download.
 import { Link, useSearchObject, useServerData } from "@/router";
-import { Suspense } from "react";
-import { PageTitle, tableWrap, tbodyCls, td, th, theadCls } from "@/components/ui";
-import { PageSkeleton } from "@/components/page-skeleton";
+import { PageTitle, TabCount, tableWrap, tbodyCls, td, th, theadCls } from "@/components/ui";
 import { formatDay } from "@/lib/day";
 import { loadBookedPage } from "./data";
 
@@ -15,9 +13,9 @@ export default function BookedPage() {
   return (
     <main className="mx-auto w-full max-w-7xl px-6 pb-6">
       <title>{TITLE}</title>
-      <Suspense fallback={<PageSkeleton />}>
+      <>
         <Body searchParams={searchParams} />
-      </Suspense>
+      </>
     </main>
   );
 }
@@ -52,10 +50,10 @@ function Body({ searchParams }: { searchParams: SP }) {
       <div className="mt-4 flex flex-wrap items-center gap-3">
         <div className="tabs">
           <Link href="/appointments/booked" className={`tab ${recent ? "" : "tab-on"}`}>
-            Booked today ({todayCount})
+            Booked today <TabCount n={todayCount} on={!recent} />
           </Link>
           <Link href="/appointments/booked?tab=recent" className={`tab ${recent ? "tab-on" : ""}`}>
-            Last 5 days ({recentCount})
+            Last 5 days <TabCount n={recentCount} on={recent} />
           </Link>
         </div>
         <a
@@ -68,13 +66,13 @@ function Body({ searchParams }: { searchParams: SP }) {
       </div>
 
       {recent && (
-        <div className="mt-3 flex flex-wrap items-center gap-2 text-sm">
+        <div className="tabs mt-3">
           <Link href="/appointments/booked?tab=recent" className={`tab ${day ? "" : "tab-on"}`}>
-            All 5 days ({recentCount})
+            All 5 days <TabCount n={recentCount} on={!day} />
           </Link>
           {days.map((d) => (
             <Link key={d.day} href={`/appointments/booked?tab=recent&day=${d.day}`} className={`tab ${day === d.day ? "tab-on" : ""}`}>
-              {formatDay(d.day)} ({d.n})
+              {formatDay(d.day)} <TabCount n={d.n} on={day === d.day} />
             </Link>
           ))}
         </div>

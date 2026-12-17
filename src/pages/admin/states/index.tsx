@@ -1,8 +1,6 @@
 import { Link, useSearchObject, useServerData } from "@/router";
-import { Suspense } from "react";
 import { PageTitle, tableWrap, tbodyCls, th, theadCls } from "@/components/ui";
 import { AddDistrictsForm, AddStateForm, DistrictRow, StateToggle } from "./forms";
-import { PageSkeleton } from "@/components/page-skeleton";
 import { loadStatesPage } from "./data";
 
 const TITLE = "States · Rite Solar Lead CRM";
@@ -14,9 +12,9 @@ export default function StatesPage() {
   return (
     <main className="mx-auto w-full max-w-7xl px-6 pb-6">
       <title>{TITLE}</title>
-      <Suspense fallback={<PageSkeleton />}>
+      <>
         <Body searchParams={searchParams} />
-      </Suspense>
+      </>
     </main>
   );
 }
@@ -30,7 +28,7 @@ function Body({ searchParams }: { searchParams: SP }) {
   return (
     <>
       <PageTitle title="States and districts" sub="Every lead belongs to a state. The state picker in the top bar shows one state at a time." />
-      <div className="mt-4 grid gap-4 lg:grid-cols-[22rem_1fr]">
+      <div className="mt-4 grid gap-4 lg:grid-cols-[22rem_1fr] max-lg:[&>*]:min-w-0">
         <div className="space-y-4">
           <section className={card}>
             <h2 className="mb-2 font-semibold">States</h2>

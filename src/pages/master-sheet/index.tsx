@@ -1,8 +1,6 @@
 import { useServerData } from "@/router";
-import { Suspense } from "react";
 import { PageTitle } from "@/components/ui";
 import { MasterSheetForm } from "./master-sheet-form";
-import { PageSkeleton } from "@/components/page-skeleton";
 import { loadMasterSheetPage } from "./data";
 
 const TITLE = "Master sheet · Rite Solar Lead CRM";
@@ -20,9 +18,9 @@ export default function MasterSheetPage() {
           </>
         }
       />
-      <Suspense fallback={<PageSkeleton />}>
+      <>
         <Body />
-      </Suspense>
+      </>
     </main>
   );
 }

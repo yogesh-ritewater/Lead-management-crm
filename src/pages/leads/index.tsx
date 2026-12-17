@@ -1,10 +1,9 @@
 import { Link, useSearchObject, useServerData } from "@/router";
-import { Suspense, useState } from "react";
+import { useState } from "react";
 import { BulkDeleteBar, RowCheck } from "@/components/bulk-delete";
 import { ScrollTable } from "@/components/scroll-table";
 import { PageTitle, n, tableWrap, tbodyCls, td, th, theadCls } from "@/components/ui";
 import { formatDay } from "@/lib/day";
-import { PageSkeleton } from "@/components/page-skeleton";
 import { AutoForm } from "./auto-form";
 import { SearchBox } from "./search-box";
 import { SheetDownloadButton } from "./sheet-download-button";
@@ -29,9 +28,9 @@ export default function LeadsPage() {
           ← Back to Leads
         </Link>
       </div>
-      <Suspense fallback={<PageSkeleton />}>
+      <>
         <Body searchParams={searchParams} />
-      </Suspense>
+      </>
     </main>
   );
 }

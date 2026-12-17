@@ -1,6 +1,7 @@
 import { Suspense } from "react";
 import { AppHeader } from "@/components/app-header";
-import { HeaderSkeleton } from "@/components/page-skeleton";
+import { HeaderSkeleton, PageSkeleton } from "@/components/page-skeleton";
+import { TopProgress } from "@/components/top-progress";
 import { GetForms } from "@/components/get-forms";
 
 /**
@@ -11,10 +12,22 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
   return (
     <>
       <GetForms />
+      <TopProgress />
       <Suspense fallback={<HeaderSkeleton />}>
         <AppHeader />
       </Suspense>
-      {children}
+      {/* One loading area for every page. Page changes run as transitions, so once a page is on screen it stays
+          there (with the top bar running) until the next page's data is ready: the spinner only shows on the very
+          first load, never between clicks. */}
+      <Suspense
+        fallback={
+          <main className="mx-auto w-full max-w-7xl px-6 pb-6">
+            <PageSkeleton />
+          </main>
+        }
+      >
+        {children}
+      </Suspense>
     </>
   );
 }

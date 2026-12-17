@@ -1,9 +1,7 @@
 import { Link, useParams, useServerData } from "@/router";
-import { Suspense } from "react";
 import { n, pct, tableWrap, tbodyCls, td, th, theadCls } from "@/components/ui";
 import { formatDay } from "@/lib/day";
 import { ReportForm } from "../forms";
-import { PageSkeleton } from "@/components/page-skeleton";
 import { loadBatchPage } from "./data";
 
 const TITLE = "Batch · Rite Solar Lead CRM";
@@ -15,9 +13,9 @@ export default function BatchPage() {
   return (
     <main className="mx-auto w-full max-w-7xl px-6 pb-6">
       <title>{TITLE}</title>
-      <Suspense fallback={<PageSkeleton />}>
+      <>
         <Body params={params} />
-      </Suspense>
+      </>
     </main>
   );
 }

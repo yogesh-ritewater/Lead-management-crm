@@ -1,7 +1,5 @@
 import { Link, useSearchObject, useServerData } from "@/router";
-import { Suspense } from "react";
 import { AutoForm } from "@/pages/leads/auto-form";
-import { PageSkeleton } from "@/components/page-skeleton";
 import { n, PageTitle } from "@/components/ui";
 import type { LogRow } from "@/lib/admin/log";
 import { formatDay } from "@/lib/day";
@@ -17,9 +15,9 @@ export default function LogPage() {
   return (
     <main className="mx-auto w-full max-w-7xl px-6 pb-6">
       <title>{TITLE}</title>
-      <Suspense fallback={<PageSkeleton />}>
+      <>
         <Body searchParams={searchParams} />
-      </Suspense>
+      </>
     </main>
   );
 }

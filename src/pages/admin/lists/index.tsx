@@ -1,8 +1,6 @@
 import { useServerData } from "@/router";
-import { Suspense } from "react";
 import { PageTitle } from "@/components/ui";
 import { AddLookupForm, LookupToggle } from "../forms";
-import { PageSkeleton } from "@/components/page-skeleton";
 import { loadListsPage } from "./data";
 
 const TITLE = "Dropdown lists · Rite Solar Lead CRM";
@@ -11,9 +9,9 @@ export default function ListsPage() {
   return (
     <main className="mx-auto w-full max-w-7xl px-6 pb-6">
       <title>{TITLE}</title>
-      <Suspense fallback={<PageSkeleton />}>
+      <>
         <Body />
-      </Suspense>
+      </>
     </main>
   );
 }

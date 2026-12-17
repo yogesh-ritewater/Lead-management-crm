@@ -1,10 +1,8 @@
 // Leads: a light page — the leads called in the last 5 days, in the RS Maha Leads (RC Lead Tracker) layout.
 // Everything else (tabs, filters, downloads) is on "Full breakdown" (/leads/unassigned).
 import { Link, useSearchObject, useServerData } from "@/router";
-import { Suspense } from "react";
 import { ScrollTable } from "@/components/scroll-table";
-import { PageTitle, n, tableWrap, tbodyCls, td, th, theadCls } from "@/components/ui";
-import { PageSkeleton } from "@/components/page-skeleton";
+import { PageTitle, TabCount, n, tableWrap, tbodyCls, td, th, theadCls } from "@/components/ui";
 import { formatDay } from "@/lib/day";
 import { loadRecentLeads } from "./data";
 
@@ -16,9 +14,9 @@ export default function RecentLeadsPage() {
   return (
     <main className="mx-auto w-full max-w-7xl px-6 pb-6">
       <title>{TITLE}</title>
-      <Suspense fallback={<PageSkeleton />}>
+      <>
         <Body searchParams={searchParams} />
-      </Suspense>
+      </>
     </main>
   );
 }
@@ -44,6 +42,8 @@ function Badge({ kind, short, title }: { kind: keyof typeof BADGE; short?: boole
     </span>
   );
 }
+
+const DOT = { new: "bg-sky-500", called: "bg-amber-500", booked: "bg-green-600" } as const;
 
 function Body({ searchParams }: { searchParams: SP }) {
   const sp = searchParams;
@@ -71,20 +71,27 @@ function Body({ searchParams }: { searchParams: SP }) {
         </div>
       </div>
 
-      {/* What happened: added, called, appointment booked. Counts follow the other filters. */}
-      <div className="flex flex-wrap items-center gap-2 text-sm">
-        <Link href={qs({ kind: null, page: null })} className={`tab ${!d.kind ? "tab-on" : ""}`}>
-          Everything ({n(d.allKinds)})
-        </Link>
-        {d.kinds.map((k) => (
-          <Link key={k.kind} href={qs({ kind: k.kind, page: null })} className={`tab ${d.kind === k.kind ? "tab-on" : ""}`}>
-            <Badge kind={k.kind} /> <span className="ml-1">({n(k.count)})</span>
+      {/* Filters, in the same tab boxes as Appointments: what happened (with its badge colour as a dot), the day,
+          and the telecaller. Counts follow the other filters. */}
+      <div className="flex flex-wrap items-center gap-3">
+        <div className="tabs">
+          <Link href={qs({ kind: null, page: null })} className={`tab ${!d.kind ? "tab-on" : ""}`}>
+            Everything <TabCount n={d.allKinds} on={!d.kind} />
           </Link>
-        ))}
-        <form method="get" action="/leads" className="ml-auto flex items-center gap-2">
+          {d.kinds.map((k) => {
+            const on = d.kind === k.kind;
+            return (
+              <Link key={k.kind} href={qs({ kind: k.kind, page: null })} className={`tab inline-flex items-center gap-1.5 ${on ? "tab-on" : ""}`}>
+                <span className={`h-2 w-2 rounded-full ${DOT[k.kind]}`} aria-hidden />
+                {BADGE[k.kind].label} <TabCount n={k.count} on={on} />
+              </Link>
+            );
+          })}
+        </div>
+        <form method="get" action="/leads" className="ml-auto">
           {d.day && <input type="hidden" name="day" value={d.day} />}
           {d.kind && <input type="hidden" name="kind" value={d.kind} />}
-          <select key={d.tc ?? ""} name="tc" defaultValue={d.tc ?? ""} className="field" onChange={(e) => e.currentTarget.form?.requestSubmit()}>
+          <select key={d.tc ?? ""} name="tc" defaultValue={d.tc ?? ""} aria-label="Telecaller" className="field" onChange={(e) => e.currentTarget.form?.requestSubmit()}>
             <option value="">All telecallers</option>
             {d.tcs.map((t) => (
               <option key={t} value={t}>
@@ -96,13 +103,13 @@ function Body({ searchParams }: { searchParams: SP }) {
       </div>
 
       {/* Day-wise: a lead shows under the day of its latest activity. */}
-      <div className="flex flex-wrap items-center gap-2 text-sm">
+      <div className="tabs">
         <Link href={qs({ day: null, page: null })} className={`tab ${!d.day ? "tab-on" : ""}`}>
-          All 5 days ({n(d.allDays)})
+          All 5 days <TabCount n={d.allDays} on={!d.day} />
         </Link>
         {d.days.map((x) => (
           <Link key={x.day} href={qs({ day: x.day, page: null })} className={`tab ${d.day === x.day ? "tab-on" : ""}`}>
-            {formatDay(x.day)} ({n(x.count)})
+            {formatDay(x.day)} <TabCount n={x.count} on={d.day === x.day} />
           </Link>
         ))}
       </div>

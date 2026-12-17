@@ -80,3 +80,12 @@ export const n = (v: number) => v.toLocaleString("en-IN");
 
 /** Share as a percentage: "4.5%", or "0.35%" below 10%. */
 export const pct = (a: number, b: number) => (b ? `${((a / b) * 100).toFixed(a / b < 0.1 ? 2 : 1)}%` : "—");
+
+/** The count on a filter tab (.tab): a soft pill, white on the chosen tab. */
+export function TabCount({ n: c, on }: { n: number; on: boolean }) {
+  return (
+    <span className={`ml-1 rounded-full px-1.5 text-xs tabular-nums ${on ? "bg-white/20 text-white" : "bg-zinc-100 text-zinc-500"}`}>
+      {n(c)}
+    </span>
+  );
+}

@@ -1,8 +1,6 @@
 import { Link, useSearchObject, useServerData } from "@/router";
-import { Suspense } from "react";
 import { Alert, n, PageTitle, tableWrap, th, theadCls } from "@/components/ui";
 import { saveCover } from "./actions";
-import { PageSkeleton } from "@/components/page-skeleton";
 import { loadDistrictsPage } from "./data";
 
 const TITLE = "Telecaller districts · Rite Solar Lead CRM";
@@ -14,9 +12,9 @@ export default function DistrictsPage() {
   return (
     <main className="mx-auto w-full max-w-7xl px-6 pb-6">
       <title>{TITLE}</title>
-      <Suspense fallback={<PageSkeleton />}>
+      <>
         <Body searchParams={searchParams} />
-      </Suspense>
+      </>
     </main>
   );
 }

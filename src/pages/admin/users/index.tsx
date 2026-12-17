@@ -1,8 +1,6 @@
 import { useServerData } from "@/router";
-import { Suspense } from "react";
 import { PageTitle, n, tableWrap, tbodyCls, td, th, theadCls } from "@/components/ui";
 import { AddUserButton, UserControls } from "../forms";
-import { PageSkeleton } from "@/components/page-skeleton";
 import { loadUsersPage } from "./data";
 
 const TITLE = "Users · Rite Solar Lead CRM";
@@ -11,9 +9,9 @@ export default function UsersPage() {
   return (
     <main className="mx-auto w-full max-w-7xl px-6 pb-6">
       <title>{TITLE}</title>
-      <Suspense fallback={<PageSkeleton />}>
+      <>
         <Body />
-      </Suspense>
+      </>
     </main>
   );
 }
