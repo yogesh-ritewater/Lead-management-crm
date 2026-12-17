@@ -36,6 +36,8 @@ export async function bookedOn(day: string) {
       status: appointments.status,
       state: states.name,
       district: districts.name,
+      source: leads.leadSource,
+      sourceEmployee: leads.sourceEmployee,
       telecaller: sql<string | null>`(select u.name from users u where u.id = ${appointments.bookedBy})`,
       bookedAt: appointments.createdAt,
       remarks: sql<string | null>`(select c.remarks from calls c where c.lead_id = ${leads.id}
@@ -60,6 +62,7 @@ export function taskRow(r: BookedRow): Record<(typeof TASK_COLUMNS)[number], str
     r.remarks && `Remarks: ${r.remarks}`,
     `CRM lead #${r.leadId}`,
   ].filter(Boolean);
+  const isCp = /^cp$/i.test(r.source?.trim() ?? "") && !!r.sourceEmployee?.trim();
   return {
     title: `Site visit - ${r.name?.trim() || r.mobile || `Lead ${r.leadId}`}`,
     description: parts.join(" · "),
@@ -68,9 +71,11 @@ export function taskRow(r: BookedRow): Record<(typeof TASK_COLUMNS)[number], str
     dueDate: r.apptDate, // YYYY-MM-DD, as in the template
     state: r.state ?? "",
     district: r.district ?? "",
-    leadSource: "Employee", // booked by a Rite Solar telecaller
-    leadSourceEmployeeName: r.telecaller ?? "",
-    leadSourceCpName: "",
+    // A channel partner's lead goes as CP with the partner's name; any other as Employee, with the FE / employee
+    // who brought the lead when the admin typed one in, else the telecaller who booked it.
+    leadSource: isCp ? "CP" : "Employee",
+    leadSourceEmployeeName: isCp ? "" : (r.sourceEmployee?.trim() || r.telecaller || ""),
+    leadSourceCpName: isCp ? (r.sourceEmployee?.trim() ?? "") : "",
     leadGeneratedByCode: "",
   };
 }

@@ -36,7 +36,7 @@ function Body({ searchParams }: { searchParams: SP }) {
   const {
     tab, page, status, from, to, closeness, filtered,
     unassignedCount, allCount, noNumberCount, total, rows, sources, dists, batchList, tcs,
-    SHEETS, EMPLOYEE_SOURCE, UNMAPPED_SOURCE,
+    SHEETS, EMPLOYEE_SOURCE, UNMAPPED_SOURCE, canAdd,
   } = useServerData(loadLeadsPage, sp);
   // When the filters are cleared (✕ Clear), draw the filter bar afresh so every field shows empty again.
   const [wasFiltered, setWasFiltered] = useState(filtered);
@@ -71,6 +71,11 @@ function Body({ searchParams }: { searchParams: SP }) {
         ))}
       </div>
       <div className="flex shrink-0 items-start gap-2">
+          {canAdd && (
+            <Link href="/leads/add" className="btn" title="Add one lead by hand, e.g. from a field executive, with its appointment">
+              + Add lead
+            </Link>
+          )}
           {/* The two Google Sheets, rebuilt from the CRM in their own layout (every lead, all states). */}
           {(Object.keys(SHEETS) as (keyof typeof SHEETS)[]).map((k) => (
             <SheetDownloadButton
