@@ -148,3 +148,11 @@ body {
 @media (prefers-reduced-motion: no-preference) {
   .fade-up { animation: fade-up 300ms ease-out both; }
 }
+
+/* Phones only (below Tailwind's md, 768px): pages use the screen's width; desktop and tablet are untouched. */
+@media (max-width: 767.98px) {
+  main {
+    padding-left: 0.75rem !important;
+    padding-right: 0.75rem !important;
+  }
+}
