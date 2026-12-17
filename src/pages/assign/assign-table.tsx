@@ -28,8 +28,8 @@ type Preview = Extract<PreviewResult, { kind: "preview" }>["lists"];
 const card =
   "overflow-x-auto border border-zinc-100 bg-white shadow-sm";
 const hcell =
-  "whitespace-nowrap px-3 py-2.5 text-left text-xs font-semibold uppercase tracking-wide text-zinc-600";
-const cell = "whitespace-nowrap px-3 py-2";
+  "px-2.5 py-2.5 text-left align-bottom text-xs font-semibold uppercase leading-snug tracking-wide text-zinc-600";
+const cell = "whitespace-nowrap px-2.5 py-2";
 const primary = "btn";
 
 export function AssignTable({
@@ -311,7 +311,7 @@ export function AssignTable({
                     </select>
                   </td>
                   <td
-                    className={`${cell} max-w-48 truncate`}
+                    className={`${cell} max-w-40 truncate`}
                     title={r.districts.join(", ") || undefined}
                   >
                     <Link
@@ -328,7 +328,7 @@ export function AssignTable({
                   <td className={`${cell} tabular-nums`}>{r.callsMade}</td>
                   <td className={cell}>
                     <div
-                      className="h-2 w-28 rounded-full bg-zinc-200"
+                      className="h-2 w-20 rounded-full bg-zinc-200"
                       title={`${pct}% of the daily target`}
                     >
                       <div
