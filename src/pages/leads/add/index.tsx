@@ -7,12 +7,12 @@ import { addLeadAction } from "./actions";
 import { loadAddLeadPage } from "./data";
 
 const TITLE = "Add lead · Rite Solar Lead CRM";
-const field = "mt-1 w-full rounded-md border border-zinc-300 px-3 py-2 text-sm dark:border-zinc-700 dark:bg-zinc-900";
+const field = "mt-1 w-full rounded-md border border-zinc-300 px-3 py-1.5 text-sm dark:border-zinc-700 dark:bg-zinc-900";
 const label = "block text-sm font-medium text-zinc-700";
 
 export default function AddLeadPage() {
   return (
-    <main className="mx-auto w-full max-w-3xl px-6 pb-10">
+    <main className="mx-auto w-full max-w-7xl px-6 pb-10">
       <title>{TITLE}</title>
       <PageTitle title="Add a lead" sub="One lead typed in by hand, e.g. from a field executive. Tick the appointment box if the visit is already fixed." />
       <Suspense fallback={<PageSkeleton />}>
@@ -61,8 +61,8 @@ function Body() {
         </Alert>
       )}
 
-      <form key={formKey} action={action} className="space-y-5 rounded-xl border border-zinc-200 bg-white p-5 shadow-sm">
-        <div className="grid gap-4 sm:grid-cols-2">
+      <form key={formKey} action={action} className="space-y-4 rounded-xl border border-zinc-200 bg-white p-5 shadow-sm">
+        <div className="grid gap-x-4 gap-y-3 sm:grid-cols-2 lg:grid-cols-4">
           <label className={label}>
             Customer name *
             <input name="name" required maxLength={120} className={field} />
@@ -129,24 +129,24 @@ function Body() {
             Bill amount ₹
             <input name="bill" inputMode="decimal" className={field} />
           </label>
-          <label className={`${label} sm:col-span-2`}>
+          <label className={`${label} sm:col-span-2 lg:col-span-4`}>
             Remarks
             <input name="remarks" maxLength={500} className={field} />
           </label>
         </div>
 
-        <div className="rounded-lg border border-green-200 bg-green-50/50 p-4">
-          <label className="flex items-center gap-2 text-sm font-medium">
+        <div className="flex flex-wrap items-end gap-x-4 gap-y-2 rounded-lg border border-green-200 bg-green-50/50 px-4 py-3">
+          <label className="flex items-center gap-2 self-center text-sm font-medium">
             <input type="checkbox" name="withAppt" checked={withAppt} onChange={(e) => setWithAppt(e.target.checked)} />
             Appointment already fixed
           </label>
-          {withAppt ? (
-            <div className="mt-3 grid gap-4 sm:grid-cols-2">
-              <label className={label}>
+          {withAppt && (
+            <>
+              <label className={`${label} w-48`}>
                 Appointment date *
                 <input name="apptDate" type="date" required defaultValue={d.today} className={field} />
               </label>
-              <label className={label}>
+              <label className={`${label} w-48`}>
                 Time slot *
                 <select name="slot" required defaultValue="" className={field}>
                   <option value="" disabled>
@@ -157,13 +157,13 @@ function Body() {
                   ))}
                 </select>
               </label>
-              <p className="text-xs text-zinc-600 sm:col-span-2">
-                The lead is saved as "Appointment booked" and appears under Appointments → To export, ready for SolarOps.
-              </p>
-            </div>
-          ) : (
-            <p className="mt-2 text-xs text-zinc-600">Without an appointment the lead goes to Unassigned leads, to be given to a telecaller.</p>
+            </>
           )}
+          <p className="self-center text-xs text-zinc-600 lg:ml-auto lg:max-w-sm">
+            {withAppt
+              ? 'Saved as "Appointment booked": shows under Appointments → To export and in today\'s booked list.'
+              : "Without an appointment the lead goes to Unassigned leads, to be given to a telecaller."}
+          </p>
         </div>
 
         <div className="flex items-center gap-3">
