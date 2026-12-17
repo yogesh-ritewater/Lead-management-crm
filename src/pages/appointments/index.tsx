@@ -6,7 +6,7 @@ import type { ApptRow } from "@/lib/appointments/service";
 import { formatDay } from "@/lib/day";
 import { ExportButton, UpdatedButton } from "./export-button";
 import { ScrollTable } from "@/components/scroll-table";
-import { SHOWN_TABS, apptLabel, type ApptTab } from "./tabs";
+import { SHOWN_TABS, type ApptTab } from "./tabs";
 import { loadAppointmentExports, loadAppointmentsPage } from "./data";
 
 const TITLE = "Appointments · Rite Solar Lead CRM";
@@ -26,14 +26,6 @@ export default function AppointmentsPage() {
 }
 
 const when = new Intl.DateTimeFormat("en-IN", { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Kolkata" });
-
-const BADGE: Record<string, string> = {
-  Booked: "bg-blue-100 text-blue-800",
-  Confirmed: "bg-green-100 text-green-800",
-  Rescheduled: "bg-amber-100 text-amber-800",
-  "Exported to SolarOps": "bg-zinc-200 text-zinc-800",
-  Cancelled: "bg-red-100 text-red-800",
-};
 
 function Body({ searchParams }: { searchParams: SP }) {
   const sp = searchParams;
@@ -109,7 +101,7 @@ function Body({ searchParams }: { searchParams: SP }) {
 
 function ApptTable({ rows, tab }: { rows: ApptRow[]; tab: ApptTab }) {
   if (!rows.length) return <p className="text-sm text-zinc-500">Nothing here.</p>;
-  const head = ["Appointment date", "Slot", "Booked on", "Customer", "Mobile", "District", "Segment", "Telecaller", "Status", ""];
+  const head = ["Appointment date", "Slot", "Booked on", "Customer", "Mobile", "District", "Segment", "Telecaller", ""];
   // ScrollTable adds a thin scrollbar above the table, on the right, when the table is wider than the screen.
   return (
     <ScrollTable className={tableWrap}>
@@ -125,7 +117,6 @@ function ApptTable({ rows, tab }: { rows: ApptRow[]; tab: ApptTab }) {
         </thead>
         <tbody className={tbodyCls}>
           {rows.map((r) => {
-            const label = apptLabel(r);
             return (
               <tr key={r.id}>
                 <td className={`${td} whitespace-nowrap`}>{formatDay(r.apptDate, true)}</td>
@@ -151,12 +142,6 @@ function ApptTable({ rows, tab }: { rows: ApptRow[]; tab: ApptTab }) {
                     ) : (
                       "—"
                     ))}
-                </td>
-                <td className={td}>
-                  <span className={`rounded px-1.5 py-0.5 text-xs font-medium ${BADGE[label]}`}>{label}</span>
-                  {r.exportId && label !== "Exported to SolarOps" && (
-                    <span className="ml-1 text-xs text-zinc-500">· sent in export {r.exportId}</span>
-                  )}
                 </td>
                 <td className={`${td} whitespace-nowrap text-right`}>
                   {tab === "changed" && r.changedAfterExport && (
