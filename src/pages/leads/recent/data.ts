@@ -2,11 +2,26 @@
 
 import { requireUser } from "@/lib/dal";
 import { istDate } from "@/lib/day";
-import { recentTrackerRows, TRACKER_HEAD, type Activity } from "@/lib/sheet-export/service";
+import { recentTrackerRows, type Activity } from "@/lib/sheet-export/service";
 import { inState } from "@/lib/state";
 
 const DAYS = 5;
 const PAGE = 100;
+
+/** The few columns the page shows, taken from the tracker row (RS Maha Leads A–W). */
+const HEAD = ["Lead ID", "Name", "Mobile", "District", "Source", "Telecaller", "Stage", "Called on", "Appointment", "Remarks"];
+const pick = (c: (string | number)[]) => [
+  c[0],
+  c[5] || c[7], // consumer name, else first name
+  c[8],
+  c[9],
+  c[2],
+  c[14],
+  c[15],
+  c[13],
+  [c[17] || c[18], c[19]].filter(Boolean).join(" · "), // survey (or rescheduled) date · visit time
+  c[21],
+].map((v) => String(v ?? ""));
 
 const shift = (day: string, n: number) => {
   const d = new Date(`${day}T00:00:00Z`);
@@ -39,7 +54,7 @@ export async function loadRecentLeads(sp: { day?: string; tc?: string; kind?: st
   const page = Math.min(pages, Math.max(1, Number(sp.page) || 1));
   return {
     canAdd: me.role === "admin",
-    head: TRACKER_HEAD,
+    head: HEAD,
     from,
     to,
     total: all.length,
@@ -54,6 +69,6 @@ export async function loadRecentLeads(sp: { day?: string; tc?: string; kind?: st
     count: shown.length,
     page,
     pages,
-    rows: shown.slice((page - 1) * PAGE, page * PAGE).map((r) => ({ id: r.id, day: r.day, tags: r.tags, cells: r.cells })),
+    rows: shown.slice((page - 1) * PAGE, page * PAGE).map((r) => ({ id: r.id, day: r.day, tags: r.tags, cells: pick(r.cells) })),
   };
 }

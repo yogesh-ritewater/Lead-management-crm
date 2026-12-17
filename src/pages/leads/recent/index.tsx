@@ -24,7 +24,7 @@ export default function RecentLeadsPage() {
 }
 
 // Columns that hold long text get room; the rest stay on one line.
-const WIDE: Record<string, string> = { "Consumer Name": "min-w-44", Address: "min-w-56", "Telecaller Remarks": "min-w-72", "Pipeline Stage": "min-w-40" };
+const WIDE: Record<string, string> = { Name: "min-w-40", Remarks: "min-w-72 max-w-md", Stage: "min-w-36" };
 
 const BADGE = {
   new: { label: "New added", cls: "bg-sky-100 text-sky-800 ring-sky-200" },
@@ -78,7 +78,9 @@ function Body({ searchParams }: { searchParams: SP }) {
           <select key={d.tc ?? ""} name="tc" defaultValue={d.tc ?? ""} className="field" onChange={(e) => e.currentTarget.form?.requestSubmit()}>
             <option value="">All telecallers</option>
             {d.tcs.map((t) => (
-              <option key={t}>{t}</option>
+              <option key={t} value={t}>
+                {t === "—" ? "No telecaller" : t}
+              </option>
             ))}
           </select>
         </form>
