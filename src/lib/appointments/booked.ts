@@ -1,0 +1,85 @@
+// Appointments booked on a day by the telecallers, and the same list in the SolarOps tasks template.
+import { and, asc, gte, lt, sql } from "drizzle-orm";
+import Papa from "papaparse";
+import { appointments, db, districts, leads, states } from "@/db";
+import { eq } from "drizzle-orm";
+import { istDate, istDayEnd, istDayStart } from "@/lib/day";
+import { inState } from "@/lib/state";
+
+/** Columns of SolarOps' "tasks template" CSV, in its order. */
+export const TASK_COLUMNS = [
+  "title",
+  "description",
+  "consumerMobile",
+  "engineerCode",
+  "dueDate",
+  "state",
+  "district",
+  "leadSource",
+  "leadSourceEmployeeName",
+  "leadSourceCpName",
+  "leadGeneratedByCode",
+] as const;
+
+/** Every appointment booked on `day` (IST), in the chosen state, by appointment date then booking time. */
+export async function bookedOn(day: string) {
+  return db
+    .select({
+      id: appointments.id,
+      leadId: leads.id,
+      name: sql<string | null>`coalesce(${leads.consumerName}, ${leads.firstName})`,
+      mobile: leads.mobile,
+      apptDate: appointments.apptDate,
+      slot: appointments.timeSlot,
+      address: appointments.address,
+      segment: appointments.segment,
+      status: appointments.status,
+      state: states.name,
+      district: districts.name,
+      telecaller: sql<string | null>`(select u.name from users u where u.id = ${appointments.bookedBy})`,
+      bookedAt: appointments.createdAt,
+      remarks: sql<string | null>`(select c.remarks from calls c where c.lead_id = ${leads.id}
+        and c.outcome = 'Appointment booked' order by c.called_at desc limit 1)`,
+    })
+    .from(appointments)
+    .innerJoin(leads, eq(leads.id, appointments.leadId))
+    .leftJoin(districts, eq(districts.id, leads.districtId))
+    .leftJoin(states, eq(states.id, leads.stateId))
+    .where(and(gte(appointments.createdAt, istDayStart(day)), lt(appointments.createdAt, istDayEnd(day)), await inState()))
+    .orderBy(asc(appointments.apptDate), asc(appointments.createdAt));
+}
+
+export type BookedRow = Awaited<ReturnType<typeof bookedOn>>[number];
+
+/** One row of the SolarOps tasks template: what the CRM knows is filled in, the rest stays blank. */
+export function taskRow(r: BookedRow): Record<(typeof TASK_COLUMNS)[number], string> {
+  const parts = [
+    `Appointment ${r.apptDate.split("-").reverse().join("-")} ${r.slot}`,
+    r.segment && `Segment: ${r.segment}`,
+    r.address && `Address: ${r.address}`,
+    r.remarks && `Remarks: ${r.remarks}`,
+    `CRM lead #${r.leadId}`,
+  ].filter(Boolean);
+  return {
+    title: `Site visit - ${r.name?.trim() || r.mobile || `Lead ${r.leadId}`}`,
+    description: parts.join(" · "),
+    consumerMobile: r.mobile ?? "",
+    engineerCode: "",
+    dueDate: r.apptDate, // YYYY-MM-DD, as in the template
+    state: r.state ?? "",
+    district: r.district ?? "",
+    leadSource: "Employee", // booked by a Rite Solar telecaller
+    leadSourceEmployeeName: r.telecaller ?? "",
+    leadSourceCpName: "",
+    leadGeneratedByCode: "",
+  };
+}
+
+/** The day's bookings as the SolarOps tasks CSV. */
+export async function bookedCsv(day: string) {
+  const rows = await bookedOn(day);
+  const csv = Papa.unparse({ fields: [...TASK_COLUMNS], data: rows.map((r) => TASK_COLUMNS.map((c) => taskRow(r)[c])) }, { quotes: true });
+  return { fileName: `solarops_tasks_booked_${day}.csv`, csv, count: rows.length };
+}
+
+export const isDay = (s?: string) => !!s && /^\d{4}-\d{2}-\d{2}$/.test(s) && s <= istDate();

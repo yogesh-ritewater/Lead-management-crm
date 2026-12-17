@@ -4,6 +4,7 @@ import { Hono, type Context } from "hono";
 import superjson from "superjson";
 import { NotFoundSignal, RedirectSignal, withRequest } from "../src/server/request";
 import { appointmentExport } from "./downloads/appointment-export";
+import { bookedAppointmentsCsv } from "./downloads/booked-appointments";
 import { importTemplate } from "./downloads/import-template";
 import { leadsExport } from "./downloads/leads-export";
 import { masterSheetDownload } from "./downloads/master-sheet";
@@ -59,6 +60,7 @@ app.post("/api/rpc/:id", (c) =>
 // Excel downloads and the nightly job: plain handlers, each at a fixed address.
 type Handler = (req: Request, params: Record<string, string>) => Promise<Response>;
 const routes: [method: "GET" | "POST", path: string, handler: Handler][] = [
+  ["GET", "/api/appointments/booked", bookedAppointmentsCsv],
   ["GET", "/api/appointments/export/:id", appointmentExport],
   ["GET", "/api/import/template", importTemplate],
   ["GET", "/api/leads/unassigned/export", leadsExport],

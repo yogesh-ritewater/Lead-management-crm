@@ -17,23 +17,24 @@ import * as m14 from "../src/pages/assign/districts/data";
 import * as m15 from "../src/pages/batches/actions";
 import * as m16 from "../src/pages/batches/data";
 import * as m17 from "../src/pages/batches/detail/data";
-import * as m18 from "../src/pages/dashboard/data";
-import * as m19 from "../src/pages/dashboard/notes/data";
-import * as m20 from "../src/pages/home/data";
-import * as m21 from "../src/pages/import/actions";
-import * as m22 from "../src/pages/import/data";
-import * as m23 from "../src/pages/import/fetch-actions";
-import * as m24 from "../src/pages/lead/actions";
-import * as m25 from "../src/pages/lead/data";
-import * as m26 from "../src/pages/leads/data";
-import * as m27 from "../src/pages/login/actions";
-import * as m28 from "../src/pages/master-sheet/actions";
-import * as m29 from "../src/pages/master-sheet/data";
-import * as m30 from "../src/pages/queue/actions";
-import * as m31 from "../src/pages/queue/all/data";
-import * as m32 from "../src/pages/queue/data";
-import * as m33 from "../src/pages/review/actions";
-import * as m34 from "../src/pages/review/data";
+import * as m18 from "../src/pages/dashboard/booked/data";
+import * as m19 from "../src/pages/dashboard/data";
+import * as m20 from "../src/pages/dashboard/notes/data";
+import * as m21 from "../src/pages/home/data";
+import * as m22 from "../src/pages/import/actions";
+import * as m23 from "../src/pages/import/data";
+import * as m24 from "../src/pages/import/fetch-actions";
+import * as m25 from "../src/pages/lead/actions";
+import * as m26 from "../src/pages/lead/data";
+import * as m27 from "../src/pages/leads/data";
+import * as m28 from "../src/pages/login/actions";
+import * as m29 from "../src/pages/master-sheet/actions";
+import * as m30 from "../src/pages/master-sheet/data";
+import * as m31 from "../src/pages/queue/actions";
+import * as m32 from "../src/pages/queue/all/data";
+import * as m33 from "../src/pages/queue/data";
+import * as m34 from "../src/pages/review/actions";
+import * as m35 from "../src/pages/review/data";
 
 export const serverModules = new Map<string, Record<string, unknown>>([
   ["components/state-actions.ts", m0],
@@ -54,21 +55,22 @@ export const serverModules = new Map<string, Record<string, unknown>>([
   ["pages/batches/actions.ts", m15],
   ["pages/batches/data.ts", m16],
   ["pages/batches/detail/data.ts", m17],
-  ["pages/dashboard/data.ts", m18],
-  ["pages/dashboard/notes/data.ts", m19],
-  ["pages/home/data.ts", m20],
-  ["pages/import/actions.ts", m21],
-  ["pages/import/data.ts", m22],
-  ["pages/import/fetch-actions.ts", m23],
-  ["pages/lead/actions.ts", m24],
-  ["pages/lead/data.ts", m25],
-  ["pages/leads/data.ts", m26],
-  ["pages/login/actions.ts", m27],
-  ["pages/master-sheet/actions.ts", m28],
-  ["pages/master-sheet/data.ts", m29],
-  ["pages/queue/actions.ts", m30],
-  ["pages/queue/all/data.ts", m31],
-  ["pages/queue/data.ts", m32],
-  ["pages/review/actions.ts", m33],
-  ["pages/review/data.ts", m34],
+  ["pages/dashboard/booked/data.ts", m18],
+  ["pages/dashboard/data.ts", m19],
+  ["pages/dashboard/notes/data.ts", m20],
+  ["pages/home/data.ts", m21],
+  ["pages/import/actions.ts", m22],
+  ["pages/import/data.ts", m23],
+  ["pages/import/fetch-actions.ts", m24],
+  ["pages/lead/actions.ts", m25],
+  ["pages/lead/data.ts", m26],
+  ["pages/leads/data.ts", m27],
+  ["pages/login/actions.ts", m28],
+  ["pages/master-sheet/actions.ts", m29],
+  ["pages/master-sheet/data.ts", m30],
+  ["pages/queue/actions.ts", m31],
+  ["pages/queue/all/data.ts", m32],
+  ["pages/queue/data.ts", m33],
+  ["pages/review/actions.ts", m34],
+  ["pages/review/data.ts", m35],
 ]);

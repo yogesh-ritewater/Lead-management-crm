@@ -44,3 +44,4 @@ secrets/
 
 # Vercel build output (npm run build:vercel)
 /.vercel/
+/reports/
