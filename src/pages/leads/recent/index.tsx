@@ -35,10 +35,10 @@ const BADGE = {
   booked: { label: "Appointment booked", short: "Booked", cls: "bg-green-100 text-green-800 ring-green-200" },
 } as const;
 
-function Badge({ kind, short }: { kind: keyof typeof BADGE; short?: boolean }) {
+function Badge({ kind, short, title }: { kind: keyof typeof BADGE; short?: boolean; title?: string }) {
   const b = BADGE[kind];
   return (
-    <span title={b.label} className={`inline-block whitespace-nowrap rounded-full font-medium ring-1 ${short ? "px-1.5 text-[11px]" : "px-2 py-0.5 text-xs"} ${b.cls}`}>
+    <span title={title ?? b.label} className={`inline-block whitespace-nowrap rounded-full font-medium ring-1 ${short ? "px-1.5 text-[11px]" : "px-2 py-0.5 text-xs"} ${b.cls}`}>
       {short ? b.short : b.label}
     </span>
   );
@@ -106,7 +106,7 @@ function Body({ searchParams }: { searchParams: SP }) {
       </div>
 
       <ScrollTable className={tableWrap}>
-        <table className="w-auto min-w-full text-sm">
+        <table className="w-auto text-sm">
           <thead className={theadCls}>
             <tr>
               <th className={head}>Activity</th>
@@ -128,11 +128,11 @@ function Body({ searchParams }: { searchParams: SP }) {
             {d.rows.map((r) => (
               <tr key={r.id} className="hover:bg-blue-50/40">
                 <td className={cell}>
-                  <span className="flex gap-1">
-                    {r.tags.map((t) => (
-                      <Badge key={t} kind={t} short />
-                    ))}
-                  </span>
+                  {/* One badge: the furthest it got (Booked › Called › New); hover lists everything. */}
+                  {(() => {
+                    const top = (["booked", "called", "new"] as const).find((k) => r.tags.includes(k));
+                    return top ? <Badge kind={top} short title={r.tags.map((t) => BADGE[t].label).join(" + ")} /> : null;
+                  })()}
                 </td>
                 {r.cells.map((c, i) => {
                   const h = d.head[i];
