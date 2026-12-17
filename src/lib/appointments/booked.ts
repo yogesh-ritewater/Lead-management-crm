@@ -73,7 +73,7 @@ export function taskRow(r: BookedRow): Record<(typeof TASK_COLUMNS)[number], str
   const group = r.sourceGroup;
   const byPerson = group === EMPLOYEE_SOURCE || group === "FE";
   return {
-    title: `Site visit - ${r.name?.trim() || r.mobile || `Lead ${r.leadId}`}`,
+    title: r.name?.trim() || r.mobile || `Lead ${r.leadId}`, // just the customer's name
     description: parts.join(" · "),
     consumerMobile: r.mobile ?? "",
     engineerCode: "",
