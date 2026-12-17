@@ -1,4 +1,5 @@
 import { Link, useServerData } from "@/router";
+import { ImportGap } from "./import-dupes";
 import { Suspense } from "react";
 import { PageTitle } from "@/components/ui";
 import { ImportForm } from "./import-form";
@@ -50,7 +51,7 @@ function RecentImports() {
           <table className="w-full text-sm">
             <thead className="bg-blue-50/70 text-left text-xs uppercase tracking-wide text-blue-900/70">
               <tr>
-                {["Batch no.", "Date", "Time", "State", "File", "Source", "By", "Rows", "New", "Duplicates", "Rejected", ...(sync ? ["Google Sheet"] : [])].map((h) => (
+                {["Batch no.", "Date", "Time", "State", "File", "Source", "By", "Rows", "New", "Why not new", ...(sync ? ["Google Sheet"] : [])].map((h) => (
                   <th key={h} className="px-3 py-2 font-medium">
                     {h}
                   </th>
@@ -73,8 +74,9 @@ function RecentImports() {
                   <td className="px-3 py-2">{r.by ?? "—"}</td>
                   <td className="px-3 py-2 tabular-nums">{r.total.toLocaleString("en-IN")}</td>
                   <td className="px-3 py-2 tabular-nums text-green-700">{r.fresh.toLocaleString("en-IN")}</td>
-                  <td className="px-3 py-2 tabular-nums">{r.dup.toLocaleString("en-IN")}</td>
-                  <td className="px-3 py-2 tabular-nums">{r.invalid.toLocaleString("en-IN")}</td>
+                  <td className="px-3 py-2 text-xs">
+                    <ImportGap r={r} />
+                  </td>
                   {sync && (
                     <td className="px-3 py-2">
                       {r.synced ? (
