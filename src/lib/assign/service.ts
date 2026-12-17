@@ -6,6 +6,7 @@ import { appointments, callerPresence, dailyStats, db, districts, leadEvents, le
 import { addWorkDays, istDate, istDayEnd, istDayStart } from "@/lib/day";
 import { currentStateId, inState } from "@/lib/state";
 import { ownSheetCall } from "@/lib/calls/sheet";
+import { sourceGroup } from "@/lib/lead-source";
 import { readSource, sourceIs, type Availability, type DateRange, type PreferredSource } from "./rules";
 
 /** Open statuses that come back as callbacks on their next call date. */
@@ -267,8 +268,8 @@ async function pick(
 
   const pool = (
     // A lead counts for its district even without a lead date (as on the Telecaller districts page).
-    await tx.execute<{ id: number; district_id: number | null; lead_source: string | null }>(sql`
-      select id, district_id, lead_source from leads
+    await tx.execute<{ id: number; district_id: number | null; source_group: string | null }>(sql`
+      select id, district_id, ${sourceGroup} as source_group from leads
       where (owner_id is null ${clearUsers.length ? sql`or (${redoToday(clearUsers, day)})` : sql``})
         and status = 'New' and mobile is not null and repeat_of is null
         ${range.from ? sql`and (lead_date >= ${range.from} or lead_date is null)` : sql``}
@@ -295,7 +296,7 @@ async function pick(
       if (list.length >= p.count) break;
       const id = Number(r.id);
       if (taken.has(id) || !ok(districtOf(r))) continue;
-      if (bySource && !sourceIs(r.lead_source, src!)) continue;
+      if (bySource && !sourceIs(r.source_group, src!)) continue;
       taken.add(id);
       list.push(id);
       if (isOwn) own.set(p.userId, own.get(p.userId)! + 1);

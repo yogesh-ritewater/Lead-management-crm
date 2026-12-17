@@ -84,11 +84,11 @@ export const readSource = (v: unknown): PreferredSource | null =>
   PREFERRED_SOURCES.find((s) => s === v) ?? null;
 
 /**
- * Whether a lead's source is the chosen one. The data spells sources several ways (Whatsapp / WhatsApp / whatsapp,
- * MetaAdvt / Meta Advt / Meta Ads), so letters only, any case. "VL Inbound" is a VL lead, not Inbound.
+ * Whether a lead is of the chosen source. `group` is the lead's source as the Leads page groups it (sourceGroup in
+ * src/lib/lead-source.ts: "WhatsApp", "Meta Ads", "Website", "Inbound"…), so both pages always agree: any spelling
+ * (Whatsapp / whats app, MetaAdvt / Meta Advt, "Inbound call"…) counts, and "VL Inbound" stays a VL lead.
  */
-export function sourceIs(leadSource: string | null, want: PreferredSource): boolean {
-  const k = (leadSource ?? "").toLowerCase().replace(/[^a-z]/g, "");
-  if (want === "Meta Ads") return k.startsWith("meta");
-  return k === want.toLowerCase().replace(/[^a-z]/g, "");
+const GROUP: Record<PreferredSource, string> = { Inbound: "Inbound", Whatsapp: "WhatsApp", "Meta Ads": "Meta Ads", Website: "Website" };
+export function sourceIs(group: string | null, want: PreferredSource): boolean {
+  return group === GROUP[want];
 }
