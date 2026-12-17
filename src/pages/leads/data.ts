@@ -11,7 +11,7 @@ import { leadsFilter, type LeadsSearch } from "./filters";
 const PAGE = 100;
 
 export async function loadLeadsPage(sp: LeadsSearch) {
-  await requireUser("manager", "admin");
+  const me = await requireUser("manager", "admin");
   const { tab, page, status, from, to, unassigned, noNumber, everyLead, base, closeness, where, filtered } = await leadsFilter(sp);
 
   const [unassignedCount, allCount, noNumberCount, total, rows, sources, dists, batchList, tcs] = await Promise.all([
@@ -53,6 +53,7 @@ export async function loadLeadsPage(sp: LeadsSearch) {
   ]);
 
   return {
+    canAdd: me.role === "admin",
     tab,
     page,
     status,

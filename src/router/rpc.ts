@@ -47,7 +47,12 @@ async function callServer(id: string, args: unknown[]): Promise<unknown> {
   if (out.redirect) {
     // Mark every page's data out of date without reloading the page being left: the page we go to fetches its
     // data on opening (or shows the copy loaded ahead and refreshes it), so moving on doesn't wait for extra loads.
-    if (writes) void queryClient.invalidateQueries({ refetchType: "none" });
+    if (writes) {
+      void queryClient.invalidateQueries({ refetchType: "none" });
+      // Loads that got "go to the login page" instead of data are kept as null: drop them, so after signing in
+      // the pages load their data instead of showing that null (the header crashed on it).
+      queryClient.removeQueries({ predicate: (q) => q.state.data === null });
+    }
     // The page goes to the new address. The call then returns undefined: it must finish, because React holds a
     // page change started inside an action until that action is done (a call that never returns would freeze it).
     navigateTo(out.redirect);

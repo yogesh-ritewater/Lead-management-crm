@@ -20,7 +20,7 @@ export function StatePicker({ states, current }: { states: { id: number; name: s
           })
         }
         // A white field like the app's other dropdowns (globals.css paints every select white).
-        className="rounded-lg border border-white/25 px-2 py-1.5 text-sm font-medium text-navy disabled:opacity-60"
+        className="rounded-lg border border-white/25 px-2 py-1.5 text-sm font-medium text-navy disabled:opacity-60 max-md:max-w-28 max-md:px-1 max-md:py-1 max-md:text-xs"
       >
         <option value="all">All states</option>
         {states.map((s) => (

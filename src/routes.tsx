@@ -11,6 +11,9 @@ import LogPage from "@/pages/admin/log";
 import StatesPage from "@/pages/admin/states";
 import UsersPage from "@/pages/admin/users";
 import AppointmentsPage from "@/pages/appointments";
+import BookedPage from "@/pages/appointments/booked";
+import AddLeadPage from "@/pages/leads/add";
+import RecentLeadsPage from "@/pages/leads/recent";
 import AssignPage from "@/pages/assign";
 import AssignedPage from "@/pages/assign/assigned";
 import DistrictsPage from "@/pages/assign/districts";
@@ -53,9 +56,12 @@ export const router = createBrowserRouter([
           { path: "/assign/districts", element: <DistrictsPage /> },
           { path: "/batches", element: <BatchesPage /> },
           { path: "/batches/:id", element: <BatchPage /> },
+          { path: "/appointments/booked", element: <BookedPage /> },
           { path: "/dashboard", element: <DashboardPage /> },
           { path: "/dashboard/notes", element: <NotesPage /> },
           { path: "/import", element: <ImportPage /> },
+          { path: "/leads/add", element: <AddLeadPage /> },
+          { path: "/leads", element: <RecentLeadsPage /> },
           { path: "/leads/unassigned", element: <LeadsPage /> },
           { path: "/master-sheet", element: <MasterSheetPage /> },
           { path: "/queue", element: <QueuePage /> },

@@ -23,7 +23,12 @@ export default function LeadsPage() {
   return (
     <main className="mx-auto w-full max-w-7xl px-6 pb-6">
       <title>{TITLE}</title>
-      <PageTitle title="Leads" />
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <PageTitle title="Leads · full breakdown" />
+        <Link href="/leads" className="btn-ghost btn-sm">
+          ← Back to Leads
+        </Link>
+      </div>
       <Suspense fallback={<PageSkeleton />}>
         <Body searchParams={searchParams} />
       </Suspense>

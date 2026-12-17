@@ -8,32 +8,36 @@ import * as m5 from "../src/pages/admin/states/actions";
 import * as m6 from "../src/pages/admin/states/data";
 import * as m7 from "../src/pages/admin/users/data";
 import * as m8 from "../src/pages/appointments/actions";
-import * as m9 from "../src/pages/appointments/data";
-import * as m10 from "../src/pages/assign/actions";
-import * as m11 from "../src/pages/assign/assigned/data";
-import * as m12 from "../src/pages/assign/data";
-import * as m13 from "../src/pages/assign/districts/actions";
-import * as m14 from "../src/pages/assign/districts/data";
-import * as m15 from "../src/pages/batches/actions";
-import * as m16 from "../src/pages/batches/data";
-import * as m17 from "../src/pages/batches/detail/data";
-import * as m18 from "../src/pages/dashboard/data";
-import * as m19 from "../src/pages/dashboard/notes/data";
-import * as m20 from "../src/pages/home/data";
-import * as m21 from "../src/pages/import/actions";
-import * as m22 from "../src/pages/import/data";
-import * as m23 from "../src/pages/import/fetch-actions";
-import * as m24 from "../src/pages/lead/actions";
-import * as m25 from "../src/pages/lead/data";
-import * as m26 from "../src/pages/leads/data";
-import * as m27 from "../src/pages/login/actions";
-import * as m28 from "../src/pages/master-sheet/actions";
-import * as m29 from "../src/pages/master-sheet/data";
-import * as m30 from "../src/pages/queue/actions";
-import * as m31 from "../src/pages/queue/all/data";
-import * as m32 from "../src/pages/queue/data";
-import * as m33 from "../src/pages/review/actions";
-import * as m34 from "../src/pages/review/data";
+import * as m9 from "../src/pages/appointments/booked/data";
+import * as m10 from "../src/pages/appointments/data";
+import * as m11 from "../src/pages/assign/actions";
+import * as m12 from "../src/pages/assign/assigned/data";
+import * as m13 from "../src/pages/assign/data";
+import * as m14 from "../src/pages/assign/districts/actions";
+import * as m15 from "../src/pages/assign/districts/data";
+import * as m16 from "../src/pages/batches/actions";
+import * as m17 from "../src/pages/batches/data";
+import * as m18 from "../src/pages/batches/detail/data";
+import * as m19 from "../src/pages/dashboard/data";
+import * as m20 from "../src/pages/dashboard/notes/data";
+import * as m21 from "../src/pages/home/data";
+import * as m22 from "../src/pages/import/actions";
+import * as m23 from "../src/pages/import/data";
+import * as m24 from "../src/pages/import/fetch-actions";
+import * as m25 from "../src/pages/lead/actions";
+import * as m26 from "../src/pages/lead/data";
+import * as m27 from "../src/pages/leads/add/actions";
+import * as m28 from "../src/pages/leads/add/data";
+import * as m29 from "../src/pages/leads/data";
+import * as m30 from "../src/pages/leads/recent/data";
+import * as m31 from "../src/pages/login/actions";
+import * as m32 from "../src/pages/master-sheet/actions";
+import * as m33 from "../src/pages/master-sheet/data";
+import * as m34 from "../src/pages/queue/actions";
+import * as m35 from "../src/pages/queue/all/data";
+import * as m36 from "../src/pages/queue/data";
+import * as m37 from "../src/pages/review/actions";
+import * as m38 from "../src/pages/review/data";
 
 export const serverModules = new Map<string, Record<string, unknown>>([
   ["components/state-actions.ts", m0],
@@ -45,30 +49,34 @@ export const serverModules = new Map<string, Record<string, unknown>>([
   ["pages/admin/states/data.ts", m6],
   ["pages/admin/users/data.ts", m7],
   ["pages/appointments/actions.ts", m8],
-  ["pages/appointments/data.ts", m9],
-  ["pages/assign/actions.ts", m10],
-  ["pages/assign/assigned/data.ts", m11],
-  ["pages/assign/data.ts", m12],
-  ["pages/assign/districts/actions.ts", m13],
-  ["pages/assign/districts/data.ts", m14],
-  ["pages/batches/actions.ts", m15],
-  ["pages/batches/data.ts", m16],
-  ["pages/batches/detail/data.ts", m17],
-  ["pages/dashboard/data.ts", m18],
-  ["pages/dashboard/notes/data.ts", m19],
-  ["pages/home/data.ts", m20],
-  ["pages/import/actions.ts", m21],
-  ["pages/import/data.ts", m22],
-  ["pages/import/fetch-actions.ts", m23],
-  ["pages/lead/actions.ts", m24],
-  ["pages/lead/data.ts", m25],
-  ["pages/leads/data.ts", m26],
-  ["pages/login/actions.ts", m27],
-  ["pages/master-sheet/actions.ts", m28],
-  ["pages/master-sheet/data.ts", m29],
-  ["pages/queue/actions.ts", m30],
-  ["pages/queue/all/data.ts", m31],
-  ["pages/queue/data.ts", m32],
-  ["pages/review/actions.ts", m33],
-  ["pages/review/data.ts", m34],
+  ["pages/appointments/booked/data.ts", m9],
+  ["pages/appointments/data.ts", m10],
+  ["pages/assign/actions.ts", m11],
+  ["pages/assign/assigned/data.ts", m12],
+  ["pages/assign/data.ts", m13],
+  ["pages/assign/districts/actions.ts", m14],
+  ["pages/assign/districts/data.ts", m15],
+  ["pages/batches/actions.ts", m16],
+  ["pages/batches/data.ts", m17],
+  ["pages/batches/detail/data.ts", m18],
+  ["pages/dashboard/data.ts", m19],
+  ["pages/dashboard/notes/data.ts", m20],
+  ["pages/home/data.ts", m21],
+  ["pages/import/actions.ts", m22],
+  ["pages/import/data.ts", m23],
+  ["pages/import/fetch-actions.ts", m24],
+  ["pages/lead/actions.ts", m25],
+  ["pages/lead/data.ts", m26],
+  ["pages/leads/add/actions.ts", m27],
+  ["pages/leads/add/data.ts", m28],
+  ["pages/leads/data.ts", m29],
+  ["pages/leads/recent/data.ts", m30],
+  ["pages/login/actions.ts", m31],
+  ["pages/master-sheet/actions.ts", m32],
+  ["pages/master-sheet/data.ts", m33],
+  ["pages/queue/actions.ts", m34],
+  ["pages/queue/all/data.ts", m35],
+  ["pages/queue/data.ts", m36],
+  ["pages/review/actions.ts", m37],
+  ["pages/review/data.ts", m38],
 ]);

@@ -6,7 +6,7 @@ import type { ApptRow } from "@/lib/appointments/service";
 import { formatDay } from "@/lib/day";
 import { ExportButton, UpdatedButton } from "./export-button";
 import { ScrollTable } from "@/components/scroll-table";
-import { APPT_TABS, apptLabel, type ApptTab } from "./tabs";
+import { SHOWN_TABS, apptLabel, type ApptTab } from "./tabs";
 import { loadAppointmentExports, loadAppointmentsPage } from "./data";
 
 const TITLE = "Appointments · Rite Solar Lead CRM";
@@ -37,7 +37,7 @@ const BADGE: Record<string, string> = {
 
 function Body({ searchParams }: { searchParams: SP }) {
   const sp = searchParams;
-  const { tab, tcs, user, range, filtered, counts, all, rows } = useServerData(loadAppointmentsPage, {
+  const { tab, tcs, user, range, filtered, counts, all, rows, booked } = useServerData(loadAppointmentsPage, {
     tab: sp.tab,
     user: sp.user,
     from: sp.from,
@@ -88,15 +88,18 @@ function Body({ searchParams }: { searchParams: SP }) {
       </form>
 
       <div className="mt-3 tabs">
-        {APPT_TABS.map((t) => (
+        {SHOWN_TABS.map((t) => (
           <Link
             key={t.key}
             href={href(t.key)}
-            className={`tab ${tab === t.key ? "tab-on" : t.key === "changed" && counts.changed ? "text-red-700" : ""}`}
+            className={`tab ${tab === t.key ? "tab-on" : ""}`}
           >
             {t.label} ({counts[t.key]})
           </Link>
         ))}
+        <Link href="/appointments/booked" className="tab">
+          Booked today ({booked})
+        </Link>
       </div>
 
       <div className="mt-4">{tab === "files" ? <ExportFiles /> : <ApptTable rows={rows} tab={tab} />}</div>

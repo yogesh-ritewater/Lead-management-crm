@@ -12,10 +12,10 @@
 // Whole sheets: the state picked in the top bar does not narrow them.
 import { PassThrough } from "node:stream";
 import ExcelJS from "exceljs";
-import { asc, eq, like, ne, sql } from "drizzle-orm";
+import { and, asc, eq, gte, like, lte, ne, or, sql, type SQL } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import { appointments, calls, db, districts, leadEvents, leads, states, users } from "@/db";
-import { istDate } from "@/lib/day";
+import { istDate, istDayEnd, istDayStart } from "@/lib/day";
 import { stageFor } from "@/lib/gsheet/calls";
 
 export const SHEETS = {
@@ -59,7 +59,7 @@ type Lead = {
   priority: string | null; wa: string | null; name: string | null; cno: string | null; first: string | null; mobile: string | null;
   mobileRaw: string | null; others: string | null; district: string | null; districtRaw: string | null; address: string | null;
   units: string | null; bill: string | null; status: string; sheetStage: string | null; segment: string | null; owner: string | null;
-  sheetCalledOn: string | null; sheetCaller: string | null; lastCalledAt: Date | null; nextCallAt: Date | null;
+  sheetCalledOn: string | null; sheetCaller: string | null; lastCalledAt: Date | null; nextCallAt: Date | null; createdAt: Date;
 };
 type Extra = { remark?: string; sheetRemark?: string; fe?: string; fu?: string; appt?: { date: string; slot: string; status: string } };
 
@@ -114,7 +114,10 @@ function shortRow(l: Lead, x: Extra, sno: number): (string | number)[] {
 }
 
 // ---------- reading the CRM ----------
-async function readLeads() {
+/** Lead ids as one Postgres int[] parameter (a list of single parameters breaks past ~65k ids). */
+const intArray = (ids: number[]) => sql`${`{${ids.join(",")}}`}::int[]`;
+
+async function readLeads(where?: SQL) {
   const caller = alias(users, "caller");
   const list: Lead[] = await db
     .select({
@@ -123,28 +126,34 @@ async function readLeads() {
       mobile: leads.mobile, mobileRaw: leads.mobileRaw, others: leads.otherMobiles, district: districts.name, districtRaw: leads.districtRaw,
       address: leads.address, units: leads.units, bill: leads.billAmount, status: leads.status, sheetStage: leads.sheetStage,
       segment: leads.segment, owner: users.name, sheetCalledOn: leads.sheetCalledOn, sheetCaller: caller.name, lastCalledAt: leads.lastCalledAt, nextCallAt: leads.nextCallAt,
+      createdAt: leads.createdAt,
     })
     .from(leads)
     .innerJoin(states, eq(states.id, leads.stateId))
     .leftJoin(districts, eq(districts.id, leads.districtId))
     .leftJoin(users, eq(users.id, leads.ownerId))
     .leftJoin(caller, eq(caller.id, leads.sheetCallerId))
+    .where(where)
     .orderBy(sql`${leads.sheetRow} asc nulls last`, asc(leads.id));
 
   const extra = new Map<number, Extra>();
   const get = (id: number) => extra.get(id) ?? (extra.set(id, {}), extra.get(id)!);
+  // A narrowed read (the Leads page breakdown) only looks up the extras of its own leads.
+  if (where && list.length === 0) return { list, extra };
+  const ids = where ? list.map((l) => l.id) : null;
+  const only = (col: typeof calls.leadId | typeof leadEvents.leadId | typeof appointments.leadId) => (ids ? sql` and ${col} = any(${intArray(ids)})` : sql``);
 
   // Latest remark written in the app.
   const appRem = await db.execute<{ lead_id: number; remarks: string }>(sql`
     select distinct on (${calls.leadId}) ${calls.leadId} as lead_id, ${calls.remarks} as remarks from ${calls}
-    where nullif(trim(${calls.remarks}), '') is not null order by ${calls.leadId}, ${calls.calledAt} desc`);
+    where nullif(trim(${calls.remarks}), '') is not null${only(calls.leadId)} order by ${calls.leadId}, ${calls.calledAt} desc`);
   for (const r of appRem.rows) get(r.lead_id).remark = r.remarks;
 
   // The latest row the sheet showed for the lead: remarks, field expert and follow-up as written there.
   const notes = await db
     .selectDistinctOn([leadEvents.leadId], { leadId: leadEvents.leadId, v: leadEvents.newValue })
     .from(leadEvents)
-    .where(like(leadEvents.newValue, "From the Google Sheet:%"))
+    .where(and(like(leadEvents.newValue, "From the Google Sheet:%"), ids ? sql`${leadEvents.leadId} = any(${intArray(ids)})` : undefined))
     .orderBy(leadEvents.leadId, sql`${leadEvents.at} desc`);
   for (const n of notes) {
     const v = n.v ?? "";
@@ -158,7 +167,7 @@ async function readLeads() {
   const appts = await db
     .selectDistinctOn([appointments.leadId], { leadId: appointments.leadId, date: appointments.apptDate, slot: appointments.timeSlot, status: appointments.status })
     .from(appointments)
-    .where(ne(appointments.status, "cancelled"))
+    .where(and(ne(appointments.status, "cancelled"), ids ? sql`${appointments.leadId} = any(${intArray(ids)})` : undefined))
     .orderBy(appointments.leadId, sql`${appointments.id} desc`);
   for (const a of appts) get(a.leadId).appt = { date: a.date, slot: /1899/.test(a.slot) ? "" : a.slot, status: a.status };
 
@@ -320,4 +329,44 @@ export async function sheetXlsx(key: SheetKey): Promise<{ buf: Buffer; file: str
 
   await wb.commit();
   return { buf: Buffer.concat(chunks), file: `${SHEETS[key].file}_${istDate()}.xlsx`, count: mine.length };
+}
+
+// ---------- Leads page → Full breakdown ----------
+/** The RS Maha Leads columns the CRM fills (A–W); the field team's columns after them are always blank here. */
+export const TRACKER_HEAD = MAHA_HEAD.slice(0, 23);
+
+/** What happened to a lead in the window: added to the CRM, called, appointment booked. */
+export type Activity = "new" | "called" | "booked";
+
+/**
+ * Every lead with activity between `from` and `to` (YYYY-MM-DD, IST), in the RS Maha Leads layout, latest first:
+ * added to the CRM, called (in the app, or the sheet's "Date of Calling"), or an appointment booked.
+ */
+export async function recentTrackerRows(from: string, to: string, state?: SQL) {
+  const start = istDayStart(from), end = istDayEnd(to);
+  const inApp = sql`exists (select 1 from calls c where c.lead_id = "leads"."id" and c.called_at >= ${start} and c.called_at < ${end})`;
+  const onSheet = and(gte(leads.sheetCalledOn, from), lte(leads.sheetCalledOn, to));
+  const added = and(gte(leads.createdAt, start), sql`${leads.createdAt} < ${end}`);
+  const [{ list, extra }, callDays, bookedIds] = await Promise.all([
+    readLeads(and(state, or(inApp, onSheet, added))),
+    // The latest app call in the window, per lead.
+    db.execute<{ lead_id: number; at: Date }>(sql`select lead_id, max(called_at) as at from calls
+      where called_at >= ${start} and called_at < ${end} group by lead_id`),
+    db.execute<{ lead_id: number }>(sql`select distinct lead_id from appointments where created_at >= ${start} and created_at < ${end}`),
+  ]);
+  const called = new Map(callDays.rows.map((r) => [r.lead_id, istDate(new Date(r.at))]));
+  const booked = new Set(bookedIds.rows.map((r) => r.lead_id));
+  return list
+    .map((l) => {
+      const createdDay = istDate(l.createdAt);
+      const isNew = createdDay >= from && createdDay <= to;
+      const sheetDay = l.sheetCalledOn && l.sheetCalledOn >= from && l.sheetCalledOn <= to ? l.sheetCalledOn : "";
+      const callDay = [called.get(l.id) ?? "", sheetDay].sort().at(-1)!;
+      const tags: Activity[] = [...(isNew ? ["new" as const] : []), ...(callDay ? ["called" as const] : []), ...(booked.has(l.id) ? ["booked" as const] : [])];
+      // The day it shows under: its latest activity in the window.
+      const day = [callDay, isNew ? createdDay : ""].sort().at(-1)!;
+      return { id: l.id, day, tags, cells: mahaRow(l, extra.get(l.id) ?? {}) };
+    })
+    .filter((r) => r.day)
+    .sort((a, b) => b.day.localeCompare(a.day) || String(a.cells[14]).localeCompare(String(b.cells[14])) || b.id - a.id);
 }

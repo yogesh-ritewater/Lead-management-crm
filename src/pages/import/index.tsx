@@ -1,8 +1,8 @@
 import { Link, useServerData } from "@/router";
+import { ImportGap } from "./import-dupes";
 import { Suspense } from "react";
 import { PageTitle } from "@/components/ui";
 import { ImportForm } from "./import-form";
-import { SheetFetch } from "./sheet-fetch";
 import { SyncButton } from "./sync-button";
 import { PageSkeleton } from "@/components/page-skeleton";
 import { loadImportPage, loadRecentImports } from "./data";
@@ -26,7 +26,8 @@ function ImportBody() {
   return (
     <div className="mt-6 space-y-6">
       <ImportForm states={states} current={current} />
-      <SheetFetch />
+      {/* "Calling updates from the sheet" is gone: from 15 Dec calls are logged in the app, and loading the sheet
+          again would count its calls twice. (sheet-fetch.tsx is kept, unused.) */}
       <RecentImports />
     </div>
   );
@@ -46,42 +47,47 @@ function RecentImports() {
       {rows.length === 0 ? (
         <p className="mt-2 text-sm text-zinc-500">No files imported yet.</p>
       ) : (
-        <div className="mt-3 overflow-x-auto border border-zinc-100 bg-white shadow-sm dark:border-zinc-800">
-          <table className="w-full text-sm">
-            <thead className="bg-blue-50/70 text-left text-xs uppercase tracking-wide text-blue-900/70">
+        // Compact: one line per row, small text, columns as wide as their content, the box as wide as the table.
+        <div className="mt-3 w-fit max-w-full overflow-x-auto border border-zinc-100 bg-white shadow-sm dark:border-zinc-800">
+          <table className="w-auto text-xs">
+            <thead className="bg-blue-50/70 text-left text-[11px] uppercase tracking-wide text-blue-900/70">
               <tr>
-                {["Batch no.", "Date", "Time", "State", "File", "Source", "By", "Rows", "New", "Duplicates", "Rejected", ...(sync ? ["Google Sheet"] : [])].map((h) => (
-                  <th key={h} className="px-3 py-2 font-medium">
+                {["Batch no.", "Date", "State", "File", "Source", "By", "Rows", "New", "Why not new", ...(sync ? ["Google Sheet"] : [])].map((h) => (
+                  <th key={h} className="whitespace-nowrap px-2 py-1.5 font-medium">
                     {h}
                   </th>
                 ))}
               </tr>
             </thead>
-            <tbody className="divide-y divide-zinc-100 dark:divide-zinc-800">
+            <tbody className="divide-y divide-zinc-100 whitespace-nowrap dark:divide-zinc-800">
               {rows.map((r) => (
-                <tr key={r.id}>
-                  <td className="whitespace-nowrap px-3 py-2 font-medium">
+                <tr key={r.id} className="hover:bg-blue-50/40">
+                  <td className="px-2 py-1 font-medium">
                     <Link href={`/leads/unassigned?tab=all&batch=${r.id}`} className="text-blue-700 hover:underline dark:text-blue-400">
                       {r.batchNo}
                     </Link>
                   </td>
-                  <td className="whitespace-nowrap px-3 py-2">{r.batchDate.split("-").reverse().join("/")}</td>
-                  <td className="whitespace-nowrap px-3 py-2">{fmt.format(r.at)}</td>
-                  <td className="whitespace-nowrap px-3 py-2">{r.state ?? "—"}</td>
-                  <td className="px-3 py-2">{r.fileName}</td>
-                  <td className="px-3 py-2">{r.source ?? "—"}</td>
-                  <td className="px-3 py-2">{r.by ?? "—"}</td>
-                  <td className="px-3 py-2 tabular-nums">{r.total.toLocaleString("en-IN")}</td>
-                  <td className="px-3 py-2 tabular-nums text-green-700">{r.fresh.toLocaleString("en-IN")}</td>
-                  <td className="px-3 py-2 tabular-nums">{r.dup.toLocaleString("en-IN")}</td>
-                  <td className="px-3 py-2 tabular-nums">{r.invalid.toLocaleString("en-IN")}</td>
+                  <td className="px-2 py-1 tabular-nums">
+                    {r.batchDate.split("-").reverse().join("/")} <span className="text-zinc-500">{fmt.format(r.at)}</span>
+                  </td>
+                  <td className="px-2 py-1">{r.state ?? "—"}</td>
+                  <td className="max-w-56 truncate px-2 py-1" title={r.fileName}>
+                    {r.fileName}
+                  </td>
+                  <td className="px-2 py-1">{r.source ?? "—"}</td>
+                  <td className="px-2 py-1">{r.by ?? "—"}</td>
+                  <td className="px-2 py-1 text-right tabular-nums">{r.total.toLocaleString("en-IN")}</td>
+                  <td className="px-2 py-1 text-right tabular-nums text-green-700">{r.fresh.toLocaleString("en-IN")}</td>
+                  <td className="px-2 py-1">
+                    <ImportGap r={r} />
+                  </td>
                   {sync && (
-                    <td className="px-3 py-2">
+                    <td className="px-2 py-1">
                       {r.synced ? (
-                        <span className="whitespace-nowrap text-green-700">✓ {r.sheetRows}</span>
+                        <span className="text-green-700">✓ {r.sheetRows}</span>
                       ) : (
                         <span className="inline-flex flex-col gap-1">
-                          {r.sheetRows?.startsWith("Failed") && <span className="max-w-xs text-xs text-red-600">{r.sheetRows}</span>}
+                          {r.sheetRows?.startsWith("Failed") && <span className="max-w-xs whitespace-normal text-red-600">{r.sheetRows}</span>}
                           <SyncButton importId={r.id} />
                         </span>
                       )}

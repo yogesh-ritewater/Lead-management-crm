@@ -1,5 +1,6 @@
 "use server";
 
+import { bookedOn } from "@/lib/appointments/booked";
 import { asc, eq } from "drizzle-orm";
 import { db, users } from "@/db";
 import { APPT_TABS, appointmentCounts, listAppointments, listExports, type ApptTab } from "@/lib/appointments/service";
@@ -21,7 +22,8 @@ export async function loadAppointmentsPage(sp: { tab?: string; user?: string; fr
   // The export button sends every appointment waiting, whatever the filters, so its count ignores them.
   const all = filtered ? await appointmentCounts(istDate()) : counts;
   const rows = tab === "files" ? [] : await listAppointments(tab, istDate(), user?.id, range);
-  return { tab, tcs, user, range, filtered, counts, all, rows };
+  const booked = (await bookedOn(istDate())).length;
+  return { tab, tcs, user, range, filtered, counts, all, rows, booked };
 }
 
 export async function loadAppointmentExports() {

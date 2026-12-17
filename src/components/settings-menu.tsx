@@ -2,7 +2,7 @@ import { Link } from "@/router";
 import { usePathname } from "@/router";
 import { useEffect, useRef, useState } from "react";
 
-/** ⚙ Settings on the navy bar (admin only): Users, Lists, States in a small menu instead of separate tabs. */
+/** ⚙ Settings on the navy bar: Import leads, Daily notes and (admin) Users, Lists, States, in a small menu instead of tabs. */
 export function SettingsMenu({ links }: { links: { href: string; label: string; hint: string }[] }) {
   const path = usePathname();
   const [open, setOpen] = useState(false);

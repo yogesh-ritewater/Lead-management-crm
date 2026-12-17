@@ -33,7 +33,7 @@ const BY = [
 
 function Body({ searchParams }: { searchParams: SP }) {
   const sp = searchParams;
-  const { today, t, age, fun, tcs, hist, back, split, sheet } = useServerData(loadDashboardPage, {
+  const { today, t, age, fun, tcs, hist, back, split, sheet, booked } = useServerData(loadDashboardPage, {
     from: sp.from,
     to: sp.to,
     by: sp.by,
@@ -61,6 +61,18 @@ function Body({ searchParams }: { searchParams: SP }) {
           <span className="ml-auto text-xs text-blue-700 dark:text-blue-400">Sort them out →</span>
         </Link>
       )}
+
+      {/* Appointments the telecallers booked today: the list, with the SolarOps download. */}
+      <Link
+        href="/appointments/booked"
+        className="flex items-center gap-3 rounded-xl border border-green-200 bg-green-50/60 px-4 py-3 text-sm hover:border-green-400"
+      >
+        <span className="text-lg" aria-hidden>📅</span>
+        <span className="text-green-900">
+          <b className="tabular-nums">{n(booked)}</b> appointments booked today by the telecallers
+        </span>
+        <span className="ml-auto text-xs font-medium text-blue-700">Open the list →</span>
+      </Link>
 
       {/* Today */}
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
@@ -137,7 +149,9 @@ function Body({ searchParams }: { searchParams: SP }) {
 
       <section>
         <div className="mb-2 flex items-baseline justify-between gap-3">
-          <h2 className="font-semibold">Calls against target</h2>
+          <h2 className="font-semibold">
+            Calls against target <span className="text-xs font-normal text-zinc-500">(target = leads given for that day)</span>
+          </h2>
           <Link href="/dashboard/notes" className="text-sm font-medium text-blue-600 hover:underline">
             Daily notes →
           </Link>
@@ -164,10 +178,10 @@ function Body({ searchParams }: { searchParams: SP }) {
                         <span className="text-zinc-500">Leave</span>
                       ) : (
                         <>
-                          <span className="tabular-nums">
-                            {c.calls} / {c.target}
+                          <span className="tabular-nums" title={c.target ? `${c.calls} calls · ${c.target} leads given for this day` : "No leads given for this day"}>
+                            {c.calls} / {c.target || "—"}
                           </span>
-                          {c.calls < c.target && c.day !== today && (
+                          {c.target > 0 && c.calls < c.target && c.day !== today && (
                             <span className="ml-1 text-xs text-red-600 tabular-nums">−{c.target - c.calls}</span>
                           )}
                           {c.reason && (
