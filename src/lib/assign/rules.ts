@@ -77,18 +77,24 @@ export function readCount(v: string): number {
 export type AssignFor = "today" | "tomorrow";
 export const readFor = (v: unknown): AssignFor => (v === "tomorrow" ? "tomorrow" : "today");
 
-/** Lead sources a telecaller can be given first on Assign today (optional, one per telecaller). */
-export const PREFERRED_SOURCES = ["Inbound", "Whatsapp", "Meta Ads", "Website"] as const;
+/**
+ * Lead sources a telecaller can be given first on Assign today (optional, one per telecaller): the source groups of
+ * the Leads page (sourceGroup in src/lib/lead-source.ts, same names), without those brought in by people (Employee
+ * referral, FE, CP) and without Unmapped. Kept here as plain names so the browser can use the list too.
+ */
+export const PREFERRED_SOURCES = ["Inbound", "WhatsApp", "Raya", "VL", "Meta Ads", "Personaly", "Interakt", "Website"] as const;
 export type PreferredSource = (typeof PREFERRED_SOURCES)[number];
-export const readSource = (v: unknown): PreferredSource | null =>
-  PREFERRED_SOURCES.find((s) => s === v) ?? null;
+/** Any case or spacing ("Whatsapp" saved before counts as WhatsApp). */
+export const readSource = (v: unknown): PreferredSource | null => {
+  const k = typeof v === "string" ? v.replace(/\s+/g, "").toLowerCase() : "";
+  return PREFERRED_SOURCES.find((s) => s.replace(/\s+/g, "").toLowerCase() === k) ?? null;
+};
 
 /**
  * Whether a lead is of the chosen source. `group` is the lead's source as the Leads page groups it (sourceGroup in
  * src/lib/lead-source.ts: "WhatsApp", "Meta Ads", "Website", "Inbound"…), so both pages always agree: any spelling
  * (Whatsapp / whats app, MetaAdvt / Meta Advt, "Inbound call"…) counts, and "VL Inbound" stays a VL lead.
  */
-const GROUP: Record<PreferredSource, string> = { Inbound: "Inbound", Whatsapp: "WhatsApp", "Meta Ads": "Meta Ads", Website: "Website" };
 export function sourceIs(group: string | null, want: PreferredSource): boolean {
-  return group === GROUP[want];
+  return group === want;
 }

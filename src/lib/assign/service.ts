@@ -7,7 +7,7 @@ import { addWorkDays, istDate, istDayEnd, istDayStart } from "@/lib/day";
 import { currentStateId, inState } from "@/lib/state";
 import { ownSheetCall } from "@/lib/calls/sheet";
 import { sourceGroup } from "@/lib/lead-source";
-import { readSource, sourceIs, type Availability, type DateRange, type PreferredSource } from "./rules";
+import { PREFERRED_SOURCES, readSource, sourceIs, type Availability, type DateRange, type PreferredSource } from "./rules";
 
 /** Open statuses that come back as callbacks on their next call date. */
 export const CALLBACK_STATUSES = ["In progress", "Callback scheduled"] as const;
@@ -173,9 +173,11 @@ function poolWhere(range: DateRange, stateId: number | null): SQL {
 }
 
 /** Unassigned leads in the range: in all, per district (dated leads only), and how many have no lead date. */
-export async function availability(range: DateRange): Promise<Availability & { noDate: number }> {
+export async function availability(
+  range: DateRange,
+): Promise<Availability & { noDate: number; sources: { source: PreferredSource; n: number }[] }> {
   const sid = await currentStateId();
-  const [total, perDistrict, noDate] = await Promise.all([
+  const [total, perDistrict, noDate, bySource] = await Promise.all([
     db.$count(leads, poolWhere(range, sid)),
     db
       .select({ id: districts.id, name: districts.name, n: sql<number>`count(*)`.mapWith(Number) })
@@ -185,8 +187,17 @@ export async function availability(range: DateRange): Promise<Availability & { n
       .groupBy(districts.id, districts.name)
       .orderBy(asc(districts.name)),
     db.$count(leads, and(poolWhere(range, sid), isNull(leads.leadDate))),
+    db
+      .select({ g: sourceGroup, n: sql<number>`count(*)`.mapWith(Number) })
+      .from(leads)
+      .where(poolWhere(range, sid))
+      .groupBy(sql`1`),
   ]);
-  return { total, districts: perDistrict, noDate };
+  // The Lead source choices on Assign today: every source a telecaller can be given first, with how many unassigned
+  // leads of it there are now (most first), so the list follows the data.
+  const count = new Map(bySource.map((r) => [r.g, r.n]));
+  const sources = PREFERRED_SOURCES.map((source) => ({ source, n: count.get(source) ?? 0 })).sort((a, b) => b.n - a.n);
+  return { total, districts: perDistrict, noDate, sources };
 }
 
 export class AssignError extends Error {}

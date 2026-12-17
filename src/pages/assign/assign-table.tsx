@@ -41,7 +41,7 @@ export function AssignTable({
 }: {
   rows: PlanRow[];
   calling: NowCalling[];
-  avail: Availability;
+  avail: Availability & { sources?: { source: string; n: number }[] };
   range: DateRange;
   /** The day leads are given for: today, or tomorrow (the next working day). */
   which?: AssignFor;
@@ -303,9 +303,9 @@ export function AssignTable({
                       }`}
                     >
                       <option value="">Any source</option>
-                      {PREFERRED_SOURCES.map((s) => (
-                        <option key={s} value={s}>
-                          {s}
+                      {(avail.sources ?? PREFERRED_SOURCES.map((source) => ({ source, n: 0 }))).map((x) => (
+                        <option key={x.source} value={x.source}>
+                          {x.source} ({n(x.n)})
                         </option>
                       ))}
                     </select>
