@@ -77,7 +77,7 @@ function Body({ searchParams }: { searchParams: SP }) {
           <thead className={theadCls}>
             <tr>
               <th className={th}>Telecaller</th>
-              <th className={th}>Calls / target</th>
+              <th className={th} title="Target = leads given for that day">Calls / leads given</th>
               <th className={`${th} w-full`}>Note</th>
             </tr>
           </thead>
@@ -96,9 +96,9 @@ function Body({ searchParams }: { searchParams: SP }) {
                     <tr key={`${d}-${r.userId}`}>
                       <td className={`${td} align-top font-medium`}>{r.name}</td>
                       <td
-                        className={`${td} align-top tabular-nums ${!r.onLeave && r.calls < r.target && d !== today ? "text-red-600" : ""}`}
+                        className={`${td} align-top tabular-nums ${!r.onLeave && r.target > 0 && r.calls < r.target && d !== today ? "text-red-600" : ""}`}
                       >
-                        {r.onLeave ? <span className="text-zinc-500">Leave</span> : `${r.calls} / ${r.target}`}
+                        {r.onLeave ? <span className="text-zinc-500">Leave</span> : `${r.calls} / ${r.target || "—"}`}
                       </td>
                       <td className={`${td} whitespace-pre-line`}>{r.note ?? <span className="text-zinc-400">—</span>}</td>
                     </tr>

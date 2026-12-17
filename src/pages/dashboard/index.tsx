@@ -149,7 +149,9 @@ function Body({ searchParams }: { searchParams: SP }) {
 
       <section>
         <div className="mb-2 flex items-baseline justify-between gap-3">
-          <h2 className="font-semibold">Calls against target</h2>
+          <h2 className="font-semibold">
+            Calls against target <span className="text-xs font-normal text-zinc-500">(target = leads given for that day)</span>
+          </h2>
           <Link href="/dashboard/notes" className="text-sm font-medium text-blue-600 hover:underline">
             Daily notes →
           </Link>
@@ -176,10 +178,10 @@ function Body({ searchParams }: { searchParams: SP }) {
                         <span className="text-zinc-500">Leave</span>
                       ) : (
                         <>
-                          <span className="tabular-nums">
-                            {c.calls} / {c.target}
+                          <span className="tabular-nums" title={c.target ? `${c.calls} calls · ${c.target} leads given for this day` : "No leads given for this day"}>
+                            {c.calls} / {c.target || "—"}
                           </span>
-                          {c.calls < c.target && c.day !== today && (
+                          {c.target > 0 && c.calls < c.target && c.day !== today && (
                             <span className="ml-1 text-xs text-red-600 tabular-nums">−{c.target - c.calls}</span>
                           )}
                           {c.reason && (

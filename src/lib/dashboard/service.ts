@@ -173,15 +173,26 @@ export async function telecallerTable(from: string, to: string, today: string): 
   }));
 }
 
+/**
+ * A telecaller's target for a day = the leads a manager gave her for that day (Assign today / tomorrow), as they
+ * stand now: leads taken back since don't count. Same rule as "Given today" on Assign. Needs "u" and "d" in scope.
+ */
+const givenForDay = (st: SQL) => sql`(select count(*) from leads l where l.owner_id = u.id
+  and l.assigned_at >= (d.day::timestamp at time zone 'Asia/Kolkata')
+  and l.assigned_at < ((d.day + 1)::timestamp at time zone 'Asia/Kolkata')
+  and exists (select 1 from lead_events e where e.lead_id = l.id and e.type = 'assigned'
+    and e.user_id is not null and e.new_value = l.owner_id::text) ${st})`;
+
 export type TargetCell = { day: string; calls: number; target: number; onLeave: boolean; reason: string | null };
 
-/** Calls against target for today and the 5 working days before it, per telecaller. */
+/** Calls against target (the leads given for that day) for today and the 5 working days before it, per telecaller. */
 export async function targetHistory(today: string): Promise<{ days: string[]; rows: { name: string; cells: TargetCell[] }[] }> {
   const days = [5, 4, 3, 2, 1, 0].map((n) => addWorkDays(today, -n));
   const ALL_CALLS = await stateCalls();
+  const st = await andState("l");
   const r = await rows<Record<string, string | boolean | null>>(sql`
     select u.id, u.name, d.day::text as day,
-      coalesce(s.target, u.daily_target) as target,
+      ${givenForDay(st)} as target,
       coalesce(s.on_leave, false) as on_leave,
       s.shortfall_reason as reason,
       (select count(*) from ${ALL_CALLS} c where c.user_id = u.id
@@ -206,9 +217,10 @@ export type DayNoteRow = { day: string; userId: number; name: string; calls: num
 /** Every active telecaller's calls against target and note, for each day from..to (latest day first). */
 export async function notesRange(from: string, to: string, userId: number | null): Promise<DayNoteRow[]> {
   const ALL_CALLS = await stateCalls();
+  const st = await andState("l");
   const r = await rows<Record<string, string | boolean | null>>(sql`
     select d.day::text as day, u.id, u.name,
-      coalesce(s.target, u.daily_target) as target,
+      ${givenForDay(st)} as target,
       coalesce(s.on_leave, false) as on_leave,
       s.shortfall_reason as note,
       (select count(*) from ${ALL_CALLS} c where c.user_id = u.id
