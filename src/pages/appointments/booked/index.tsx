@@ -84,7 +84,7 @@ function Body({ searchParams }: { searchParams: SP }) {
         <table className="w-full text-sm">
           <thead className={theadCls}>
             <tr>
-              {["#", "Lead", "Name", "Mobile", "District", "Appointment", "Slot", "Booked by", recent ? "Booked on" : "Booked at", "Status"].map((h) => (
+              {["#", "Lead", "Name", "Mobile", "District", "Appointment", "Slot", "Booked by", recent ? "Booked on" : "Booked at"].map((h) => (
                 <th key={h} className={th}>
                   {h}
                 </th>
@@ -94,7 +94,7 @@ function Body({ searchParams }: { searchParams: SP }) {
           <tbody className={tbodyCls}>
             {rows.length === 0 && (
               <tr>
-                <td colSpan={10} className="px-3 py-8 text-center text-zinc-500">
+                <td colSpan={9} className="px-3 py-8 text-center text-zinc-500">
                   {recent ? "No appointments booked on these days." : "No appointments booked today yet."}
                 </td>
               </tr>
@@ -117,7 +117,6 @@ function Body({ searchParams }: { searchParams: SP }) {
                   {recent && <>{short(r.bookedDay)}, </>}
                   {time.format(new Date(r.bookedAt))}
                 </td>
-                <td className={`${td} capitalize`}>{r.status}</td>
               </tr>
             ))}
           </tbody>
