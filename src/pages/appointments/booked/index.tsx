@@ -5,7 +5,7 @@ import { PageTitle, tableWrap, tbodyCls, td, th, theadCls } from "@/components/u
 import { PageSkeleton } from "@/components/page-skeleton";
 import { formatDay } from "@/lib/day";
 import { loadBookedPage } from "./data";
-import { APPT_TABS } from "../tabs";
+import { SHOWN_TABS } from "../tabs";
 
 const TITLE = "Booked appointments · Rite Solar Lead CRM";
 
@@ -43,8 +43,8 @@ function Body({ searchParams }: { searchParams: SP }) {
       />
 
       <div className="mt-4 tabs">
-        {APPT_TABS.map((t) => (
-          <Link key={t.key} href={t.key === "export" ? "/appointments" : `/appointments?tab=${t.key}`} className={`tab ${t.key === "changed" && counts.changed ? "text-red-700" : ""}`}>
+        {SHOWN_TABS.map((t) => (
+          <Link key={t.key} href={t.key === "export" ? "/appointments" : `/appointments?tab=${t.key}`} className="tab">
             {t.label} ({counts[t.key]})
           </Link>
         ))}

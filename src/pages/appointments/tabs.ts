@@ -6,6 +6,8 @@ export const APPT_TABS = [
   { key: "files", label: "Export files" },
 ] as const;
 export type ApptTab = (typeof APPT_TABS)[number]["key"];
+/** The tabs shown on the page. "Changed after export" and "Export files" are hidden (their links still work). */
+export const SHOWN_TABS = APPT_TABS.filter((t) => t.key === "export" || t.key === "upcoming");
 
 /** Booked, Confirmed, Rescheduled, Exported to SolarOps or Cancelled. */
 export function apptLabel(a: { status: string; exportedAt: Date | null; confirmedAt: Date | null }) {
