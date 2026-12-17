@@ -2,7 +2,7 @@
 
 import { requireUser } from "@/lib/dal";
 import { istDate } from "@/lib/day";
-import { calledTrackerRows, TRACKER_HEAD } from "@/lib/sheet-export/service";
+import { recentTrackerRows, TRACKER_HEAD, type Activity } from "@/lib/sheet-export/service";
 import { inState } from "@/lib/state";
 
 const DAYS = 5;
@@ -14,17 +14,27 @@ const shift = (day: string, n: number) => {
   return d.toISOString().slice(0, 10);
 };
 
-export async function loadRecentLeads(sp: { day?: string; tc?: string; page?: string }) {
+export async function loadRecentLeads(sp: { day?: string; tc?: string; kind?: string; page?: string }) {
   const me = await requireUser("manager", "admin");
   const to = istDate();
   const from = shift(to, -(DAYS - 1));
-  const all = await calledTrackerRows(from, to, await inState());
+  const all = await recentTrackerRows(from, to, await inState());
 
-  const days = Array.from({ length: DAYS }, (_, i) => shift(to, -i)).map((d) => ({ day: d, count: all.filter((r) => r.day === d).length }));
-  const tcs = [...new Set(all.map((r) => String(r.cells[14] || "—")))].sort((a, b) => a.localeCompare(b));
-  const day = days.some((d) => d.day === sp.day) ? sp.day! : null;
+  const tcOf = (r: (typeof all)[number]) => String(r.cells[14] || "—");
+  const tcs = [...new Set(all.map(tcOf))].sort((a, b) => a.localeCompare(b));
+  const dayList = Array.from({ length: DAYS }, (_, i) => shift(to, -i));
+  const day = dayList.includes(sp.day ?? "") ? sp.day! : null;
   const tc = sp.tc && tcs.includes(sp.tc) ? sp.tc : null;
-  const shown = all.filter((r) => (!day || r.day === day) && (!tc || String(r.cells[14] || "—") === tc));
+  const kind = (["new", "called", "booked"] as const).find((k) => k === sp.kind) ?? null;
+  const okDay = (r: (typeof all)[number]) => !day || r.day === day;
+  const okTc = (r: (typeof all)[number]) => !tc || tcOf(r) === tc;
+  const okKind = (r: (typeof all)[number], k: Activity | null) => !k || r.tags.includes(k);
+  // Each row of buttons counts with the other filters applied.
+  const days = dayList.map((d) => ({ day: d, count: all.filter((r) => r.day === d && okTc(r) && okKind(r, kind)).length }));
+  const allDays = all.filter((r) => okTc(r) && okKind(r, kind)).length;
+  const kinds = (["new", "called", "booked"] as const).map((k) => ({ kind: k, count: all.filter((r) => okDay(r) && okTc(r) && okKind(r, k)).length }));
+  const allKinds = all.filter((r) => okDay(r) && okTc(r)).length;
+  const shown = all.filter((r) => okDay(r) && okTc(r) && okKind(r, kind));
   const pages = Math.max(1, Math.ceil(shown.length / PAGE));
   const page = Math.min(pages, Math.max(1, Number(sp.page) || 1));
   return {
@@ -34,12 +44,16 @@ export async function loadRecentLeads(sp: { day?: string; tc?: string; page?: st
     to,
     total: all.length,
     days,
+    allDays,
+    kinds,
+    allKinds,
+    kind,
     tcs,
     day,
     tc,
     count: shown.length,
     page,
     pages,
-    rows: shown.slice((page - 1) * PAGE, page * PAGE).map((r) => ({ id: r.id, cells: r.cells })),
+    rows: shown.slice((page - 1) * PAGE, page * PAGE).map((r) => ({ id: r.id, day: r.day, tags: r.tags, cells: r.cells })),
   };
 }

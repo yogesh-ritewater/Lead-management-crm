@@ -59,7 +59,7 @@ type Lead = {
   priority: string | null; wa: string | null; name: string | null; cno: string | null; first: string | null; mobile: string | null;
   mobileRaw: string | null; others: string | null; district: string | null; districtRaw: string | null; address: string | null;
   units: string | null; bill: string | null; status: string; sheetStage: string | null; segment: string | null; owner: string | null;
-  sheetCalledOn: string | null; sheetCaller: string | null; lastCalledAt: Date | null; nextCallAt: Date | null;
+  sheetCalledOn: string | null; sheetCaller: string | null; lastCalledAt: Date | null; nextCallAt: Date | null; createdAt: Date;
 };
 type Extra = { remark?: string; sheetRemark?: string; fe?: string; fu?: string; appt?: { date: string; slot: string; status: string } };
 
@@ -123,6 +123,7 @@ async function readLeads(where?: SQL) {
       mobile: leads.mobile, mobileRaw: leads.mobileRaw, others: leads.otherMobiles, district: districts.name, districtRaw: leads.districtRaw,
       address: leads.address, units: leads.units, bill: leads.billAmount, status: leads.status, sheetStage: leads.sheetStage,
       segment: leads.segment, owner: users.name, sheetCalledOn: leads.sheetCalledOn, sheetCaller: caller.name, lastCalledAt: leads.lastCalledAt, nextCallAt: leads.nextCallAt,
+      createdAt: leads.createdAt,
     })
     .from(leads)
     .innerJoin(states, eq(states.id, leads.stateId))
@@ -331,17 +332,38 @@ export async function sheetXlsx(key: SheetKey): Promise<{ buf: Buffer; file: str
 /** The RS Maha Leads columns the CRM fills (A–W); the field team's columns after them are always blank here. */
 export const TRACKER_HEAD = MAHA_HEAD.slice(0, 23);
 
+/** What happened to a lead in the window: added to the CRM, called, appointment booked. */
+export type Activity = "new" | "called" | "booked";
+
 /**
- * Leads called between `from` and `to` (YYYY-MM-DD, IST), in the RS Maha Leads layout, latest call first.
- * A call counts when it was logged in the app in that window, or when the sheet's "Date of Calling" is in it.
+ * Every lead with activity between `from` and `to` (YYYY-MM-DD, IST), in the RS Maha Leads layout, latest first:
+ * added to the CRM, called (in the app, or the sheet's "Date of Calling"), or an appointment booked.
  */
-export async function calledTrackerRows(from: string, to: string, state?: SQL) {
-  const calledInApp = sql`exists (select 1 from calls c where c.lead_id = "leads"."id"
-    and c.called_at >= ${istDayStart(from)} and c.called_at < ${istDayEnd(to)})`;
-  const { list, extra } = await readLeads(
-    and(state, or(calledInApp, and(gte(leads.sheetCalledOn, from), lte(leads.sheetCalledOn, to)))),
-  );
+export async function recentTrackerRows(from: string, to: string, state?: SQL) {
+  const start = istDayStart(from), end = istDayEnd(to);
+  const inApp = sql`exists (select 1 from calls c where c.lead_id = "leads"."id" and c.called_at >= ${start} and c.called_at < ${end})`;
+  const onSheet = and(gte(leads.sheetCalledOn, from), lte(leads.sheetCalledOn, to));
+  const added = and(gte(leads.createdAt, start), sql`${leads.createdAt} < ${end}`);
+  const [{ list, extra }, callDays, bookedIds] = await Promise.all([
+    readLeads(and(state, or(inApp, onSheet, added))),
+    // The latest app call in the window, per lead.
+    db.execute<{ lead_id: number; at: Date }>(sql`select lead_id, max(called_at) as at from calls
+      where called_at >= ${start} and called_at < ${end} group by lead_id`),
+    db.execute<{ lead_id: number }>(sql`select distinct lead_id from appointments where created_at >= ${start} and created_at < ${end}`),
+  ]);
+  const called = new Map(callDays.rows.map((r) => [r.lead_id, istDate(new Date(r.at))]));
+  const booked = new Set(bookedIds.rows.map((r) => r.lead_id));
   return list
-    .map((l) => ({ id: l.id, day: calledOn(l), cells: mahaRow(l, extra.get(l.id) ?? {}) }))
+    .map((l) => {
+      const createdDay = istDate(l.createdAt);
+      const isNew = createdDay >= from && createdDay <= to;
+      const sheetDay = l.sheetCalledOn && l.sheetCalledOn >= from && l.sheetCalledOn <= to ? l.sheetCalledOn : "";
+      const callDay = [called.get(l.id) ?? "", sheetDay].sort().at(-1)!;
+      const tags: Activity[] = [...(isNew ? ["new" as const] : []), ...(callDay ? ["called" as const] : []), ...(booked.has(l.id) ? ["booked" as const] : [])];
+      // The day it shows under: its latest activity in the window.
+      const day = [callDay, isNew ? createdDay : ""].sort().at(-1)!;
+      return { id: l.id, day, tags, cells: mahaRow(l, extra.get(l.id) ?? {}) };
+    })
+    .filter((r) => r.day)
     .sort((a, b) => b.day.localeCompare(a.day) || String(a.cells[14]).localeCompare(String(b.cells[14])) || b.id - a.id);
 }
