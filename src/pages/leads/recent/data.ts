@@ -9,14 +9,14 @@ const DAYS = 5;
 const PAGE = 100;
 
 /** The few columns the page shows, taken from the tracker row (RS Maha Leads A–W). */
-const HEAD = ["Lead ID", "Name", "Mobile", "District", "Source", "Telecaller", "Stage", "Called on", "Appointment", "Remarks"];
+const HEAD = ["Lead ID", "Name", "Telecaller", "Mobile", "District", "Source", "Stage", "Called on", "Appointment", "Remarks"];
 const pick = (c: (string | number)[]) => [
   c[0],
   c[5] || c[7], // consumer name, else first name
+  c[14], // telecaller, next to the name (where the sheet has the empty consumer number)
   c[8],
   c[9],
   c[2],
-  c[14],
   c[15],
   c[13],
   [c[17] || c[18], c[19]].filter(Boolean).join(" · "), // survey (or rescheduled) date · visit time
