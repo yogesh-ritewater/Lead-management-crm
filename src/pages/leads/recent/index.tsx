@@ -105,7 +105,7 @@ function Body({ searchParams }: { searchParams: SP }) {
         ))}
       </div>
 
-      <ScrollTable className={tableWrap}>
+      <ScrollTable className={`${tableWrap} w-fit max-w-full`}>
         <table className="w-auto text-sm">
           <thead className={theadCls}>
             <tr>
