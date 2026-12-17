@@ -3,13 +3,16 @@
 import { bookedOn, isDay, taskRow } from "@/lib/appointments/booked";
 import { requireUser } from "@/lib/dal";
 import { istDate } from "@/lib/day";
+import { appointmentCounts } from "@/lib/appointments/service";
 
 export async function loadBookedPage({ day: dayParam }: { day?: string }) {
   await requireUser("manager", "admin");
   const today = istDate();
   const day = isDay(dayParam) ? dayParam! : today;
-  const rows = await bookedOn(day);
+  const [rows, counts, booked] = await Promise.all([bookedOn(day), appointmentCounts(today), bookedOn(today)]);
   return {
+    counts,
+    booked: booked.length,
     today,
     day,
     rows: rows.map((r) => ({

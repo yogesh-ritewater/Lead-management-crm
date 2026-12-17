@@ -37,7 +37,7 @@ const BADGE: Record<string, string> = {
 
 function Body({ searchParams }: { searchParams: SP }) {
   const sp = searchParams;
-  const { tab, tcs, user, range, filtered, counts, all, rows } = useServerData(loadAppointmentsPage, {
+  const { tab, tcs, user, range, filtered, counts, all, rows, booked } = useServerData(loadAppointmentsPage, {
     tab: sp.tab,
     user: sp.user,
     from: sp.from,
@@ -97,6 +97,9 @@ function Body({ searchParams }: { searchParams: SP }) {
             {t.label} ({counts[t.key]})
           </Link>
         ))}
+        <Link href="/appointments/booked" className="tab">
+          Booked today ({booked})
+        </Link>
       </div>
 
       <div className="mt-4">{tab === "files" ? <ExportFiles /> : <ApptTable rows={rows} tab={tab} />}</div>

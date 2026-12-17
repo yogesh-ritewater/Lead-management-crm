@@ -5,6 +5,7 @@ import { PageTitle, tableWrap, tbodyCls, td, th, theadCls } from "@/components/u
 import { PageSkeleton } from "@/components/page-skeleton";
 import { formatDay } from "@/lib/day";
 import { loadBookedPage } from "./data";
+import { APPT_TABS } from "../tabs";
 
 const TITLE = "Booked appointments · Rite Solar Lead CRM";
 
@@ -25,14 +26,14 @@ export default function BookedPage() {
 const time = new Intl.DateTimeFormat("en-IN", { timeZone: "Asia/Kolkata", hour: "2-digit", minute: "2-digit" });
 
 function Body({ searchParams }: { searchParams: SP }) {
-  const { today, day, rows } = useServerData(loadBookedPage, { day: searchParams.day });
+  const { today, day, rows, counts, booked } = useServerData(loadBookedPage, { day: searchParams.day });
   const isToday = day === today;
   const byCaller = [...rows.reduce((m, r) => m.set(r.telecaller ?? "—", (m.get(r.telecaller ?? "—") ?? 0) + 1), new Map<string, number>())];
 
   return (
     <>
       <PageTitle
-        title={isToday ? "Today's booked appointments" : "Booked appointments"}
+        title="Appointments"
         sub={
           <>
             Booked on {formatDay(day, true)} · <b className="font-semibold text-blue-600">{rows.length}</b> appointments
@@ -40,6 +41,17 @@ function Body({ searchParams }: { searchParams: SP }) {
           </>
         }
       />
+
+      <div className="mt-4 tabs">
+        {APPT_TABS.map((t) => (
+          <Link key={t.key} href={t.key === "export" ? "/appointments" : `/appointments?tab=${t.key}`} className={`tab ${t.key === "changed" && counts.changed ? "text-red-700" : ""}`}>
+            {t.label} ({counts[t.key]})
+          </Link>
+        ))}
+        <Link href="/appointments/booked" className="tab tab-on">
+          Booked today ({booked})
+        </Link>
+      </div>
 
       <div className="mt-4 flex flex-wrap items-end gap-3">
         <form method="get" className="flex items-end gap-2 text-sm">
@@ -49,7 +61,7 @@ function Body({ searchParams }: { searchParams: SP }) {
           </label>
           <button className="btn-ghost">Show</button>
           {!isToday && (
-            <Link href="/dashboard/booked" className="self-center text-sm text-zinc-500 hover:underline">
+            <Link href="/appointments/booked" className="self-center text-sm text-zinc-500 hover:underline">
               Today
             </Link>
           )}

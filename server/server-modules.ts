@@ -8,16 +8,16 @@ import * as m5 from "../src/pages/admin/states/actions";
 import * as m6 from "../src/pages/admin/states/data";
 import * as m7 from "../src/pages/admin/users/data";
 import * as m8 from "../src/pages/appointments/actions";
-import * as m9 from "../src/pages/appointments/data";
-import * as m10 from "../src/pages/assign/actions";
-import * as m11 from "../src/pages/assign/assigned/data";
-import * as m12 from "../src/pages/assign/data";
-import * as m13 from "../src/pages/assign/districts/actions";
-import * as m14 from "../src/pages/assign/districts/data";
-import * as m15 from "../src/pages/batches/actions";
-import * as m16 from "../src/pages/batches/data";
-import * as m17 from "../src/pages/batches/detail/data";
-import * as m18 from "../src/pages/dashboard/booked/data";
+import * as m9 from "../src/pages/appointments/booked/data";
+import * as m10 from "../src/pages/appointments/data";
+import * as m11 from "../src/pages/assign/actions";
+import * as m12 from "../src/pages/assign/assigned/data";
+import * as m13 from "../src/pages/assign/data";
+import * as m14 from "../src/pages/assign/districts/actions";
+import * as m15 from "../src/pages/assign/districts/data";
+import * as m16 from "../src/pages/batches/actions";
+import * as m17 from "../src/pages/batches/data";
+import * as m18 from "../src/pages/batches/detail/data";
 import * as m19 from "../src/pages/dashboard/data";
 import * as m20 from "../src/pages/dashboard/notes/data";
 import * as m21 from "../src/pages/home/data";
@@ -48,16 +48,16 @@ export const serverModules = new Map<string, Record<string, unknown>>([
   ["pages/admin/states/data.ts", m6],
   ["pages/admin/users/data.ts", m7],
   ["pages/appointments/actions.ts", m8],
-  ["pages/appointments/data.ts", m9],
-  ["pages/assign/actions.ts", m10],
-  ["pages/assign/assigned/data.ts", m11],
-  ["pages/assign/data.ts", m12],
-  ["pages/assign/districts/actions.ts", m13],
-  ["pages/assign/districts/data.ts", m14],
-  ["pages/batches/actions.ts", m15],
-  ["pages/batches/data.ts", m16],
-  ["pages/batches/detail/data.ts", m17],
-  ["pages/dashboard/booked/data.ts", m18],
+  ["pages/appointments/booked/data.ts", m9],
+  ["pages/appointments/data.ts", m10],
+  ["pages/assign/actions.ts", m11],
+  ["pages/assign/assigned/data.ts", m12],
+  ["pages/assign/data.ts", m13],
+  ["pages/assign/districts/actions.ts", m14],
+  ["pages/assign/districts/data.ts", m15],
+  ["pages/batches/actions.ts", m16],
+  ["pages/batches/data.ts", m17],
+  ["pages/batches/detail/data.ts", m18],
   ["pages/dashboard/data.ts", m19],
   ["pages/dashboard/notes/data.ts", m20],
   ["pages/home/data.ts", m21],

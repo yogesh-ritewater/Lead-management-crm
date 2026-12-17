@@ -64,7 +64,7 @@ function Body({ searchParams }: { searchParams: SP }) {
 
       {/* Appointments the telecallers booked today: the list, with the SolarOps download. */}
       <Link
-        href="/dashboard/booked"
+        href="/appointments/booked"
         className="flex items-center gap-3 rounded-xl border border-green-200 bg-green-50/60 px-4 py-3 text-sm hover:border-green-400"
       >
         <span className="text-lg" aria-hidden>📅</span>
