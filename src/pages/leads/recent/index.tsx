@@ -3,7 +3,7 @@
 import { Link, useSearchObject, useServerData } from "@/router";
 import { Suspense } from "react";
 import { ScrollTable } from "@/components/scroll-table";
-import { PageTitle, n, tableWrap, tbodyCls, theadCls } from "@/components/ui";
+import { PageTitle, n, tableWrap, tbodyCls, td, th, theadCls } from "@/components/ui";
 import { PageSkeleton } from "@/components/page-skeleton";
 import { formatDay } from "@/lib/day";
 import { loadRecentLeads } from "./data";
@@ -25,8 +25,9 @@ export default function RecentLeadsPage() {
 
 // Columns that hold long text get room; the rest stay on one line.
 // Compact cells: tight padding, small text; long text is cut to one line (full text on hover).
-const cell = "whitespace-nowrap px-2 py-1 text-xs";
-const head = "whitespace-nowrap px-2 py-2 text-left text-[11px] font-semibold uppercase tracking-wide text-zinc-600";
+// Same look as the other tables (shared th / td).
+const cell = td;
+const head = th;
 const CUT: Record<string, string> = { Name: "max-w-36", Stage: "max-w-32", District: "max-w-28", Source: "max-w-24", Remarks: "max-w-56" };
 
 const BADGE = {
@@ -106,8 +107,8 @@ function Body({ searchParams }: { searchParams: SP }) {
         ))}
       </div>
 
-      <ScrollTable className={`${tableWrap} w-fit max-w-full`}>
-        <table className="w-auto text-sm">
+      <ScrollTable className={tableWrap}>
+        <table className="w-full text-sm">
           <thead className={theadCls}>
             <tr>
               <th className={head}>Activity</th>
