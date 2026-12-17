@@ -10,6 +10,7 @@ import { SearchBox } from "./search-box";
 import { SheetDownloadButton } from "./sheet-download-button";
 import { STATUSES, type LeadsSearch } from "./filter-options";
 import { loadLeadsPage } from "./data";
+import { LeadsSwitch } from "./leads-switch";
 
 const TITLE = "Leads · Rite Solar Lead CRM";
 
@@ -24,6 +25,7 @@ export default function LeadsPage() {
     <main className="mx-auto w-full max-w-7xl px-6 pb-6">
       <title>{TITLE}</title>
       <PageTitle title="Leads" />
+      <LeadsSwitch on="leads" />
       <Suspense fallback={<PageSkeleton />}>
         <Body searchParams={searchParams} />
       </Suspense>

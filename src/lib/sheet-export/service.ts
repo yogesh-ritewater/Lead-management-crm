@@ -12,10 +12,10 @@
 // Whole sheets: the state picked in the top bar does not narrow them.
 import { PassThrough } from "node:stream";
 import ExcelJS from "exceljs";
-import { asc, eq, like, ne, sql } from "drizzle-orm";
+import { and, asc, eq, gte, inArray, like, lte, ne, or, sql, type SQL } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import { appointments, calls, db, districts, leadEvents, leads, states, users } from "@/db";
-import { istDate } from "@/lib/day";
+import { istDate, istDayEnd, istDayStart } from "@/lib/day";
 import { stageFor } from "@/lib/gsheet/calls";
 
 export const SHEETS = {
@@ -114,7 +114,7 @@ function shortRow(l: Lead, x: Extra, sno: number): (string | number)[] {
 }
 
 // ---------- reading the CRM ----------
-async function readLeads() {
+async function readLeads(where?: SQL) {
   const caller = alias(users, "caller");
   const list: Lead[] = await db
     .select({
@@ -129,22 +129,27 @@ async function readLeads() {
     .leftJoin(districts, eq(districts.id, leads.districtId))
     .leftJoin(users, eq(users.id, leads.ownerId))
     .leftJoin(caller, eq(caller.id, leads.sheetCallerId))
+    .where(where)
     .orderBy(sql`${leads.sheetRow} asc nulls last`, asc(leads.id));
 
   const extra = new Map<number, Extra>();
   const get = (id: number) => extra.get(id) ?? (extra.set(id, {}), extra.get(id)!);
+  // A narrowed read (the Leads page breakdown) only looks up the extras of its own leads.
+  if (where && list.length === 0) return { list, extra };
+  const ids = where ? list.map((l) => l.id) : null;
+  const only = (col: typeof calls.leadId | typeof leadEvents.leadId | typeof appointments.leadId) => (ids ? sql` and ${inArray(col, ids)}` : sql``);
 
   // Latest remark written in the app.
   const appRem = await db.execute<{ lead_id: number; remarks: string }>(sql`
     select distinct on (${calls.leadId}) ${calls.leadId} as lead_id, ${calls.remarks} as remarks from ${calls}
-    where nullif(trim(${calls.remarks}), '') is not null order by ${calls.leadId}, ${calls.calledAt} desc`);
+    where nullif(trim(${calls.remarks}), '') is not null${only(calls.leadId)} order by ${calls.leadId}, ${calls.calledAt} desc`);
   for (const r of appRem.rows) get(r.lead_id).remark = r.remarks;
 
   // The latest row the sheet showed for the lead: remarks, field expert and follow-up as written there.
   const notes = await db
     .selectDistinctOn([leadEvents.leadId], { leadId: leadEvents.leadId, v: leadEvents.newValue })
     .from(leadEvents)
-    .where(like(leadEvents.newValue, "From the Google Sheet:%"))
+    .where(and(like(leadEvents.newValue, "From the Google Sheet:%"), ids ? inArray(leadEvents.leadId, ids) : undefined))
     .orderBy(leadEvents.leadId, sql`${leadEvents.at} desc`);
   for (const n of notes) {
     const v = n.v ?? "";
@@ -158,7 +163,7 @@ async function readLeads() {
   const appts = await db
     .selectDistinctOn([appointments.leadId], { leadId: appointments.leadId, date: appointments.apptDate, slot: appointments.timeSlot, status: appointments.status })
     .from(appointments)
-    .where(ne(appointments.status, "cancelled"))
+    .where(and(ne(appointments.status, "cancelled"), ids ? inArray(appointments.leadId, ids) : undefined))
     .orderBy(appointments.leadId, sql`${appointments.id} desc`);
   for (const a of appts) get(a.leadId).appt = { date: a.date, slot: /1899/.test(a.slot) ? "" : a.slot, status: a.status };
 
@@ -320,4 +325,23 @@ export async function sheetXlsx(key: SheetKey): Promise<{ buf: Buffer; file: str
 
   await wb.commit();
   return { buf: Buffer.concat(chunks), file: `${SHEETS[key].file}_${istDate()}.xlsx`, count: mine.length };
+}
+
+// ---------- Leads page → Full breakdown ----------
+/** The RS Maha Leads columns the CRM fills (A–W); the field team's columns after them are always blank here. */
+export const TRACKER_HEAD = MAHA_HEAD.slice(0, 23);
+
+/**
+ * Leads called between `from` and `to` (YYYY-MM-DD, IST), in the RS Maha Leads layout, latest call first.
+ * A call counts when it was logged in the app in that window, or when the sheet's "Date of Calling" is in it.
+ */
+export async function calledTrackerRows(from: string, to: string, state?: SQL) {
+  const calledInApp = sql`exists (select 1 from calls c where c.lead_id = "leads"."id"
+    and c.called_at >= ${istDayStart(from)} and c.called_at < ${istDayEnd(to)})`;
+  const { list, extra } = await readLeads(
+    and(state, or(calledInApp, and(gte(leads.sheetCalledOn, from), lte(leads.sheetCalledOn, to)))),
+  );
+  return list
+    .map((l) => ({ id: l.id, day: calledOn(l), cells: mahaRow(l, extra.get(l.id) ?? {}) }))
+    .sort((a, b) => b.day.localeCompare(a.day) || String(a.cells[14]).localeCompare(String(b.cells[14])) || b.id - a.id);
 }

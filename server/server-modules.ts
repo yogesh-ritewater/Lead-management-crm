@@ -28,15 +28,16 @@ import * as m25 from "../src/pages/lead/actions";
 import * as m26 from "../src/pages/lead/data";
 import * as m27 from "../src/pages/leads/add/actions";
 import * as m28 from "../src/pages/leads/add/data";
-import * as m29 from "../src/pages/leads/data";
-import * as m30 from "../src/pages/login/actions";
-import * as m31 from "../src/pages/master-sheet/actions";
-import * as m32 from "../src/pages/master-sheet/data";
-import * as m33 from "../src/pages/queue/actions";
-import * as m34 from "../src/pages/queue/all/data";
-import * as m35 from "../src/pages/queue/data";
-import * as m36 from "../src/pages/review/actions";
-import * as m37 from "../src/pages/review/data";
+import * as m29 from "../src/pages/leads/breakdown/data";
+import * as m30 from "../src/pages/leads/data";
+import * as m31 from "../src/pages/login/actions";
+import * as m32 from "../src/pages/master-sheet/actions";
+import * as m33 from "../src/pages/master-sheet/data";
+import * as m34 from "../src/pages/queue/actions";
+import * as m35 from "../src/pages/queue/all/data";
+import * as m36 from "../src/pages/queue/data";
+import * as m37 from "../src/pages/review/actions";
+import * as m38 from "../src/pages/review/data";
 
 export const serverModules = new Map<string, Record<string, unknown>>([
   ["components/state-actions.ts", m0],
@@ -68,13 +69,14 @@ export const serverModules = new Map<string, Record<string, unknown>>([
   ["pages/lead/data.ts", m26],
   ["pages/leads/add/actions.ts", m27],
   ["pages/leads/add/data.ts", m28],
-  ["pages/leads/data.ts", m29],
-  ["pages/login/actions.ts", m30],
-  ["pages/master-sheet/actions.ts", m31],
-  ["pages/master-sheet/data.ts", m32],
-  ["pages/queue/actions.ts", m33],
-  ["pages/queue/all/data.ts", m34],
-  ["pages/queue/data.ts", m35],
-  ["pages/review/actions.ts", m36],
-  ["pages/review/data.ts", m37],
+  ["pages/leads/breakdown/data.ts", m29],
+  ["pages/leads/data.ts", m30],
+  ["pages/login/actions.ts", m31],
+  ["pages/master-sheet/actions.ts", m32],
+  ["pages/master-sheet/data.ts", m33],
+  ["pages/queue/actions.ts", m34],
+  ["pages/queue/all/data.ts", m35],
+  ["pages/queue/data.ts", m36],
+  ["pages/review/actions.ts", m37],
+  ["pages/review/data.ts", m38],
 ]);

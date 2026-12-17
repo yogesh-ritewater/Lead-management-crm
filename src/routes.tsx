@@ -13,6 +13,7 @@ import UsersPage from "@/pages/admin/users";
 import AppointmentsPage from "@/pages/appointments";
 import BookedPage from "@/pages/appointments/booked";
 import AddLeadPage from "@/pages/leads/add";
+import BreakdownPage from "@/pages/leads/breakdown";
 import AssignPage from "@/pages/assign";
 import AssignedPage from "@/pages/assign/assigned";
 import DistrictsPage from "@/pages/assign/districts";
@@ -60,6 +61,7 @@ export const router = createBrowserRouter([
           { path: "/dashboard/notes", element: <NotesPage /> },
           { path: "/import", element: <ImportPage /> },
           { path: "/leads/add", element: <AddLeadPage /> },
+          { path: "/leads/breakdown", element: <BreakdownPage /> },
           { path: "/leads/unassigned", element: <LeadsPage /> },
           { path: "/master-sheet", element: <MasterSheetPage /> },
           { path: "/queue", element: <QueuePage /> },
