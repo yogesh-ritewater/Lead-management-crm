@@ -408,17 +408,13 @@ const ago = (ms: number) => {
       : `${Math.floor(m / 60)} h ${m % 60} min`;
 };
 
-/** Short "time ago" for the Now column: 45s, 4m, 2h, 3d ("Last call 4m ago"). */
-const short = (ms: number) => {
-  const s = Math.max(0, Math.floor(ms / 1000));
-  return s < 60
-    ? `${s}s`
-    : s < 3600
-      ? `${Math.floor(s / 60)}m`
-      : s < 86400
-        ? `${Math.floor(s / 3600)}h`
-        : `${Math.floor(s / 86400)}d`;
-};
+/** IST clock time, e.g. "10:41 am"; and whether two moments fall on the same IST day. */
+const clockFmt = new Intl.DateTimeFormat("en-IN", { hour: "numeric", minute: "2-digit", hour12: true, timeZone: "Asia/Kolkata" });
+const dayFmt = new Intl.DateTimeFormat("en-IN", { day: "numeric", month: "short", timeZone: "Asia/Kolkata" });
+const clock = (t: number) => clockFmt.format(t).replace(/\s?(AM|PM)$/i, (m) => " " + m.trim().toLowerCase());
+const sameDay = (a: number, b: number) => dayFmt.format(a) === dayFmt.format(b);
+/** "10:41 am (4 min ago)" today; "17 Dec, 6:42 pm" on an earlier day. */
+const when = (t: number, now: number) => (sameDay(t, now) ? `${clock(t)} (${ago(now - t)}${now - t < 60_000 ? "" : " ago"})` : `${dayFmt.format(t)}, ${clock(t)}`);
 
 /**
  * One small dot (green = on a lead, click opens it; blue = in the CRM between calls; grey = offline) and, beside it,
@@ -452,15 +448,22 @@ function CallingNow({ c, now }: { c?: NowCalling; now: number }) {
       className={`inline-block h-2.5 w-2.5 shrink-0 rounded-full ring-4 ${dot} ${state === "calling" ? "animate-pulse" : ""}`}
     />
   );
-  const word = { calling: "On a call", active: "Online", off: "Offline" }[state];
+  const word =
+    state === "calling"
+      ? `On a call · ${since}`
+      : state === "active"
+        ? "Online"
+        : seen && sameDay(seen, now)
+          ? `Offline since ${clock(seen)}`
+          : "Offline";
   const wordCls = { calling: "text-green-700", active: "text-blue-700", off: "text-zinc-500" }[state];
   const body = (
     <>
       {mark}
       <span className="leading-tight">
         <span className={`block text-xs font-medium ${wordCls}`}>{word}</span>
-        <span className="block text-[11px] tabular-nums text-zinc-500">
-          {last ? `Last call ${short(now - last)} ago` : "No call yet"}
+        <span className="block whitespace-nowrap text-[11px] tabular-nums text-zinc-500">
+          {last ? `Last call ${when(last, now)}` : "No call yet"}
         </span>
       </span>
     </>
