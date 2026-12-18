@@ -5,7 +5,7 @@ import type { CurrentUser } from "@/lib/dal";
 import { readMobile } from "@/lib/import/normalize";
 import { addWorkDays, istDate, istDayStart } from "@/lib/day";
 import { getQueue } from "@/lib/queue/service";
-import { CLOSED, UNANSWERED, atIst, autoNextCall, ruleFor, type Outcome } from "./rules";
+import { CLOSED, MAX_UNANSWERED, UNANSWERED, atIst, autoNextCall, ruleFor, type Outcome } from "./rules";
 
 export class CallError extends Error {}
 
@@ -157,8 +157,22 @@ export async function saveCall(input: CallInput, me: CurrentUser) {
 
     if (UNANSWERED.includes(input.outcome)) {
       if (!confirm) {
-        status = "In progress";
-        nextCallAt = autoNextCall(today, attempts);
+        // Unanswered calls in a row before this one (her earlier app calls, newest first, until one got through).
+        const recent = await tx
+          .select({ outcome: calls.outcome })
+          .from(calls)
+          .where(eq(calls.leadId, L.id))
+          .orderBy(desc(calls.calledAt))
+          .limit(MAX_UNANSWERED);
+        const inARow = recent.findIndex((c) => !UNANSWERED.includes(c.outcome as Outcome));
+        const before = inARow === -1 ? recent.length : inARow;
+        if (before + 1 >= MAX_UNANSWERED) {
+          status = "Unreachable"; // the 3rd unanswered call: out of her list
+          nextCallAt = null;
+        } else {
+          status = "In progress";
+          nextCallAt = autoNextCall(today, attempts);
+        }
       }
     } else if (rule.status && CLOSED.includes(rule.status)) {
       nextCallAt = null;

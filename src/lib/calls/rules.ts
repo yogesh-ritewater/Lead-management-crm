@@ -29,6 +29,12 @@ export type OutcomeRule = {
 
 export const UNANSWERED: Outcome[] = ["No answer", "Busy", "Switched off"];
 
+/**
+ * How many unanswered calls in a row (No answer, Busy, Switched off: status "In progress") a lead gets in a
+ * telecaller's list. The last of them closes it as "Unreachable": it leaves her list; a manager can reopen it.
+ */
+export const MAX_UNANSWERED = 3;
+
 const unanswered: OutcomeRule[] = [
   { outcome: "No answer", label: "No answer", status: "In progress" },
   { outcome: "Busy", label: "Busy", status: "In progress" },
