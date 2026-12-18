@@ -183,7 +183,7 @@ export function AssignTable({
                   className={hcell}
                   title={
                     h === "Now"
-                      ? "Green: calling · Blue: active · Grey: offline. Beside it: last call saved."
+                      ? "On a call (green, click to open the lead) · Online, between calls (blue) · Offline (grey). Below: when she last saved a call."
                       : h === "Lead source"
                         ? "Optional. Her leads of this source are given first; other leads fill the room left."
                         : undefined
@@ -408,7 +408,7 @@ const ago = (ms: number) => {
       : `${Math.floor(m / 60)} h ${m % 60} min`;
 };
 
-/** Short "time ago" for the Now column: 45s, 4m, 2h, 3d. */
+/** Short "time ago" for the Now column: 45s, 4m, 2h, 3d ("Last call 4m ago"). */
 const short = (ms: number) => {
   const s = Math.max(0, Math.floor(ms / 1000));
   return s < 60
@@ -452,11 +452,16 @@ function CallingNow({ c, now }: { c?: NowCalling; now: number }) {
       className={`inline-block h-2.5 w-2.5 shrink-0 rounded-full ring-4 ${dot} ${state === "calling" ? "animate-pulse" : ""}`}
     />
   );
+  const word = { calling: "On a call", active: "Online", off: "Offline" }[state];
+  const wordCls = { calling: "text-green-700", active: "text-blue-700", off: "text-zinc-500" }[state];
   const body = (
     <>
       {mark}
-      <span className="text-[11px] tabular-nums text-zinc-500">
-        {last ? short(now - last) : "—"}
+      <span className="leading-tight">
+        <span className={`block text-xs font-medium ${wordCls}`}>{word}</span>
+        <span className="block text-[11px] tabular-nums text-zinc-500">
+          {last ? `Last call ${short(now - last)} ago` : "No call yet"}
+        </span>
       </span>
     </>
   );
