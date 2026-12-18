@@ -127,9 +127,9 @@ function TodayList({ q }: { q: Queue }) {
   // A lead she calls moves from the first three sections into "Today's made calls".
   // Carried-over callbacks (s.overdue) are hidden for now (user, 9 Dec 2026).
   const sections = [
-    { key: "due", title: "1 · Rescheduled calls", leads: s.dueToday, red: false },
-    { key: "confirm", title: "2 · Appointment confirmation", leads: s.confirm, red: false },
-    { key: "new", title: "3 · New assigned leads", leads: s.fresh, red: false },
+    { key: "new", title: "1 · New assigned leads", leads: s.fresh, red: false },
+    { key: "due", title: "2 · Rescheduled calls", leads: s.dueToday, red: false },
+    { key: "confirm", title: "3 · Appointment confirmation", leads: s.confirm, red: false },
     { key: "made", title: "4 · Today's made calls", leads: s.madeToday, red: false },
   ];
 

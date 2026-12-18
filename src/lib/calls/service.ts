@@ -286,8 +286,8 @@ export async function nextInQueue(me: CurrentUser, leadId: number): Promise<numb
   if (me.role !== "telecaller") return null;
   const q = await getQueue(me.id, istDate());
   const s = q.sections;
-  // Same order as Today's calls: rescheduled calls, appointment confirmation, new assigned leads.
-  const next = [...s.dueToday, ...s.confirm, ...s.fresh].find((l) => l.id !== leadId);
+  // Same order as Today's calls: new assigned leads, rescheduled calls, appointment confirmation.
+  const next = [...s.fresh, ...s.dueToday, ...s.confirm].find((l) => l.id !== leadId);
   return next?.id ?? null;
 }
 
