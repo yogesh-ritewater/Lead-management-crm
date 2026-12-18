@@ -10,6 +10,7 @@ import { type AssignFor,
   type DateRange,
 } from "@/lib/assign/rules";
 import type { NowCalling, PlanRow } from "@/lib/assign/service";
+import { quietly } from "@/router/rpc";
 import { formatDay } from "@/lib/day";
 import {
   assignPreviewed,
@@ -46,20 +47,25 @@ export function AssignTable({
   /** The day leads are given for: today, or tomorrow (the next working day). */
   which?: AssignFor;
 }) {
-  // "Calling now" refreshes on its own every 20 seconds, without reloading the table (typed numbers stay).
+  // The Now column is live: the clock ticks every second, and who is calling is fetched again every 5 seconds
+  // (quietly: no loading bar), without reloading the table (typed numbers stay).
   const [calling, setCalling] = useState(initialCalling);
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
-    const t = setInterval(() => {
-      if (document.visibilityState !== "visible") return;
-      loadCurrentCalls()
-        .then((c) => {
-          setCalling(c);
-          setNow(Date.now());
-        })
-        .catch(() => {});
-    }, 20_000);
-    return () => clearInterval(t);
+    const tick = setInterval(() => setNow(Date.now()), 1_000);
+    let busyFetch = false;
+    const poll = setInterval(() => {
+      if (document.visibilityState !== "visible" || busyFetch) return;
+      busyFetch = true;
+      quietly(() => loadCurrentCalls())
+        .then(setCalling)
+        .catch(() => {})
+        .finally(() => (busyFetch = false));
+    }, 5_000);
+    return () => {
+      clearInterval(tick);
+      clearInterval(poll);
+    };
   }, []);
 
   // Typed numbers are kept as text so a bad entry can be pointed out instead of silently becoming 0.
@@ -400,12 +406,9 @@ export function AssignTable({
 }
 
 const ago = (ms: number) => {
-  const m = Math.floor(ms / 60_000);
-  return m < 1
-    ? "just now"
-    : m < 60
-      ? `${m} min`
-      : `${Math.floor(m / 60)} h ${m % 60} min`;
+  const sec = Math.max(0, Math.floor(ms / 1000));
+  const m = Math.floor(sec / 60);
+  return sec < 60 ? `${sec} sec` : m < 60 ? `${m} min` : `${Math.floor(m / 60)} h ${m % 60} min`;
 };
 
 /** IST clock time, e.g. "10:41 am"; and whether two moments fall on the same IST day. */
@@ -414,7 +417,7 @@ const dayFmt = new Intl.DateTimeFormat("en-IN", { day: "numeric", month: "short"
 const clock = (t: number) => clockFmt.format(t).replace(/\s?(AM|PM)$/i, (m) => " " + m.trim().toLowerCase());
 const sameDay = (a: number, b: number) => dayFmt.format(a) === dayFmt.format(b);
 /** "10:41 am (4 min ago)" today; "17 Dec, 6:42 pm" on an earlier day. */
-const when = (t: number, now: number) => (sameDay(t, now) ? `${clock(t)} (${ago(now - t)}${now - t < 60_000 ? "" : " ago"})` : `${dayFmt.format(t)}, ${clock(t)}`);
+const when = (t: number, now: number) => (sameDay(t, now) ? `${clock(t)} (${ago(now - t)} ago)` : `${dayFmt.format(t)}, ${clock(t)}`);
 
 /**
  * One small dot (green = on a lead, click opens it; blue = in the CRM between calls; grey = offline) and, beside it,
