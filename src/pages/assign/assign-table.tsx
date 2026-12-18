@@ -1,5 +1,5 @@
 import { Link } from "@/router";
-import { useEffect, useState, useTransition } from "react";
+import { useEffect, useRef, useState, useTransition } from "react";
 import { Alert, n, tbodyCls, td, th } from "@/components/ui";
 import { type AssignFor,
   planErrors,
@@ -78,10 +78,21 @@ export function AssignTable({
   const [choice, setChoice] = useState<Record<number, "clear" | "more">>({});
   const [asking, setAsking] = useState<PlanRow | null>(null);
   const clearUsers = () => rows.filter((r) => choice[r.id] === "clear").map((r) => r.id);
+  // The table refreshes every 10 s. Numbers the manager typed stay; the others follow the fresh suggestion.
+  // After an action of hers (assign, leave, take back…) every box starts again from the suggestion.
+  const [typed, setTyped] = useState<Set<number>>(() => new Set());
+  const resetAll = useRef(false);
   const [seenRows, setSeenRows] = useState(rows);
   if (seenRows !== rows) {
     setSeenRows(rows);
-    setGive(suggested());
+    const fresh = suggested();
+    if (resetAll.current) {
+      resetAll.current = false;
+      setTyped(new Set());
+      setGive(fresh);
+    } else {
+      setGive(Object.fromEntries(rows.map((r) => [r.id, typed.has(r.id) && give[r.id] !== undefined ? give[r.id] : fresh[r.id]])));
+    }
   }
   const [preview, setPreview] = useState<Preview | null>(null);
   const [msg, setMsg] = useState<{
@@ -149,6 +160,7 @@ export function AssignTable({
 
   const act = (fn: () => Promise<unknown>, done?: (v: unknown) => string) =>
     start(async () => {
+      resetAll.current = true;
       const v = await fn();
       if (done) setMsg({ tone: "green", text: done(v) });
     });
@@ -278,9 +290,10 @@ export function AssignTable({
                       aria-label={`New leads to give ${r.name}`}
                       aria-invalid={bad}
                       onFocus={() => r.newToday > 0 && !choice[r.id] && setAsking(r)}
-                      onChange={(e) =>
-                        setGive({ ...give, [r.id]: e.target.value })
-                      }
+                      onChange={(e) => {
+                        setGive({ ...give, [r.id]: e.target.value });
+                        setTyped((t) => new Set(t).add(r.id));
+                      }}
                       className={`w-20 rounded-md border px-3 py-1 tabular-nums disabled:bg-zinc-100 ${
                         bad
                           ? "border-red-400 bg-red-50 text-red-700"
