@@ -421,7 +421,7 @@ export function AssignTable({
 const ago = (ms: number) => {
   const sec = Math.max(0, Math.floor(ms / 1000));
   const m = Math.floor(sec / 60);
-  return sec < 60 ? `${sec} sec` : m < 60 ? `${m} min` : `${Math.floor(m / 60)} h ${m % 60} min`;
+  return sec < 60 ? "just now" : m < 60 ? `${m} min` : `${Math.floor(m / 60)} h ${m % 60} min`;
 };
 
 /** IST clock time, e.g. "10:41 am"; and whether two moments fall on the same IST day. */
@@ -430,7 +430,7 @@ const dayFmt = new Intl.DateTimeFormat("en-IN", { day: "numeric", month: "short"
 const clock = (t: number) => clockFmt.format(t).replace(/\s?(AM|PM)$/i, (m) => " " + m.trim().toLowerCase());
 const sameDay = (a: number, b: number) => dayFmt.format(a) === dayFmt.format(b);
 /** "10:41 am (4 min ago)" today; "17 Dec, 6:42 pm" on an earlier day. */
-const when = (t: number, now: number) => (sameDay(t, now) ? `${clock(t)} (${ago(now - t)} ago)` : `${dayFmt.format(t)}, ${clock(t)}`);
+const when = (t: number, now: number) => (sameDay(t, now) ? `${clock(t)} (${now - t < 60_000 ? "just now" : `${ago(now - t)} ago`})` : `${dayFmt.format(t)}, ${clock(t)}`);
 
 /**
  * One small dot (green = on a lead, click opens it; blue = in the CRM between calls; grey = offline) and, beside it,
