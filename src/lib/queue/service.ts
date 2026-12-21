@@ -45,12 +45,16 @@ const REMARKS = sql<string | null>`coalesce(
 
 /**
  * Which outcome tab a lead belongs to: switched, again, appt, lost (or new = never called).
+ * A lead closed as Unreachable after 3 unanswered calls in a row stays under what its last call was: Switched off,
+ * or Call again for No answer / Busy. Lost holds only the real "not leads" (not interested, installed, not eligible…).
  * An outcome saved in the app decides first. Leads called in the Google Sheet have none, so the sheet's stage
  * decides (Lost / Already Installed / Appointment Fixed), and for "Assigned" or a blank stage the remark does:
  * "Switch off" → Switched off; "Wrong no", "Invalid", "Out of service", "Not required" → Lost; anything else
  * ("Not answer", "Busy", "Call back") → Call again. Used by My queue and All my leads alike.
  */
 const BUCKET = sql<string>`case
+  when ${leads.status} = 'Unreachable' and ${leads.lastOutcome} = 'Switched off' then 'switched'
+  when ${leads.status} = 'Unreachable' and ${leads.lastOutcome} in ('No answer', 'Busy') then 'again'
   when ${leads.status} in ('Not interested', 'Already installed', 'Not eligible', 'Unreachable', 'Wrong number', 'Duplicate')
     or ${leads.lastOutcome} in ('Not interested', 'Already installed', 'Not eligible', 'Wrong number') then 'lost'
   when ${leads.status} in ('Appointment booked', 'Exported to SolarOps')
