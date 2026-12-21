@@ -27,14 +27,14 @@ export function AppHeader() {
           { href: "/leads", label: "Leads" },
           { href: "/appointments/booked", label: "Appointments" },
         ];
-  // ⚙ Settings menu: Add lead, Import leads and Daily notes for Calling Managers and admins, then the admin pages.
+  // ⚙ Settings menu: Add lead and Import leads for Calling Managers; admins also get Daily notes and the admin pages.
   const work =
     me.role === "telecaller"
       ? []
       : [
           { href: "/leads/add", label: "Add lead", hint: "Type in one lead, with its appointment" },
           { href: "/import", label: "Import leads", hint: "Upload lead files and sheet updates" },
-          { href: "/dashboard/notes", label: "Daily notes", hint: "What each telecaller wrote" },
+          ...(me.role === "admin" ? [{ href: "/dashboard/notes", label: "Daily notes", hint: "What each telecaller wrote" }] : []),
         ];
   const settings = [
     ...work,
