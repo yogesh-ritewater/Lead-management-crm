@@ -8,7 +8,7 @@ export type AddLeadState = AddLeadResult | null;
 const s = (f: FormData, k: string) => String(f.get(k) ?? "").trim();
 
 export async function addLeadAction(_p: AddLeadState, f: FormData): Promise<AddLeadState> {
-  const me = await requireUser("admin");
+  const me = await requireUser("manager", "admin");
   const withAppt = f.get("withAppt") === "on";
   return addLead(
     {

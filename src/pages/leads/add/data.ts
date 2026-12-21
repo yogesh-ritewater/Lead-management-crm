@@ -7,7 +7,7 @@ import { istDate } from "@/lib/day";
 import { activeStates, currentStateId } from "@/lib/state";
 
 export async function loadAddLeadPage() {
-  await requireUser("admin");
+  await requireUser("manager", "admin");
   const [states, stateId, dists, lists] = await Promise.all([
     activeStates(),
     currentStateId(),

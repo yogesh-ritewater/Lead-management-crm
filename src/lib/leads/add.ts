@@ -1,4 +1,4 @@
-// One lead typed in by the admin (typically from a field executive), optionally with the appointment the FE fixed.
+// One lead typed in by the admin or Calling Manager (typically from a field executive), optionally with the appointment the FE fixed.
 import { eq } from "drizzle-orm";
 import { appointments, db, districts, leadEvents, leads, states } from "@/db";
 import type { CurrentUser } from "@/lib/dal";

@@ -60,7 +60,7 @@ export async function loadRecentLeads(sp: { day?: string; tc?: string; kind?: st
   const pages = Math.max(1, Math.ceil(shown.length / PAGE));
   const page = Math.min(pages, Math.max(1, Number(sp.page) || 1));
   return {
-    canAdd: me.role === "admin",
+    canAdd: true, // Calling Manager and admin
     head: HEAD,
     from,
     to,
