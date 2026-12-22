@@ -595,13 +595,15 @@ export async function nowCalling(day: string): Promise<NowCalling[]> {
 
 /** Every district with its unassigned and total leads, and who covers it, for the Telecaller districts page. */
 export async function districtCover() {
-  // All states: each district carries its state code, as two states can share a name (Aurangabad).
+  // Each district carries its state: the page groups them by it (two states can share a district name: Aurangabad).
   const one = await currentStateId();
   const [list, links, tcs] = await Promise.all([
     db
       .select({
         id: districts.id,
-        name: one ? districts.name : sql<string>`${districts.name} || ' (' || ${states.code} || ')'`,
+        name: districts.name,
+        stateId: states.id,
+        state: states.name,
         unassigned: sql<number>`count(${leads.id}) filter (where ${leads.ownerId} is null and ${leads.status} = 'New' and ${leads.mobile} is not null and ${leads.repeatOf} is null)`.mapWith(Number),
         total: sql<number>`count(${leads.id})`.mapWith(Number),
       })
@@ -609,7 +611,7 @@ export async function districtCover() {
       .innerJoin(states, eq(states.id, districts.stateId))
       .leftJoin(leads, eq(leads.districtId, districts.id))
       .where(one ? eq(districts.stateId, one) : eq(states.isActive, true))
-      .groupBy(districts.id, districts.name, states.id, states.code)
+      .groupBy(districts.id, districts.name, states.id, states.name)
       .orderBy(asc(states.id), asc(districts.name)),
     db.select().from(telecallerDistricts).where(inArray(telecallerDistricts.districtId, db.select({ id: districts.id }).from(districts).where(await inState(districts.stateId)))),
     db
