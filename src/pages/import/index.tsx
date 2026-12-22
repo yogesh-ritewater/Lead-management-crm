@@ -1,6 +1,6 @@
 import { Link, useServerData } from "@/router";
 import { ImportGap } from "./import-dupes";
-import { PageTitle } from "@/components/ui";
+import { PageTitle, tableWrap, tbodyCls, td, th, theadCls } from "@/components/ui";
 import { ImportForm } from "./import-form";
 import { SyncButton } from "./sync-button";
 import { loadImportPage, loadRecentImports } from "./data";
@@ -9,7 +9,7 @@ const TITLE = "Import leads · Rite Solar Lead CRM";
 
 export default function ImportPage() {
   return (
-    <main className="mx-auto w-full max-w-6xl px-6 pb-6">
+    <main className="mx-auto w-full max-w-7xl px-6 pb-6">
       <title>{TITLE}</title>
       <PageTitle title="Import leads" />
       <>
@@ -45,42 +45,41 @@ function RecentImports() {
       {rows.length === 0 ? (
         <p className="mt-2 text-sm text-zinc-500">No files imported yet.</p>
       ) : (
-        // Compact: one line per row, small text, columns as wide as their content, the box as wide as the table.
-        <div className="mt-3 w-fit max-w-full overflow-x-auto border border-zinc-100 bg-white shadow-sm dark:border-zinc-800">
-          <table className="w-auto text-xs">
-            <thead className="bg-blue-50/70 text-left text-[11px] uppercase tracking-wide text-blue-900/70">
+        <div className={`${tableWrap} mt-3`}>
+          <table className="w-full text-sm">
+            <thead className={theadCls}>
               <tr>
                 {["Batch no.", "Date", "State", "File", "Source", "By", "Rows", "New", "Why not new", ...(sync ? ["Google Sheet"] : [])].map((h) => (
-                  <th key={h} className="whitespace-nowrap px-2 py-1.5 font-medium">
+                  <th key={h} className={`${th} ${h === "Rows" || h === "New" ? "text-right" : ""}`}>
                     {h}
                   </th>
                 ))}
               </tr>
             </thead>
-            <tbody className="divide-y divide-zinc-100 whitespace-nowrap dark:divide-zinc-800">
+            <tbody className={tbodyCls}>
               {rows.map((r) => (
-                <tr key={r.id} className="hover:bg-blue-50/40">
-                  <td className="px-2 py-1 font-medium">
+                <tr key={r.id}>
+                  <td className={td}>
                     <Link href={`/leads/unassigned?tab=all&batch=${r.id}`} className="text-blue-700 hover:underline dark:text-blue-400">
                       {r.batchNo}
                     </Link>
                   </td>
-                  <td className="px-2 py-1 tabular-nums">
+                  <td className={`${td} tabular-nums`}>
                     {r.batchDate.split("-").reverse().join("/")} <span className="text-zinc-500">{fmt.format(r.at)}</span>
                   </td>
-                  <td className="px-2 py-1">{r.state ?? "—"}</td>
-                  <td className="max-w-56 truncate px-2 py-1" title={r.fileName}>
+                  <td className={td}>{r.state ?? "—"}</td>
+                  <td className={`${td} max-w-40 truncate`} title={r.fileName}>
                     {r.fileName}
                   </td>
-                  <td className="px-2 py-1">{r.source ?? "—"}</td>
-                  <td className="px-2 py-1">{r.by ?? "—"}</td>
-                  <td className="px-2 py-1 text-right tabular-nums">{r.total.toLocaleString("en-IN")}</td>
-                  <td className="px-2 py-1 text-right tabular-nums text-green-700">{r.fresh.toLocaleString("en-IN")}</td>
-                  <td className="px-2 py-1">
+                  <td className={td}>{r.source ?? "—"}</td>
+                  <td className={td}>{r.by ?? "—"}</td>
+                  <td className={`${td} text-right tabular-nums`}>{r.total.toLocaleString("en-IN")}</td>
+                  <td className={`${td} text-right tabular-nums text-green-700`}>{r.fresh.toLocaleString("en-IN")}</td>
+                  <td className={td}>
                     <ImportGap r={r} />
                   </td>
                   {sync && (
-                    <td className="px-2 py-1">
+                    <td className={td}>
                       {r.synced ? (
                         <span className="text-green-700">✓ {r.sheetRows}</span>
                       ) : (
