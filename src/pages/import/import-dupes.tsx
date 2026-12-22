@@ -17,13 +17,8 @@ export function ImportGap({ r }: { r: Row }) {
   if (!parts.length) return <span className="text-zinc-400">—</span>;
   return (
     <>
-      <button type="button" onClick={() => setOpen(true)} className="text-left text-amber-800 hover:underline" title="See which leads">
-        {/* Two reasons go on two lines, so the table fits the screen. */}
-        {parts.map((p) => (
-          <span key={String(p)} className="block whitespace-nowrap">
-            {p}
-          </span>
-        ))}
+      <button type="button" onClick={() => setOpen(true)} className="whitespace-nowrap text-left text-amber-800 hover:underline" title="See which leads">
+        {parts.join(" · ")}
       </button>
       {open && <DupesDialog importId={r.id} onClose={() => setOpen(false)} />}
     </>

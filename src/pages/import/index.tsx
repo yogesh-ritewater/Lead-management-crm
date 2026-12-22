@@ -51,7 +51,7 @@ function RecentImports() {
               <tr>
                 {["Batch no.", "Date", "State", "File", "Source", "By", "Rows", "New", "Why not new", ...(sync ? ["Google Sheet"] : [])].map((h) => (
                   <th key={h} className={`${th} ${h === "Rows" || h === "New" ? "text-right" : ""}`}>
-                    {h}
+                    {h === "File" ? <span className="inline-block min-w-24">{h}</span> : h}
                   </th>
                 ))}
               </tr>
@@ -68,7 +68,8 @@ function RecentImports() {
                     {r.batchDate.split("-").reverse().join("/")} <span className="text-zinc-500">{fmt.format(r.at)}</span>
                   </td>
                   <td className={td}>{r.state ?? "—"}</td>
-                  <td className={`${td} max-w-40 truncate`} title={r.fileName}>
+                  {/* w-full + max-w-0: the file name gets the width the other columns leave, cut with "…". */}
+                  <td className={`${td} w-full max-w-0 truncate`} title={r.fileName}>
                     {r.fileName}
                   </td>
                   <td className={td}>{r.source ?? "—"}</td>
