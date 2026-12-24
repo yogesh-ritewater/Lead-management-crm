@@ -192,11 +192,14 @@ export function ManagerTools({
   ownerId,
   telecallers,
   closed,
+  canAssign,
 }: {
   leadId: number;
   ownerId: number | null;
   telecallers: { id: number; name: string }[];
   closed: boolean;
+  /** false: the owner is shown but can't be changed (the server refuses too). */
+  canAssign: boolean;
 }) {
   const [busy, start] = useTransition();
   const router = useRouter();
@@ -205,7 +208,8 @@ export function ManagerTools({
       <label className="block">
         Owner
         <select
-          disabled={busy}
+          disabled={busy || !canAssign}
+          title={canAssign ? undefined : "Your access does not include assigning leads"}
           defaultValue={ownerId ?? ""}
           onChange={(e) => start(() => reassignAction(leadId, e.target.value ? Number(e.target.value) : null))}
           className={input}

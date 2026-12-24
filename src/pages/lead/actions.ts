@@ -3,7 +3,7 @@
 import { and, eq } from "drizzle-orm";
 import { db, leads } from "@/db";
 import { redirect } from "@/server/request";
-import { requireUser } from "@/lib/dal";
+import { requireAssigner, requireUser } from "@/lib/dal";
 import { CallError, clearPresence, deleteLeads, markDone, nextInQueue, noteActive, notePresence, reassign, reopen, saveCall, setMobile, updateDetails, type CallInput, type DetailsInput } from "@/lib/calls/service";
 
 export type SaveState = { ok: true; message: string } | { ok: false; error: string };
@@ -44,7 +44,7 @@ export async function saveCallAction(input: CallInput, list?: { next: number | n
 }
 
 export async function reassignAction(leadId: number, ownerId: number | null) {
-  const me = await requireUser("manager", "admin");
+  const me = await requireAssigner();
   await reassign(leadId, ownerId, me);
 }
 

@@ -1,9 +1,9 @@
 "use server";
 
 import { districtCover } from "@/lib/assign/service";
-import { requireUser } from "@/lib/dal";
+import { requireAssigner } from "@/lib/dal";
 
 export async function loadDistrictsPage() {
-  await requireUser("manager", "admin");
+  await requireAssigner();
   return districtCover();
 }

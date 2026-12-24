@@ -1,0 +1,1 @@
+ALTER TABLE "users" ADD COLUMN "can_assign" boolean DEFAULT true NOT NULL;

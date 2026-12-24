@@ -91,7 +91,7 @@ export function AppHeader() {
           <span className="grid h-9 w-9 place-items-center rounded-full bg-brand text-sm font-semibold text-white max-md:hidden">{initials}</span>
           <span className="hidden leading-tight sm:block">
             <span className="block font-medium text-white">{me.name}</span>
-            <span className="block text-[11px] text-blue-200">{ROLE_LABEL[me.role]}</span>
+            <span className="block text-[11px] text-blue-200">{me.role === "manager" && !me.canAssign ? "Calling Manager (no assigning)" : ROLE_LABEL[me.role]}</span>
           </span>
           <form action={logout}>
             <button className="rounded-lg border border-white/25 px-3 py-1.5 text-white/90 transition-colors hover:bg-white/10 hover:text-white max-md:px-2 max-md:text-xs">

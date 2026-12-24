@@ -14,6 +14,18 @@ import {
 const input = "mt-1 w-full rounded-md border border-zinc-300 px-3 py-2 text-sm dark:border-zinc-700 dark:bg-zinc-900";
 const small = "btn-ghost btn-sm";
 
+/** Two Calling Manager accesses: the full one, and the same without giving leads to telecallers. */
+function RoleOptions() {
+  return (
+    <>
+      <option value="telecaller">Telecaller</option>
+      <option value="manager">Calling Manager</option>
+      <option value="manager_view">Calling Manager (no assigning)</option>
+      <option value="admin">Admin</option>
+    </>
+  );
+}
+
 function Result({ state }: { state: AdminState }) {
   if (!state) return null;
   return state.ok ? <Alert tone="green">{state.message}</Alert> : <Alert tone="red">{state.error}</Alert>;
@@ -72,9 +84,7 @@ export function AddUserForm({ onDone }: { onDone?: () => void }) {
       <label className="text-sm">
         Role *
         <select name="role" required defaultValue="telecaller" className={input}>
-          <option value="telecaller">Telecaller</option>
-          <option value="manager">Calling Manager</option>
-          <option value="admin">Admin</option>
+          <RoleOptions />
         </select>
       </label>
       <label className="text-sm">
@@ -114,11 +124,9 @@ export function UserControls({ id, name, role, isActive, self }: { id: number; n
           disabled={busy || self}
           defaultValue={role}
           onChange={(e) => go(() => setRoleAction(id, e.target.value))}
-          className="rounded-md border border-zinc-300 px-2 py-1 text-xs dark:border-zinc-700 dark:bg-zinc-900"
+          className="w-32 rounded-md border border-zinc-300 px-2 py-1 text-xs dark:border-zinc-700 dark:bg-zinc-900"
         >
-          <option value="telecaller">Telecaller</option>
-          <option value="manager">Calling Manager</option>
-          <option value="admin">Admin</option>
+          <RoleOptions />
         </select>
         {pw === null ? (
           <button disabled={busy} onClick={() => setPw("")} className={small}>

@@ -120,6 +120,13 @@
       "when": 1797501913192,
       "tag": "0016_preferred_source",
       "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "7",
+      "when": 1798093966177,
+      "tag": "0017_can_assign",
+      "breakpoints": true
     }
   ]
 }

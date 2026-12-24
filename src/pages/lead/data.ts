@@ -22,5 +22,5 @@ export async function loadLeadPage({ id: rawId }: { id: string }) {
   // eventLabel is a function (it can't go to the browser): each history event carries its label instead.
   const { eventLabel, ...rest } = d;
   const history = d.history.map((h) => ({ ...h, label: h.kind === "event" ? eventLabel(h.type, h.oldValue, h.newValue) : null }));
-  return { me: { id: me.id, role: me.role }, d: { ...rest, history }, today, stateList, districtList };
+  return { me: { id: me.id, role: me.role, canAssign: me.canAssign }, d: { ...rest, history }, today, stateList, districtList };
 }

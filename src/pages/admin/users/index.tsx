@@ -45,7 +45,7 @@ function Body() {
               <tr key={u.id} className={u.isActive ? "" : "text-zinc-400"}>
                 <td className={td}>{u.name}</td>
                 <td className={td}>{u.email}</td>
-                <td className={td}>{ROLE[u.role]}</td>
+                <td className={td}>{u.role === "manager" && !u.canAssign ? "Calling Manager (no assigning)" : ROLE[u.role]}</td>
                 <td className={td}>{u.phone ?? "—"}</td>
                 <td className={td}>
                   {!u.isActive ? "Switched off" : u.canLogIn ? "Active" : "No password yet"}
@@ -55,7 +55,7 @@ function Body() {
                   )}
                 </td>
                 <td className={td}>
-                  <UserControls id={u.id} name={u.name} role={u.role} isActive={u.isActive} self={u.id === meId} />
+                  <UserControls id={u.id} name={u.name} role={u.role === "manager" && !u.canAssign ? "manager_view" : u.role} isActive={u.isActive} self={u.id === meId} />
                 </td>
               </tr>
             ))}

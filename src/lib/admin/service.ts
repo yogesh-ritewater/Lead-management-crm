@@ -8,6 +8,13 @@ export class AdminError extends Error {}
 const ROLES = ["admin", "manager", "telecaller"] as const;
 type Role = (typeof ROLES)[number];
 
+/** The access picked in the Users page: a role, or "manager_view" = a Calling Manager who can't assign leads. */
+function readAccess(v: string): { role: Role; canAssign: boolean } {
+  if (v === "manager_view") return { role: "manager", canAssign: false };
+  if (!ROLES.includes(v as Role)) throw new AdminError("Choose a role.");
+  return { role: v as Role, canAssign: true };
+}
+
 export async function listUsers() {
   return db
     .select({
@@ -15,6 +22,7 @@ export async function listUsers() {
       name: users.name,
       email: users.email,
       role: users.role,
+      canAssign: users.canAssign,
       phone: users.phone,
       isActive: users.isActive,
       dailyTarget: users.dailyTarget,
@@ -35,14 +43,14 @@ export async function addUser(input: { name: string; email: string; role: string
   const email = input.email.trim().toLowerCase();
   if (!name) throw new AdminError("Enter the name.");
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new AdminError("Enter a valid email.");
-  if (!ROLES.includes(input.role as Role)) throw new AdminError("Choose a role.");
+  const access = readAccess(input.role);
   checkPassword(input.password);
   const [dup] = await db.select({ id: users.id }).from(users).where(eq(users.email, email));
   if (dup) throw new AdminError("A user with this email already exists.");
   await db.insert(users).values({
     name,
     email,
-    role: input.role as Role,
+    ...access,
     phone: input.phone,
     passwordHash: await bcrypt.hash(input.password, 10),
   });
@@ -54,9 +62,9 @@ export async function setActive(userId: number, isActive: boolean, meId: number)
 }
 
 export async function setRole(userId: number, role: string, meId: number) {
-  if (!ROLES.includes(role as Role)) throw new AdminError("Choose a role.");
+  const access = readAccess(role);
   if (userId === meId) throw new AdminError("You can't change your own role.");
-  await db.update(users).set({ role: role as Role }).where(eq(users.id, userId));
+  await db.update(users).set(access).where(eq(users.id, userId));
 }
 
 /**

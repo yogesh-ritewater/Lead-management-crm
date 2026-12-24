@@ -212,7 +212,7 @@ function Body({ id, searchParams }: { id: string; searchParams: SP }) {
           </div>
           {me.role !== "telecaller" && <FixNumber leadId={L.id} missing={!L.mobile} />}
           {me.role !== "telecaller" && (
-            <ManagerTools leadId={L.id} ownerId={L.ownerId} telecallers={d.telecallers} closed={d.closed} />
+            <ManagerTools leadId={L.id} ownerId={L.ownerId} telecallers={d.telecallers} closed={d.closed} canAssign={me.canAssign} />
           )}
         </aside>
       </div>

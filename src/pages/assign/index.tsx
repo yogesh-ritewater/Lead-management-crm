@@ -25,7 +25,7 @@ const field = "w-40 rounded-md border border-zinc-300 px-2 py-1.5 text-sm text-z
 
 function AssignBody({ searchParams }: { searchParams: SP }) {
   const sp = searchParams;
-  const { day, which, tomorrow, range, error, rows, avail, calling } = useServerData(loadAssignPage, { from: sp.from, to: sp.to, for: sp.for });
+  const { day, which, tomorrow, range, error, rows, avail, calling, canAssign } = useServerData(loadAssignPage, { from: sp.from, to: sp.to, for: sp.for });
   const hasRange = !!(range.from || range.to);
   // Same dates, other day.
   const forLink = (w: "today" | "tomorrow") => {
@@ -104,6 +104,7 @@ function AssignBody({ searchParams }: { searchParams: SP }) {
       <AssignTable
         key={`${which}|${range.from}|${range.to}|${!!error}`}
         which={which}
+        canAssign={canAssign}
         rows={rows}
         calling={calling}
         avail={avail}

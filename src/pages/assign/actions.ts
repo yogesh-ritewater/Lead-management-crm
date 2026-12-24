@@ -1,6 +1,6 @@
 "use server";
 
-import { requireUser } from "@/lib/dal";
+import { requireAssigner, requireUser } from "@/lib/dal";
 import { addWorkDays, formatDay, istDate } from "@/lib/day";
 import { planErrors, readFor, readRange, readSource, type Ask } from "@/lib/assign/rules";
 
@@ -104,7 +104,7 @@ export async function previewAssign(
   clearUsers: number[] = [],
   which?: string,
 ): Promise<PreviewResult> {
-  await requireUser("manager", "admin");
+  await requireAssigner();
   const day = dayFor(which);
   const c = await checked(entries, from, to, day);
   if (!c.ok) return { kind: "error", errors: c.errors };
@@ -145,7 +145,7 @@ export async function assignPreviewed(
   clearUsers: number[] = [],
   which?: string,
 ) {
-  const me = await requireUser("manager", "admin");
+  const me = await requireAssigner();
   const { range, error } = readRange(from, to);
   if (error) return { kind: "error", errors: [error] } satisfies AssignResult;
   const day = dayFor(which);
@@ -175,7 +175,7 @@ export async function assignPreviewed(
 
 /** Takes back one telecaller's leads given today that she has not called yet (back to Unassigned). */
 export async function removeTodaysLeads(userId: number, which?: string) {
-  const me = await requireUser("manager", "admin");
+  const me = await requireAssigner();
   if (!Number.isInteger(userId) || userId <= 0) return 0;
   const n = await removeToday(userId, me.id, dayFor(which));
   return n;
@@ -194,19 +194,19 @@ export async function updateTarget(userId: number, target: number) {
 
 /** Lead source column: the source this telecaller is given first ("" = none). */
 export async function updatePreferredSource(userId: number, source: string) {
-  await requireUser("manager", "admin");
+  await requireAssigner();
   if (source !== "" && !readSource(source)) return;
   await setPreferredSource(userId, readSource(source));
 }
 
 export async function takeBackLeads(userId: number) {
-  const me = await requireUser("manager", "admin");
+  const me = await requireAssigner();
   const n = await takeBack(userId, istDate(), me.id);
   return n;
 }
 
 export async function shareTheirCallbacks(userId: number) {
-  const me = await requireUser("manager", "admin");
+  const me = await requireAssigner();
   const n = await shareCallbacks(userId, istDate(), me.id);
   return n;
 }

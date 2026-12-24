@@ -32,6 +32,7 @@ const hcell =
   "px-2.5 py-2.5 text-left align-bottom text-xs font-semibold uppercase leading-snug tracking-wide text-zinc-600";
 const cell = "whitespace-nowrap px-2.5 py-2";
 const primary = "btn";
+const NO_ASSIGN = "Your access does not include assigning leads";
 
 export function AssignTable({
   rows,
@@ -39,6 +40,7 @@ export function AssignTable({
   avail,
   range,
   which = "today",
+  canAssign,
 }: {
   rows: PlanRow[];
   calling: NowCalling[];
@@ -46,6 +48,8 @@ export function AssignTable({
   range: DateRange;
   /** The day leads are given for: today, or tomorrow (the next working day). */
   which?: AssignFor;
+  /** false = "Calling Manager (no assigning)": the assign boxes are shown but switched off (the server refuses too). */
+  canAssign: boolean;
 }) {
   // The Now column is live: the clock ticks every second, and who is calling is fetched again every 5 seconds
   // (quietly: no loading bar), without reloading the table (typed numbers stay).
@@ -102,7 +106,7 @@ export function AssignTable({
   } | null>(null);
   const [busy, start] = useTransition();
 
-  const count = (r: PlanRow) => (r.onLeave ? 0 : readCount(give[r.id] ?? "0"));
+  const count = (r: PlanRow) => (r.onLeave || !canAssign ? 0 : readCount(give[r.id] ?? "0"));
   const asks = rows.map((r) => ({
     userId: r.id,
     name: r.name,
@@ -285,8 +289,9 @@ export function AssignTable({
                       min={0}
                       step={1}
                       inputMode="numeric"
-                      value={r.onLeave ? "0" : (give[r.id] ?? "0")}
-                      disabled={r.onLeave}
+                      value={r.onLeave || !canAssign ? "0" : (give[r.id] ?? "0")}
+                      disabled={r.onLeave || !canAssign}
+                      title={canAssign ? undefined : NO_ASSIGN}
                       aria-label={`New leads to give ${r.name}`}
                       aria-invalid={bad}
                       onFocus={() => r.newToday > 0 && !choice[r.id] && setAsking(r)}
@@ -294,7 +299,7 @@ export function AssignTable({
                         setGive({ ...give, [r.id]: e.target.value });
                         setTyped((t) => new Set(t).add(r.id));
                       }}
-                      className={`w-20 rounded-md border px-3 py-1 tabular-nums disabled:bg-zinc-100 ${
+                      className={`w-20 rounded-md border px-3 py-1 tabular-nums disabled:!bg-zinc-100 disabled:text-zinc-400 ${
                         bad
                           ? "border-red-400 bg-red-50 text-red-700"
                           : "border-zinc-300 bg-white"
@@ -315,9 +320,11 @@ export function AssignTable({
                     <select
                       key={r.preferredSource ?? ""}
                       defaultValue={r.preferredSource ?? ""}
+                      disabled={!canAssign}
+                      title={canAssign ? undefined : NO_ASSIGN}
                       aria-label={`${r.name} lead source given first`}
                       onChange={(e) => act(() => updatePreferredSource(r.id, e.target.value))}
-                      className={`rounded-md border px-2 py-1 ${
+                      className={`rounded-md border px-2 py-1 disabled:!bg-zinc-100 disabled:opacity-70 ${
                         r.preferredSource ? "border-blue-300 bg-blue-50 font-medium text-blue-800" : "border-zinc-300 bg-white text-zinc-500"
                       }`}
                     >
@@ -333,16 +340,16 @@ export function AssignTable({
                     className={`${cell} max-w-40 truncate`}
                     title={r.districts.join(", ") || undefined}
                   >
-                    <Link
-                      href="/assign/districts"
-                      className="text-zinc-600 hover:text-blue-700 hover:underline"
-                    >
-                      {r.districts.length ? (
-                        r.districts.join(", ")
-                      ) : (
-                        <span className="text-zinc-400">None set</span>
-                      )}
-                    </Link>
+                    {canAssign ? (
+                      <Link
+                        href="/assign/districts"
+                        className="text-zinc-600 hover:text-blue-700 hover:underline"
+                      >
+                        {r.districts.join(", ") || <span className="text-zinc-400">None set</span>}
+                      </Link>
+                    ) : (
+                      <span className="text-zinc-400">{r.districts.join(", ") || "None set"}</span>
+                    )}
                   </td>
                   <td className={`${cell} tabular-nums`}>{r.callsMade}</td>
                   <td className={cell}>
@@ -373,7 +380,7 @@ export function AssignTable({
         </Alert>
       )}
 
-      <div className="flex flex-wrap items-center justify-end gap-x-3 gap-y-2">
+      {canAssign && <div className="flex flex-wrap items-center justify-end gap-x-3 gap-y-2">
         <span className="text-sm text-zinc-600">
           {n(total)} of {n(avail.total)} available {rangeLabel(range)}
         </span>
@@ -385,7 +392,7 @@ export function AssignTable({
         >
           {busy ? "Working…" : `Assign ${n(total)} leads`}
         </button>
-      </div>
+      </div>}
 
       {asking && (
         <AgainDialog
