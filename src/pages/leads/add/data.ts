@@ -2,12 +2,12 @@
 
 import { asc, eq } from "drizzle-orm";
 import { db, districts, lookupValues } from "@/db";
-import { requireUser } from "@/lib/dal";
+import { requireAssigner } from "@/lib/dal";
 import { istDate } from "@/lib/day";
 import { activeStates, currentStateId } from "@/lib/state";
 
 export async function loadAddLeadPage() {
-  await requireUser("manager", "admin");
+  await requireAssigner();
   const [states, stateId, dists, lists] = await Promise.all([
     activeStates(),
     currentStateId(),

@@ -1,7 +1,7 @@
 "use server";
 
 import { linkLeadsToBatches } from "@/lib/batches/service";
-import { requireUser } from "@/lib/dal";
+import { requireAssigner } from "@/lib/dal";
 import { syncConfigured, syncImport, type SyncResult } from "@/lib/gsheet/sync";
 import { ImportFileError } from "@/lib/import/read-file";
 import { commitFile, type CommitResult } from "@/lib/import/service";
@@ -16,7 +16,7 @@ export type MasterPreview =
 
 /** Step 1: read the raw exports and show the master-sheet rows. Nothing is saved. */
 export async function previewMasterSheet(form: FormData): Promise<MasterPreview> {
-  await requireUser("manager", "admin");
+  await requireAssigner();
   try {
     const { files, source } = readMasterForm(form);
     const m = await buildMasterSheet(files, source);
@@ -43,7 +43,7 @@ export type MasterImportState = { ok: true; result: CommitResult; sheet: SyncRes
 
 /** Step 2 (optional): import the master sheet's new leads, exactly as if its file were uploaded on Import leads. */
 export async function importMasterSheet(form: FormData): Promise<MasterImportState> {
-  const me = await requireUser("manager", "admin");
+  const me = await requireAssigner();
   try {
     const { files, source } = readMasterForm(form);
     const m = await buildMasterSheet(files, source);

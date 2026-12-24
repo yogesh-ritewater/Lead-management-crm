@@ -14,13 +14,13 @@ import {
 const input = "mt-1 w-full rounded-md border border-zinc-300 px-3 py-2 text-sm dark:border-zinc-700 dark:bg-zinc-900";
 const small = "btn-ghost btn-sm";
 
-/** Two Calling Manager accesses: the full one, and the same without giving leads to telecallers. */
+/** Two Calling Manager accesses: the full one, and VO (view only): no assigning, adding or importing leads. */
 function RoleOptions() {
   return (
     <>
       <option value="telecaller">Telecaller</option>
       <option value="manager">Calling Manager</option>
-      <option value="manager_view">Calling Manager (no assigning)</option>
+      <option value="manager_view">Calling Manager (VO)</option>
       <option value="admin">Admin</option>
     </>
   );
@@ -119,17 +119,18 @@ export function UserControls({ id, name, role, isActive, self }: { id: number; n
   const go = (fn: () => Promise<AdminState>) => start(async () => setMsg(await fn()));
   return (
     <div className="space-y-1">
-      <div className="flex flex-wrap items-center justify-end gap-2">
+      {/* One line, narrow enough for a laptop; it may wrap only while a new password is being typed. */}
+      <div className={`flex items-center justify-end gap-1 ${pw === null ? "" : "flex-wrap"}`}>
         <select
           disabled={busy || self}
           defaultValue={role}
           onChange={(e) => go(() => setRoleAction(id, e.target.value))}
-          className="w-32 rounded-md border border-zinc-300 px-2 py-1 text-xs dark:border-zinc-700 dark:bg-zinc-900"
+          className="w-36 rounded-md border border-zinc-300 !pl-1.5 !pr-0 py-1 !text-[11px] dark:border-zinc-700 dark:bg-zinc-900"
         >
           <RoleOptions />
         </select>
         {pw === null ? (
-          <button disabled={busy} onClick={() => setPw("")} className={small}>
+          <button disabled={busy} onClick={() => setPw("")} className={`${small} !px-1.5`}>
             Set password
           </button>
         ) : (
@@ -142,13 +143,13 @@ export function UserControls({ id, name, role, isActive, self }: { id: number; n
               onChange={(e) => setPw(e.target.value)}
               className="w-36 rounded-md border border-zinc-300 px-2 py-1 text-xs dark:border-zinc-700 dark:bg-zinc-900"
             />
-            <button disabled={busy} onClick={() => go(async () => { const r = await resetPasswordAction(id, pw); if (r?.ok) setPw(null); return r; })} className={small}>
+            <button disabled={busy} onClick={() => go(async () => { const r = await resetPasswordAction(id, pw); if (r?.ok) setPw(null); return r; })} className={`${small} !px-1.5`}>
               Save
             </button>
           </>
         )}
         {!self && (
-          <button disabled={busy} onClick={() => go(() => setActiveAction(id, !isActive))} className={small}>
+          <button disabled={busy} onClick={() => go(() => setActiveAction(id, !isActive))} className={`${small} !px-1.5`}>
             {isActive ? "Switch off" : "Switch on"}
           </button>
         )}
@@ -158,7 +159,7 @@ export function UserControls({ id, name, role, isActive, self }: { id: number; n
             onClick={() => {
               if (window.confirm(`Delete ${name}? This can't be undone.`)) go(() => deleteUserAction(id));
             }}
-            className="btn-sm rounded-lg border border-red-200 bg-white px-2.5 py-1 text-xs font-medium text-red-700 hover:bg-red-50"
+            className="btn-sm rounded-lg border border-red-200 bg-white !px-1.5 py-1 text-xs font-medium text-red-700 hover:bg-red-50"
           >
             Delete
           </button>

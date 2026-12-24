@@ -94,7 +94,7 @@ export const users = pgTable("users", {
   role: roleEnum("role").notNull(),
   phone: text("phone"),
   isActive: boolean("is_active").notNull().default(true),
-  canAssign: boolean("can_assign").notNull().default(true), // Calling Managers only: false = same access, but can't give leads to anyone
+  canAssign: boolean("can_assign").notNull().default(true), // Calling Managers only: false = VO (view only): can't assign, add or import leads
   dailyTarget: integer("daily_target").notNull().default(150),
   preferredSource: text("preferred_source"), // Assign today gives this lead source first (a source group name, see PREFERRED_SOURCES); null = none
   passwordHash: text("password_hash"), // bcrypt; null = cannot log in yet

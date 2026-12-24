@@ -1,6 +1,6 @@
 "use server";
 
-import { requireUser } from "@/lib/dal";
+import { requireAssigner } from "@/lib/dal";
 import { applyFetch, type FetchPlan, planFetch } from "@/lib/gsheet/fetch";
 import { readSheetBuffer } from "@/lib/gsheet/rows";
 
@@ -36,7 +36,7 @@ function summarize(p: FetchPlan): FetchSummary {
 
 /** Reads the uploaded download of "RS Maha Leads" and lists what would change. form "apply" = "1": also writes it. */
 export async function fetchFromSheet(form: FormData): Promise<FetchState> {
-  const me = await requireUser("manager", "admin");
+  const me = await requireAssigner();
   const file = form.get("file");
   if (!(file instanceof File) || file.size === 0) return { ok: false, error: "Choose the downloaded sheet (.xlsx) first." };
   const apply = form.get("apply") === "1";

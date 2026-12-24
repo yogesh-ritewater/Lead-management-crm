@@ -48,7 +48,7 @@ export function AssignTable({
   range: DateRange;
   /** The day leads are given for: today, or tomorrow (the next working day). */
   which?: AssignFor;
-  /** false = "Calling Manager (no assigning)": the assign boxes are shown but switched off (the server refuses too). */
+  /** false = "Calling Manager (VO)": the assign boxes are shown but switched off (the server refuses too). */
   canAssign: boolean;
 }) {
   // The Now column is live: the clock ticks every second, and who is calling is fetched again every 5 seconds

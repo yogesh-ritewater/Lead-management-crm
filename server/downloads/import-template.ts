@@ -1,9 +1,9 @@
 // Import leads → Download template: the Master Lead template, built fresh so its states and districts are current.
-import { requireUser } from "@/lib/dal";
+import { requireAssigner } from "@/lib/dal";
 import { buildLeadTemplate } from "@/lib/import/template";
 
 export async function importTemplate() {
-  await requireUser("manager", "admin");
+  await requireAssigner();
   const file = await buildLeadTemplate();
   return new Response(new Uint8Array(file), {
     headers: {

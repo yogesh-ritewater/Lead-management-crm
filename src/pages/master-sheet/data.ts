@@ -1,8 +1,8 @@
 "use server";
 
-import { requireUser } from "@/lib/dal";
+import { requireAssigner } from "@/lib/dal";
 
 export async function loadMasterSheetPage() {
-  await requireUser("manager", "admin");
+  await requireAssigner();
   return null;
 }

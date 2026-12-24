@@ -33,7 +33,7 @@ export async function requireUser(...allowed: Role[]): Promise<CurrentUser> {
   return me;
 }
 
-/** Admins, and Calling Managers who may give leads to telecallers ("Calling Manager (no assigning)" may not). */
+/** Admins and full Calling Managers. "Calling Manager (VO)" (view only) can't assign, add or import leads. */
 export async function requireAssigner(): Promise<CurrentUser> {
   const me = await requireUser("manager", "admin");
   if (!me.canAssign) redirect("/assign");

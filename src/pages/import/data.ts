@@ -2,18 +2,18 @@
 
 import { desc, eq, sql } from "drizzle-orm";
 import { db, imports, leads, states, users } from "@/db";
-import { requireUser } from "@/lib/dal";
+import { requireAssigner } from "@/lib/dal";
 import { syncConfigured } from "@/lib/gsheet/sync";
 import { activeStates, currentStateId, inState } from "@/lib/state";
 
 export async function loadImportPage() {
-  await requireUser("manager", "admin");
+  await requireAssigner();
   const [list, current] = await Promise.all([activeStates(), currentStateId()]);
   return { states: list.map((s) => ({ id: s.id, name: s.name })), current };
 }
 
 export async function loadRecentImports() {
-  await requireUser("manager", "admin");
+  await requireAssigner();
   const rows = await db
     .select({
       id: imports.id,
@@ -57,7 +57,7 @@ const alreadyInCrm = sql`e.type = 'reappeared' and e.at = i.uploaded_at
   and starts_with(e.new_value, 'Appeared again in ' || i.file_name || ' on ')`;
 
 export async function loadImportDuplicates(importId: number) {
-  await requireUser("manager", "admin");
+  await requireAssigner();
   const [imp] = await db
     .select({ batchNo: imports.batchNo, fileName: imports.fileName, total: imports.rowsTotal, fresh: imports.rowsNew, dup: imports.rowsDuplicate, invalid: imports.rowsInvalid })
     .from(imports)

@@ -45,13 +45,13 @@ function Body() {
               <tr key={u.id} className={u.isActive ? "" : "text-zinc-400"}>
                 <td className={td}>{u.name}</td>
                 <td className={td}>{u.email}</td>
-                <td className={td}>{u.role === "manager" && !u.canAssign ? "Calling Manager (no assigning)" : ROLE[u.role]}</td>
+                <td className={td}>{u.role === "manager" && !u.canAssign ? "Calling Manager (VO)" : ROLE[u.role]}</td>
                 <td className={td}>{u.phone ?? "—"}</td>
                 <td className={td}>
                   {!u.isActive ? "Switched off" : u.canLogIn ? "Active" : "No password yet"}
                   {/* A switched-off telecaller still holding unfinished leads: they need another owner. */}
                   {!u.isActive && u.openLeads > 0 && (
-                    <div className="text-xs text-red-600">Reassign her {n(u.openLeads)} open leads</div>
+                    <div className="max-w-32 whitespace-normal text-xs text-red-600">Reassign her {n(u.openLeads)} open leads</div>
                   )}
                 </td>
                 <td className={td}>
