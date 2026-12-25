@@ -365,7 +365,7 @@ export async function recentTrackerRows(from: string, to: string, state?: SQL) {
       const tags: Activity[] = [...(isNew ? ["new" as const] : []), ...(callDay ? ["called" as const] : []), ...(booked.has(l.id) ? ["booked" as const] : [])];
       // The day it shows under: its latest activity in the window.
       const day = [callDay, isNew ? createdDay : ""].sort().at(-1)!;
-      return { id: l.id, day, tags, cells: mahaRow(l, extra.get(l.id) ?? {}) };
+      return { id: l.id, day, tags, state: l.state, cells: mahaRow(l, extra.get(l.id) ?? {}) };
     })
     .filter((r) => r.day)
     .sort((a, b) => b.day.localeCompare(a.day) || String(a.cells[14]).localeCompare(String(b.cells[14])) || b.id - a.id);

@@ -2,6 +2,7 @@
 import ExcelJS from "exceljs";
 import { requireUser } from "@/lib/dal";
 import { formatDay, istDate } from "@/lib/day";
+import { allStates } from "@/lib/state";
 import { recentLeads, type RecentSearch } from "@/pages/leads/recent/filter";
 
 const NAVY = "FF0B2545";
@@ -21,6 +22,7 @@ export async function recentLeadsExport(req: Request) {
   await requireUser("admin");
   const sp = Object.fromEntries(new URL(req.url).searchParams) as RecentSearch;
   const { from, to, day, tc, kind, shown } = await recentLeads(sp);
+  const stateName = new Map((await allStates()).map((s) => [s.code, s.name]));
 
   const wb = new ExcelJS.Workbook();
   wb.creator = "Rite Solar Lead CRM";
@@ -34,6 +36,7 @@ export async function recentLeadsExport(req: Request) {
     { header: "Name", width: 28 },
     { header: "Telecaller", width: 18 },
     { header: "Mobile", width: 14, style: { numFmt: "@" } },
+    { header: "State", width: 18 },
     { header: "District", width: 20 },
     { header: "Source", width: 16 },
     { header: "Stage", width: 24 },
@@ -66,7 +69,7 @@ export async function recentLeadsExport(req: Request) {
   head.height = 22;
 
   // c = the lead's RC Lead Tracker row (A–W), see pick() in src/pages/leads/recent/data.ts.
-  for (const { day: d, tags, cells: c } of shown)
+  for (const { day: d, tags, state, cells: c } of shown)
     ws.addRow([
       tags.map((t) => LABEL[t]).join(" + "),
       new Date(`${d}T00:00:00Z`),
@@ -74,6 +77,7 @@ export async function recentLeadsExport(req: Request) {
       c[5] || c[7],
       c[14],
       String(c[8] ?? ""),
+      stateName.get(state) ?? state,
       c[9],
       c[2],
       c[15],
