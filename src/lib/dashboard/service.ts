@@ -111,7 +111,7 @@ export type BreakdownRow = { key: string; leads: number; contacted: number; book
 export async function breakdown(by: "source" | "district" | "batch", from: string, to: string): Promise<BreakdownRow[]> {
   const key =
     by === "source"
-      ? sql`coalesce(l.lead_source, '(none)')`
+      ? sql`case when l.lead_source ~* '^[[:space:]]*vl' then 'Inbound' else coalesce(l.lead_source, '(none)') end`
       : by === "district"
         ? // No district: "(unclear)" = a place is written (District or address) but could not be matched.
           sql`coalesce(d.name, case when nullif(trim(l.district_raw), '') is not null or nullif(trim(l.address), '') is not null

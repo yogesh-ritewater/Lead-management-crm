@@ -5,7 +5,7 @@ import { batchContacts, batchReports, batches, db, districts, users } from "@/db
 import { districtKey, mobileProblem, normalizeMobile, parseAmount, text } from "@/lib/import/normalize";
 import { ImportFileError, readLeadFile } from "@/lib/import/read-file";
 
-export const PLATFORMS = ["Raya", "VL", "Interakt"] as const;
+export const PLATFORMS = ["Raya", "Inbound", "Interakt"] as const;
 
 export class BatchError extends Error {}
 

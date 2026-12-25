@@ -2,6 +2,7 @@ import { Link, prefetchServerData, useParams, useSearchObject, useServerData } f
 import { useEffect } from "react";
 import { BackLink, LeadPager, listContext } from "@/components/back-link";
 import { Alert, n } from "@/components/ui";
+import { readLeadSource } from "@/lib/import/normalize";
 import { addWorkDays, formatDay, istDate } from "@/lib/day";
 import { CallForm, FixNumber, ManagerTools } from "./call-form";
 import { Presence } from "./presence";
@@ -104,7 +105,7 @@ function Body({ id, searchParams }: { id: string; searchParams: SP }) {
     ["District", d.district ?? (L.districtRaw ? `${L.districtRaw} (not recognised)` : "—")],
     ["Address", L.address ?? "—"],
     ["Units / Bill", `${L.units ?? "—"} units · ₹${L.billAmount ? n(Number(L.billAmount)) : "—"}`],
-    ["Source", L.leadSource ?? "—"],
+    ["Source", readLeadSource(L.leadSource) ?? "—"],
     ["Lead date", L.leadDate ? formatDay(L.leadDate) : "—"],
     ["Segment", L.segment ?? "—"],
     ...(sheetRemarks ? [["Sheet remarks", sheetRemarks] as [string, React.ReactNode]] : []),

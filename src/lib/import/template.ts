@@ -29,13 +29,13 @@ const COLUMNS: { header: string; width: number; fill: string; text?: boolean }[]
 ];
 const col = (header: string) => String.fromCharCode(65 + COLUMNS.findIndex((c) => c.header === header));
 
-const SOURCES = ["Raya", "VL", "Whatsapp", "FE", "CP", "Website", "MetaAdvt", "Inbound", "Interakt", "Employee"];
+const SOURCES = ["Raya", "Whatsapp", "FE", "CP", "Website", "MetaAdvt", "Inbound", "Interakt", "Employee"];
 const PRIORITIES = ["HOT", "WARM", "INTERESTED", "LOW"];
 const WA = ["Yes", "No", "WA Sent", "Consented", "Pending"];
 
 const EXAMPLES: (string | null)[][] = [
   ["08-12-2026", "Raya", "WARM", "Yes", "Mahadeorao Thakre", null, "Mahadeorao", "9561512924", "Maharashtra", "Nagpur", "Hingna", "320", "4294", "Agent: Namaskar, Rite Solar... Customer: Haan, bill 4000 aata hai, details bhejo."],
-  ["08-12-2026", "VL", "WARM", null, "Sunita Patil", null, "Sunita", "9876543210 / 9123456789", "Maharashtra", "Pune", "Hadapsar", null, "3000", "Caller asked about subsidy for 3 kW; wants a callback in the evening."],
+  ["08-12-2026", "Inbound", "WARM", null, "Sunita Patil", null, "Sunita", "9876543210 / 9123456789", "Maharashtra", "Pune", "Hadapsar", null, "3000", "Caller asked about subsidy for 3 kW; wants a callback in the evening."],
   ["08-12-2026", "Whatsapp", null, "Yes", "Amit Jadhav", null, "Amit", "9822001122", "Maharashtra", "Nashik"],
   ["08-12-2026", "MetaAdvt", null, null, "Priya Deshmukh", null, "Priya", "9011223344", "Maharashtra", "Thane", "Navi Mumbai", null, "2500"],
   ["08-12-2026", "Website", null, null, "Rahul Kulkarni", "170012345678", "Rahul", "8899776655", "Maharashtra", "Kolhapur", "Rajarampuri", "250", "2800"],
@@ -64,11 +64,11 @@ function rules(stateNames: string[]): (string | null)[][] {
     ["Address", "Village / city / full address as given."],
     ["Units", "Monthly units (kWh), number only."],
     ["Bill Amt (₹)", "Monthly bill in rupees, number only (no ₹ or commas)."],
-    ["Transcript", "Raya / VL only: the AI call transcript (or its summary), as one cell. Blank for other sources. Not read by the CRM yet — kept for later."],
+    ["Transcript", "Raya / Inbound (VocalLabs) only: the AI call transcript (or its summary), as one cell. Blank for other sources. Not read by the CRM yet — kept for later."],
     [],
     ["Source → Lead Source value and which rows to keep"],
     ["Raya", "Lead Source = Raya. Keep: positive sentiment, conversation completed, WhatsApp sent, or callback asked. Drop only unanswered calls / calls with none of these. Priority = WARM if positive or callback."],
-    ["VL (VocalLabs)", "Lead Source = VL (inbound missed-call line = Inbound). Keep everyone except user_interest = false (electricity-board calls, wrong numbers). Priority = WARM if interested."],
+    ["VL (VocalLabs)", "Lead Source = Inbound. Keep everyone except user_interest = false (electricity-board calls, wrong numbers). Priority = WARM if interested."],
     ["WhatsApp", "Lead Source = Whatsapp. Every chat is a lead. If the chat came from a Meta lead form → MetaAdvt."],
     ["Meta", "Lead Source = MetaAdvt. Every form fill is a lead. Meta numbers often look like 'p:+91…' or '+1 98…' — clean to 10 digits."],
     ["Website", "Lead Source = Website. Every enquiry is a lead."],

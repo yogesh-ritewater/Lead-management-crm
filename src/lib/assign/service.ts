@@ -6,7 +6,7 @@ import { appointments, callerPresence, dailyStats, db, districts, leadEvents, le
 import { addWorkDays, istDate, istDayEnd, istDayStart } from "@/lib/day";
 import { currentStateId, inState } from "@/lib/state";
 import { ownSheetCall } from "@/lib/calls/sheet";
-import { sourceGroup } from "@/lib/lead-source";
+import { sourceGroup, sourceText } from "@/lib/lead-source";
 import { PREFERRED_SOURCES, readSource, sourceIs, type Availability, type DateRange, type PreferredSource } from "./rules";
 
 /** Open statuses that come back as callbacks on their next call date. */
@@ -404,7 +404,7 @@ export async function previewLeads(plan: PlanItem[], range: DateRange, clearUser
           mobile: leads.mobile,
           district: districts.name,
           leadDate: leads.leadDate,
-          source: leads.leadSource,
+          source: sourceText,
         })
         .from(leads)
         .leftJoin(districts, eq(districts.id, leads.districtId))
@@ -441,7 +441,7 @@ export async function assignedOn(day: string, userId: number | null, page = 1, p
         mobile: leads.mobile,
         district: districts.name,
         leadDate: leads.leadDate,
-        source: leads.leadSource,
+        source: sourceText,
         status: leads.status,
         nowWithId: leads.ownerId,
       })

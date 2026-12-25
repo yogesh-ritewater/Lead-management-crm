@@ -11,7 +11,7 @@
 //   - Any other file with a phone column (Website, FE, Meta lead-form download, a master sheet): every row is a
 //     lead. Columns are found by their usual names; the source comes from the file's own column, else its
 //     file name ("website", "FE", "meta"…), else the source picked on the page.
-import { readMobile } from "@/lib/import/normalize";
+import { readLeadSource, readMobile } from "@/lib/import/normalize";
 
 export type SourceKind = "vocallabs" | "raya" | "whatsapp" | "generic";
 
@@ -318,7 +318,7 @@ function sourceFromFileName(file: string): string {
   if (has("cp", "channel")) return "CP";
   if (has("employee", "referral")) return "Employee";
   if (has("raya")) return "Raya";
-  if (has("vocallabs", "vocal", "vl")) return "VL";
+  if (has("vocallabs", "vocal", "vl")) return "Inbound";
   return "";
 }
 
@@ -341,7 +341,7 @@ function generic(grid: unknown[][], h: number, file: string, L: Lookups): Conver
     rows.push({
       ...blankRow(file, L.today),
       leadDate: (typeof d === "number" ? whatsappDate(d) : textDate(d)) || L.today,
-      leadSource: v("leadSource") || fileSource,
+      leadSource: readLeadSource(v("leadSource")) || fileSource,
       priority: v("priority"),
       waStatus: v("waStatus"),
       consumerName: name,

@@ -54,7 +54,7 @@ export async function leadsFilter(sp: LeadsSearch) {
       )!,
     );
   }
-  // Grouped sources: "VL" takes every VL… source; "Unmapped" takes CALLBACK, CSP, WARM and blank ones.
+  // Grouped sources: "Inbound" also takes every VL… source; "Unmapped" takes CALLBACK, CSP, WARM and blank ones.
   if (sp.source) filters.push(sql`${sourceGroup} = ${sp.source}`);
   // "Unmapped" = no district we know, or no lead date.
   if (sp.district === "unmapped") filters.push(or(isNull(leads.districtId), isNull(leads.leadDate))!);

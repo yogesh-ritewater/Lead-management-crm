@@ -4,10 +4,10 @@ import { leads } from "@/db";
 /**
  * The source as the Leads page shows and filters it. The stored value is left as the file or sheet gave it;
  * only this grouping cleans it up, so the Source list has one entry per real source:
- * - VL: every "VL…" source (VL, VL / Sarpanch, VL AI Call, VL Inbound, VL/Inbound…)
+ * - Inbound: Inbound, and every "VL…" source (VL, VL AI Call, VL Inbound…): VL is the inbound call line
  * - Employee referral: "Employee", "Employee referral", "Reference", "Referral" (any spelling)
  * - WhatsApp: Whatsapp, whatsapp, whats app…   - Interakt: Interakt, Interakt WA
- * - Meta Ads: MetaAdvt, Meta Advt, Meta Ads     - Raya, FE, CP, Website, Inbound, Personaly (any case)
+ * - Meta Ads: MetaAdvt, Meta Advt, Meta Ads     - Raya, FE, CP, Website, Personaly (any case)
  * - Unmapped: everything else — blank, sheet stages or priorities typed in the source column (CALLBACK, WARM,
  *   CSP, BRIEF, LOW), "Unknown", "No", dates, people's names.
  */
@@ -16,7 +16,7 @@ export const EMPLOYEE_SOURCE = "Employee referral";
 
 const s = sql`btrim(coalesce(${leads.leadSource}, ''))`;
 export const sourceGroup = sql<string>`case
-  when ${s} ~* '^vl' then 'VL'
+  when ${s} ~* '^vl' then 'Inbound'
   when ${s} ~* '(employ|ref+e?r+a?l|referen)' then ${EMPLOYEE_SOURCE}
   when ${s} ~* 'whats[[:space:]]*app' then 'WhatsApp'
   when ${s} ~* '^interakt' then 'Interakt'
@@ -29,6 +29,9 @@ export const sourceGroup = sql<string>`case
   when ${s} ~* '^personal' then 'Personaly'
   else ${UNMAPPED_SOURCE}
 end`;
+
+/** The source as written on the lead, for lists that show it ungrouped; "VL…" reads Inbound here too. */
+export const sourceText = sql<string | null>`case when ${s} ~* '^vl' then 'Inbound' else ${leads.leadSource} end`;
 
 /**
  * Who brought the lead (the "Employee / FE / CP" column): for Employee referral, FE and CP leads, the name SolarOps

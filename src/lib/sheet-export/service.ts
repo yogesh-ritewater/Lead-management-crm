@@ -14,6 +14,7 @@ import { PassThrough } from "node:stream";
 import ExcelJS from "exceljs";
 import { and, asc, eq, gte, like, lte, ne, or, sql, type SQL } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
+import { sourceText } from "@/lib/lead-source";
 import { appointments, calls, db, districts, leadEvents, leads, states, users } from "@/db";
 import { istDate, istDayEnd, istDayStart } from "@/lib/day";
 import { stageFor } from "@/lib/gsheet/calls";
@@ -121,7 +122,7 @@ async function readLeads(where?: SQL) {
   const caller = alias(users, "caller");
   const list: Lead[] = await db
     .select({
-      id: leads.id, sheetRow: leads.sheetRow, code: leads.sheetLeadId, state: states.code, leadDate: leads.leadDate, source: leads.leadSource,
+      id: leads.id, sheetRow: leads.sheetRow, code: leads.sheetLeadId, state: states.code, leadDate: leads.leadDate, source: sourceText,
       priority: leads.priority, wa: leads.waStatus, name: leads.consumerName, cno: leads.electricityConsumerNo, first: leads.firstName,
       mobile: leads.mobile, mobileRaw: leads.mobileRaw, others: leads.otherMobiles, district: districts.name, districtRaw: leads.districtRaw,
       address: leads.address, units: leads.units, bill: leads.billAmount, status: leads.status, sheetStage: leads.sheetStage,

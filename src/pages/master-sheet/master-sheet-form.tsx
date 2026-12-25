@@ -3,7 +3,7 @@ import { Link } from "@/router";
 import { SheetSyncNote } from "@/components/sheet-sync-note";
 import { importMasterSheet, previewMasterSheet, type MasterImportState, type MasterPreview } from "./actions";
 
-const SOURCES = ["Website", "FE", "MetaAdvt", "Whatsapp", "Inbound", "Raya", "VL", "Interakt", "CP", "Employee"];
+const SOURCES = ["Website", "FE", "MetaAdvt", "Whatsapp", "Inbound", "Raya", "Interakt", "CP", "Employee"];
 
 type Tab = "new" | "crm" | "bad";
 const n = (v: number) => v.toLocaleString("en-IN");

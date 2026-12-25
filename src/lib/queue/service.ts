@@ -1,6 +1,7 @@
 // The telecaller's daily queue (spec v2 §4.3): today's calls in order, plus today's outcome tabs.
 import { inState } from "@/lib/state";
 import { and, asc, desc, eq, gte, inArray, isNotNull, isNull, lt, or, sql } from "drizzle-orm";
+import { sourceText } from "@/lib/lead-source";
 import { appointments, calls, dailyStats, db, districts, leads, users } from "@/db";
 import { addWorkDays, istDayEnd, istDayStart } from "@/lib/day";
 import { ownSheetCall } from "@/lib/calls/sheet";
@@ -71,7 +72,7 @@ const cols = {
   name: sql<string | null>`coalesce(${leads.consumerName}, ${leads.firstName})`,
   mobile: leads.mobile,
   district: districts.name,
-  source: leads.leadSource,
+  source: sourceText,
   bill: leads.billAmount,
   status: leads.status,
   lastOutcome: leads.lastOutcome,

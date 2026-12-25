@@ -116,6 +116,10 @@ export function text(raw: unknown): string | null {
   return s === "" ? null : s;
 }
 
+/** VL (VocalLabs) is the company's inbound call line: every "VL…" source is Inbound. Other sources stay as written. */
+export const isVL = (source: string | null | undefined) => /^\s*vl/i.test(source ?? "");
+export const readLeadSource = (source: string | null): string | null => (isVL(source) ? "Inbound" : source);
+
 /** Key used to match district spellings and aliases: "Pune District" → "pune". */
 export function districtKey(raw: string): string {
   return raw

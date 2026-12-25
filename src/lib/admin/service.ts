@@ -1,6 +1,7 @@
 // Admin: user accounts and the dropdown lists (spec section 3 and the hand-over admin guide).
 import bcrypt from "bcryptjs";
 import { asc, eq, sql } from "drizzle-orm";
+import { isVL } from "@/lib/import/normalize";
 import { callerPresence, dailyStats, db, lookupValues, telecallerDistricts, users } from "@/db";
 
 export class AdminError extends Error {}
@@ -113,7 +114,8 @@ export async function listLookups() {
     .orderBy(asc(lookupValues.list), asc(lookupValues.sortOrder), asc(lookupValues.value));
   const lists = new Map<string, typeof rows>();
   for (const k of Object.keys(LIST_LABELS)) lists.set(k, []);
-  for (const r of rows) (lists.get(r.list) ?? lists.set(r.list, []).get(r.list)!).push(r);
+  // VL is Inbound, so it is no longer a lead source of its own.
+  for (const r of rows.filter((x) => !(x.list === "lead_source" && isVL(x.value)))) (lists.get(r.list) ?? lists.set(r.list, []).get(r.list)!).push(r);
   return [...lists.entries()].map(([list, values]) => ({ list, label: LIST_LABELS[list] ?? list, values }));
 }
 

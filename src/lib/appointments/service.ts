@@ -2,6 +2,7 @@
 import { andState, inState } from "@/lib/state";
 import { and, asc, desc, eq, gte, inArray, isNotNull, isNull, lte, ne, sql } from "drizzle-orm";
 import Papa from "papaparse";
+import { sourceText } from "@/lib/lead-source";
 import { appointments, db, districts, leadEvents, leads, solaropsExports, users } from "@/db";
 import { istDate } from "@/lib/day";
 
@@ -193,7 +194,7 @@ export async function exportCsv(exportId: number): Promise<{ fileName: string; c
       segment: appointments.segment,
       units: leads.units,
       bill: leads.billAmount,
-      source: leads.leadSource,
+      source: sourceText,
       telecaller: booker,
       bookedOn: appointments.createdAt,
       remarks: sql<string | null>`(select c.remarks from calls c where c.lead_id = ${leads.id}

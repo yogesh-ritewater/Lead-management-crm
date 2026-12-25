@@ -50,6 +50,9 @@ export async function loadRecentImports(state: number | null) {
   return { rows: rows.map((x) => ({ ...x, inCrm: Math.min(inCrm.get(x.id) ?? 0, x.dup) })), sync: syncConfigured() };
 }
 
+/** The lead's source; "VL…" reads Inbound (as sourceText in src/lib/lead-source.ts). */
+const sourceTextL = sql`case when l.lead_source ~* '^[[:space:]]*vl' then 'Inbound' else l.lead_source end`;
+
 /**
  * A batch's numbers that were already in the CRM. The import writes "Appeared again in <file> on <date>" on each
  * such lead in the same transaction as the batch row, so the note's time equals the batch's upload time exactly.
@@ -70,7 +73,7 @@ export async function loadImportDuplicates(importId: number) {
     lead_date: string | null; added: string; reopened: boolean; source: string | null;
   }>(sql`
     select distinct on (l.id) l.id as lead_id, l.sheet_lead_id as code, coalesce(l.consumer_name, l.first_name) as name, l.mobile,
-      l.status::text as status, u.name as owner, l.lead_date::text as lead_date, l.lead_source as source,
+      l.status::text as status, u.name as owner, l.lead_date::text as lead_date, ${sourceTextL} as source,
       to_char(l.created_at at time zone 'Asia/Kolkata', 'DD Mon YYYY') as added,
       exists (select 1 from lead_events r where r.lead_id = l.id and r.type = 'reopened' and r.at between e.at - interval '1 minute' and e.at + interval '30 minutes') as reopened
     from imports i

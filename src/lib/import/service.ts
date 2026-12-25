@@ -2,7 +2,7 @@
 import { and, eq, inArray, isNull, sql } from "drizzle-orm";
 import { db, districts, imports, leadEvents, leads, states, users } from "@/db";
 import { nextBatch } from "./batch";
-import { districtKey, parseAmount, parseDate, readMobile, text } from "./normalize";
+import { districtKey, parseAmount, parseDate, readLeadSource, readMobile, text } from "./normalize";
 import { ImportFileError, readLeadFile, type FileKind } from "./read-file";
 
 /** Closed statuses that reopen when the number comes in again (spec 4.1: closed as "No answer" or lost). */
@@ -144,7 +144,7 @@ export async function analyzeFile(file: File, fallbackSource: string | null, sta
       address: text(v.address),
       units: parseAmount(v.units),
       billAmount: parseAmount(v.billAmount),
-      leadSource: text(v.leadSource) ?? (kind === "missed" ? "Missed inbound call" : fallbackSource),
+      leadSource: readLeadSource(text(v.leadSource)) ?? (kind === "missed" ? "Missed inbound call" : fallbackSource),
       leadDate: parseDate(kind === "missed" ? v.lastAttempt : v.leadDate) ?? today(),
       waStatus: text(v.waStatus),
       priority: text(v.priority),

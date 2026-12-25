@@ -5,7 +5,7 @@ import { appointments, db, districts, leads, states } from "@/db";
 import { eq } from "drizzle-orm";
 import { istDate, istDayEnd, istDayStart } from "@/lib/day";
 import { inState } from "@/lib/state";
-import { EMPLOYEE_SOURCE, UNMAPPED_SOURCE, sourceGroup } from "@/lib/lead-source";
+import { EMPLOYEE_SOURCE, UNMAPPED_SOURCE, sourceGroup, sourceText } from "@/lib/lead-source";
 
 /** Columns of SolarOps' "tasks template" CSV, in its order. */
 export const TASK_COLUMNS = [
@@ -42,7 +42,7 @@ export async function bookedBetween(from: string, to: string) {
       status: appointments.status,
       state: states.name,
       district: districts.name,
-      source: leads.leadSource,
+      source: sourceText,
       sourceGroup,
       sourceEmployee: leads.sourceEmployee,
       telecaller: sql<string | null>`(select u.name from users u where u.id = ${appointments.bookedBy})`,
@@ -80,7 +80,7 @@ export function taskRow(r: BookedRow): Record<(typeof TASK_COLUMNS)[number], str
     dueDate: r.apptDate, // YYYY-MM-DD, as in the template
     state: r.state ?? "",
     district: r.district ?? "",
-    // The lead's real source, as the Leads page groups it (Inbound, WhatsApp, Raya, VL, Meta Ads, Website…); an
+    // The lead's real source, as the Leads page groups it (Inbound, WhatsApp, Raya, Meta Ads, Website…); an
     // employee referral goes as "Employee". Only leads brought in by a person carry a name: the employee / FE in
     // leadSourceEmployeeName, the channel partner in leadSourceCpName. Blank when the source is not known.
     leadSource: group === UNMAPPED_SOURCE ? "" : group === EMPLOYEE_SOURCE ? "Employee" : group,
