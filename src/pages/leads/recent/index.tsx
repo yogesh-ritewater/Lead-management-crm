@@ -59,7 +59,12 @@ function Body({ searchParams }: { searchParams: SP }) {
     <div className="space-y-4">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <PageTitle title="Leads" sub={`Last 5 days: every lead added, called or booked · ${n(d.total)} leads, as in the RC Lead Tracker sheet`} />
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
+          {d.canExport && (
+            <a href={`/api/leads/recent/export${qs({}).slice("/leads".length)}`} download className="btn-ghost" title="Every lead in this selection, all pages">
+              ⬇ Download Excel ({n(d.count)})
+            </a>
+          )}
           {d.canAdd && (
             <Link href="/leads/add" className="btn-ghost">
               + Add lead

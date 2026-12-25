@@ -8,6 +8,7 @@ import { bookedAppointmentsCsv } from "./downloads/booked-appointments";
 import { importTemplate } from "./downloads/import-template";
 import { leadsExport } from "./downloads/leads-export";
 import { masterSheetDownload } from "./downloads/master-sheet";
+import { recentLeadsExport } from "./downloads/recent-leads-export";
 import { queueExport } from "./downloads/queue-export";
 import { sheetDownload } from "./downloads/sheet-download";
 import { cronNightly } from "./routes/cron-nightly";
@@ -63,6 +64,7 @@ const routes: [method: "GET" | "POST", path: string, handler: Handler][] = [
   ["GET", "/api/appointments/booked", bookedAppointmentsCsv],
   ["GET", "/api/appointments/export/:id", appointmentExport],
   ["GET", "/api/import/template", importTemplate],
+  ["GET", "/api/leads/recent/export", recentLeadsExport],
   ["GET", "/api/leads/unassigned/export", leadsExport],
   ["GET", "/api/leads/unassigned/sheet-download", sheetDownload],
   ["POST", "/api/master-sheet/download", masterSheetDownload],
