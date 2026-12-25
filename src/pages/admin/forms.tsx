@@ -112,10 +112,62 @@ export function AddUserForm({ onDone }: { onDone?: () => void }) {
   );
 }
 
+const ROLE_NAME: Record<string, string> = { telecaller: "Telecaller", manager: "Calling Manager", manager_view: "Calling Manager (VO)", admin: "Admin" };
+
+/** Changing a role needs the admin's own password, so it can't happen by a wrong click or on an unattended screen. */
+function RoleDialog({ name, role, onClose, onSave }: { name: string; role: string; onClose: () => void; onSave: (password: string) => Promise<AdminState> }) {
+  const ref = useRef<HTMLDialogElement>(null);
+  const [password, setPassword] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const [busy, start] = useTransition();
+  useEffect(() => ref.current?.showModal(), []);
+  return (
+    <dialog
+      ref={ref}
+      onClose={onClose}
+      className="m-auto w-[min(26rem,calc(100vw-2rem))] whitespace-normal rounded-2xl border border-zinc-200 p-5 text-left text-zinc-900 shadow-xl backdrop:bg-black/40"
+    >
+      <form
+        className="space-y-4"
+        onSubmit={(e) => {
+          e.preventDefault();
+          start(async () => {
+            const r = await onSave(password);
+            if (r && !r.ok) {
+              setError(r.error);
+              setPassword("");
+            }
+          });
+        }}
+      >
+        <h2 className="text-lg font-semibold">Change role</h2>
+        <p className="text-sm">
+          <b>{name}</b> will become <b>{ROLE_NAME[role] ?? role}</b>.
+        </p>
+        <label className="block text-sm">
+          Your password
+          {/* new-password: the browser must not fill it in by itself. */}
+          <input type="password" autoFocus required autoComplete="new-password" value={password} onChange={(e) => setPassword(e.target.value)} className={input} />
+        </label>
+        {error && <p className="text-sm text-red-600">{error}</p>}
+        <div className="flex justify-end gap-2">
+          <button type="button" className="btn-ghost" onClick={onClose}>
+            Cancel
+          </button>
+          <button className="btn" disabled={busy || !password}>
+            {busy ? "Checking…" : "Change role"}
+          </button>
+        </div>
+      </form>
+    </dialog>
+  );
+}
+
 export function UserControls({ id, name, role, isActive, self }: { id: number; name: string; role: string; isActive: boolean; self: boolean }) {
   const [busy, start] = useTransition();
   const [msg, setMsg] = useState<AdminState>(null);
   const [pw, setPw] = useState<string | null>(null);
+  const [newRole, setNewRole] = useState<string | null>(null);
   const go = (fn: () => Promise<AdminState>) => start(async () => setMsg(await fn()));
   return (
     <div className="space-y-1">
@@ -123,8 +175,12 @@ export function UserControls({ id, name, role, isActive, self }: { id: number; n
       <div className={`flex items-center justify-end gap-1 ${pw === null ? "" : "flex-wrap"}`}>
         <select
           disabled={busy || self}
-          defaultValue={role}
-          onChange={(e) => go(() => setRoleAction(id, e.target.value))}
+          aria-label={`${name}'s role`}
+          value={role}
+          onChange={(e) => {
+            setMsg(null);
+            setNewRole(e.target.value);
+          }}
           className="w-36 rounded-md border border-zinc-300 !pl-1.5 !pr-0 py-1 !text-[11px] dark:border-zinc-700 dark:bg-zinc-900"
         >
           <RoleOptions />
@@ -165,6 +221,20 @@ export function UserControls({ id, name, role, isActive, self }: { id: number; n
           </button>
         )}
       </div>
+      {newRole && (
+        <RoleDialog
+          name={name}
+          role={newRole}
+          onClose={() => setNewRole(null)}
+          onSave={async (password) => {
+            const r = await setRoleAction(id, newRole, password);
+            if (!r?.ok) return r;
+            setNewRole(null);
+            setMsg(r);
+            return null;
+          }}
+        />
+      )}
       {msg && <div className={`text-right text-xs ${msg.ok ? "text-green-700" : "text-red-600"}`}>{msg.ok ? msg.message : msg.error}</div>}
     </div>
   );

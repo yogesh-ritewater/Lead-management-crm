@@ -5,6 +5,8 @@ import {
   addDistrictsAction,
   addStateAction,
   deleteDistrictAction,
+  deleteStateAction,
+  renameStateAction,
   setAliasesAction,
   setStateActiveAction,
   type StateFormResult,
@@ -44,11 +46,51 @@ export function AddStateForm() {
   );
 }
 
-export function StateToggle({ id, isActive }: { id: number; isActive: boolean }) {
+/** The open state's name, with Rename beside it. */
+export function StateTitle({ id, name, districts }: { id: number; name: string; districts: number }) {
+  const [busy, start] = useTransition();
+  const [text, setText] = useState<string | null>(null);
+  const [r, setR] = useState<StateFormResult>(null);
+  if (text === null)
+    return (
+      <h2 className="font-semibold">
+        {name} · {districts} districts
+        <button type="button" onClick={() => setText(name)} className="ml-3 text-xs font-normal text-blue-700 hover:underline">
+          Rename
+        </button>
+      </h2>
+    );
+  return (
+    <form
+      className="flex flex-wrap items-center gap-2"
+      onSubmit={(e) => {
+        e.preventDefault();
+        start(async () => {
+          const res = await renameStateAction(id, text);
+          setR(res);
+          if (res?.ok) setText(null);
+        });
+      }}
+    >
+      <input autoFocus aria-label="State name" required maxLength={60} value={text} onChange={(e) => setText(e.target.value)} className="w-56 rounded-md border border-zinc-300 px-2 py-1 text-sm" />
+      <button disabled={busy} className="btn btn-sm">
+        Save
+      </button>
+      <button type="button" className="btn-ghost btn-sm" onClick={() => (setText(null), setR(null))}>
+        Cancel
+      </button>
+      {r && !r.ok && <span className="text-xs text-red-600">{r.error}</span>}
+    </form>
+  );
+}
+
+/** Switch off / on, and Delete for a state with no leads. */
+export function StateToggle({ id, name, isActive, districts, leads }: { id: number; name: string; isActive: boolean; districts: number; leads: number }) {
   const [busy, start] = useTransition();
   const [r, setR] = useState<StateFormResult>(null);
   return (
-    <span className="inline-flex flex-col items-end gap-1">
+    <span className="inline-flex shrink-0 flex-col items-end gap-1">
+      <span className="flex gap-1.5">
       <button
         type="button"
         disabled={busy}
@@ -62,7 +104,22 @@ export function StateToggle({ id, isActive }: { id: number; isActive: boolean })
       >
         {isActive ? "Switch off" : "Switch on"}
       </button>
-      {r && !r.ok && <span className="text-xs text-red-600">{r.error}</span>}
+      <button
+        type="button"
+        disabled={busy || leads > 0}
+        title={leads > 0 ? `It has ${leads.toLocaleString("en-IN")} leads, so it can't be deleted. Switch it off instead.` : undefined}
+        onClick={() =>
+          start(async () => {
+            if (!window.confirm(`Delete ${name}${districts ? ` and its ${districts} districts` : ""}? This can't be undone.`)) return;
+            setR(await deleteStateAction(id));
+          })
+        }
+        className="btn-sm rounded-lg border border-red-200 bg-white px-2.5 py-1 text-xs font-medium text-red-700 hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-40"
+      >
+        Delete
+      </button>
+      </span>
+      {r && !r.ok && <span className="max-w-48 text-right text-xs font-normal text-red-600">{r.error}</span>}
     </span>
   );
 }

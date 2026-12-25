@@ -1,6 +1,6 @@
 import { Link, useSearchObject, useServerData } from "@/router";
 import { PageTitle, tableWrap, tbodyCls, th, theadCls } from "@/components/ui";
-import { AddDistrictsForm, AddStateForm, DistrictRow, StateToggle } from "./forms";
+import { AddDistrictsForm, AddStateForm, DistrictRow, StateTitle, StateToggle } from "./forms";
 import { loadStatesPage } from "./data";
 
 const TITLE = "States · Rite Solar Lead CRM";
@@ -41,7 +41,7 @@ function Body({ searchParams }: { searchParams: SP }) {
                       {s.districts} districts · {s.leads.toLocaleString("en-IN")} leads
                     </span>
                   </Link>
-                  <StateToggle id={s.id} isActive={s.isActive} />
+                  <StateToggle id={s.id} name={s.name} isActive={s.isActive} districts={s.districts} leads={s.leads} />
                 </li>
               ))}
             </ul>
@@ -54,9 +54,7 @@ function Body({ searchParams }: { searchParams: SP }) {
 
         {open && (
           <section className={`${card} space-y-4`}>
-            <h2 className="font-semibold">
-              {open.name} · {dists.length} districts
-            </h2>
+            <StateTitle key={`title-${open.id}`} id={open.id} name={open.name} districts={dists.length} />
             <AddDistrictsForm key={open.id} stateId={open.id} stateName={open.name} />
             {dists.length > 0 && (
               <div className={tableWrap}>

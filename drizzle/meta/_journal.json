@@ -127,6 +127,13 @@
       "when": 1798093966177,
       "tag": "0017_can_assign",
       "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "7",
+      "when": 1798182074814,
+      "tag": "0018_jharkhand_districts",
+      "breakpoints": true
     }
   ]
 }

@@ -1,7 +1,7 @@
 "use server";
 
 import { AdminError } from "@/lib/admin/service";
-import { addDistricts, addState, deleteDistrict, setAliases, setStateActive } from "@/lib/admin/states";
+import { addDistricts, addState, deleteDistrict, deleteState, renameState, setAliases, setStateActive } from "@/lib/admin/states";
 import { requireUser } from "@/lib/dal";
 
 export type StateFormResult = { ok: true; message: string; stateId?: number } | { ok: false; error: string } | null;
@@ -30,6 +30,20 @@ export async function setStateActiveAction(stateId: number, isActive: boolean): 
   return run(async () => {
     await setStateActive(stateId, isActive);
     return { message: isActive ? "State switched on." : "State switched off: it no longer shows in the state picker." };
+  });
+}
+
+export async function renameStateAction(stateId: number, name: string): Promise<StateFormResult> {
+  return run(async () => {
+    await renameState(stateId, name);
+    return { message: "Name saved." };
+  });
+}
+
+export async function deleteStateAction(stateId: number): Promise<StateFormResult> {
+  return run(async () => {
+    await deleteState(stateId);
+    return { message: "State deleted." };
   });
 }
 

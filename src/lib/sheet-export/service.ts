@@ -281,7 +281,7 @@ function addCountTab(wb: ExcelJS.stream.xlsx.WorkbookWriter, name: string, keyHe
   ws.commit();
 }
 
-const STATE_NAME: Record<string, string> = { MH: "Maharashtra", MP: "Madhya Pradesh", BR: "Bihar" };
+const STATE_NAME: Record<string, string> = { MH: "Maharashtra", MP: "Madhya Pradesh", BR: "Bihar", JH: "Jharkhand" };
 
 /** The .xlsx of one of the two sheets, and how many leads it holds. */
 export async function sheetXlsx(key: SheetKey): Promise<{ buf: Buffer; file: string; count: number }> {

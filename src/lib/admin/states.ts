@@ -1,7 +1,7 @@
 // Admin → States: the states the business works in and each one's districts. Adding a state or a district is
 // only data: every page already filters by the state chosen in the top bar.
-import { and, asc, eq, sql } from "drizzle-orm";
-import { db, districts, leads, states, telecallerDistricts } from "@/db";
+import { and, asc, eq, inArray, sql } from "drizzle-orm";
+import { db, districts, imports, leads, states, telecallerDistricts } from "@/db";
 import { districtKey } from "@/lib/import/normalize";
 import { AdminError } from "./service";
 
@@ -46,6 +46,37 @@ export async function addState(nameRaw: string, codeRaw: string) {
   if (clash.length) throw new AdminError(`${clash[0].name} (${clash[0].code}) already uses that name or code.`);
   const [s] = await db.insert(states).values({ name, code }).returning({ id: states.id });
   return s.id;
+}
+
+/** Corrects a state's name. The code stays: the sheets are matched by it. */
+export async function renameState(stateId: number, nameRaw: string) {
+  const name = clean(nameRaw);
+  if (name.length < 2 || name.length > 60) throw new AdminError("Enter the state's name.");
+  const [clash] = await db
+    .select({ name: states.name })
+    .from(states)
+    .where(and(sql`lower(${states.name}) = lower(${name})`, sql`${states.id} <> ${stateId}`));
+  if (clash) throw new AdminError(`${clash.name} is already in the list.`);
+  await db.update(states).set({ name }).where(eq(states.id, stateId));
+}
+
+/** Deletes a state added by mistake, with its districts. One with leads or imported files stays: switch it off instead. */
+export async function deleteState(stateId: number) {
+  const n = await db.$count(leads, eq(leads.stateId, stateId));
+  if (n) throw new AdminError(`This state has ${n.toLocaleString("en-IN")} leads, so it can't be deleted. Switch it off instead.`);
+  if (await db.$count(imports, eq(imports.stateId, stateId))) throw new AdminError("Lead files were imported for this state, so it can't be deleted. Switch it off instead.");
+  const own = db.select({ id: districts.id }).from(districts).where(eq(districts.stateId, stateId));
+  try {
+    await db.transaction(async (tx) => {
+      await tx.delete(telecallerDistricts).where(inArray(telecallerDistricts.districtId, own));
+      await tx.delete(districts).where(eq(districts.stateId, stateId));
+      await tx.delete(states).where(eq(states.id, stateId));
+    });
+  } catch (e) {
+    const code = (e as { code?: string; cause?: { code?: string } }).code ?? (e as { cause?: { code?: string } }).cause?.code;
+    if (code === "23503") throw new AdminError("This state is used in the app, so it can't be deleted. Switch it off instead.");
+    throw e;
+  }
 }
 
 export async function setStateActive(stateId: number, isActive: boolean) {

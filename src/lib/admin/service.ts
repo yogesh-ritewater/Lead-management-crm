@@ -61,9 +61,12 @@ export async function setActive(userId: number, isActive: boolean, meId: number)
   await db.update(users).set({ isActive }).where(eq(users.id, userId));
 }
 
-export async function setRole(userId: number, role: string, meId: number) {
+/** Changes a user's access. The admin confirms it with their own password. */
+export async function setRole(userId: number, role: string, meId: number, myPassword: string) {
   const access = readAccess(role);
   if (userId === meId) throw new AdminError("You can't change your own role.");
+  const [me] = await db.select({ hash: users.passwordHash }).from(users).where(eq(users.id, meId));
+  if (!me?.hash || typeof myPassword !== "string" || !(await bcrypt.compare(myPassword, me.hash))) throw new AdminError("Wrong password. The role was not changed.");
   await db.update(users).set(access).where(eq(users.id, userId));
 }
 

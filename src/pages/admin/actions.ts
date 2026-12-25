@@ -36,9 +36,9 @@ export async function deleteUserAction(userId: number): Promise<AdminState> {
   return run(() => deleteUser(userId, me.id), "User deleted.", "/admin/users");
 }
 
-export async function setRoleAction(userId: number, role: string): Promise<AdminState> {
+export async function setRoleAction(userId: number, role: string, myPassword: string): Promise<AdminState> {
   const me = await requireUser("admin");
-  return run(() => setRole(userId, role, me.id), "Role changed.", "/admin/users");
+  return run(() => setRole(userId, role, me.id, myPassword), "Role changed.", "/admin/users");
 }
 
 export async function resetPasswordAction(userId: number, password: string): Promise<AdminState> {
