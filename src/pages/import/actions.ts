@@ -14,8 +14,9 @@ export type PreviewState =
   | { ok: false; error: string };
 
 async function readForm(form: FormData) {
-  const stateId = Number(form.get("state"));
-  if (!(await activeStates()).some((s) => s.id === stateId)) throw new ImportFileError("Choose the state these leads belong to.");
+  // "all": the file holds several states and each row's State column decides.
+  const stateId = form.get("state") === "all" ? null : Number(form.get("state"));
+  if (stateId !== null && !(await activeStates()).some((s) => s.id === stateId)) throw new ImportFileError("Choose the state these leads belong to.");
   const file = form.get("file");
   if (!(file instanceof File) || file.size === 0) throw new ImportFileError("Choose a lead file first.");
   const source = String(form.get("source") ?? "").trim() || null;

@@ -3,7 +3,7 @@ import { and, eq, inArray, isNull, sql } from "drizzle-orm";
 import { db, districts, imports, leadEvents, leads, states, users } from "@/db";
 import { nextBatch } from "./batch";
 import { districtKey, parseAmount, parseDate, readMobile, text } from "./normalize";
-import { readLeadFile, type FileKind } from "./read-file";
+import { ImportFileError, readLeadFile, type FileKind } from "./read-file";
 
 /** Closed statuses that reopen when the number comes in again (spec 4.1: closed as "No answer" or lost). */
 const REOPEN_STATUSES = ["Unreachable", "Not interested"] as const;
@@ -78,7 +78,8 @@ async function stateLookup() {
   return map;
 }
 
-export async function analyzeFile(file: File, fallbackSource: string | null, stateId: number): Promise<Analysis> {
+/** stateId: the state chosen on the page; null = All states, where every new row must name its own. */
+export async function analyzeFile(file: File, fallbackSource: string | null, stateId: number | null): Promise<Analysis> {
   const { kind, rows } = await readLeadFile(file);
   const stateMap = await stateLookup();
   const districtMaps = new Map<number, Awaited<ReturnType<typeof districtLookup>>>();
@@ -118,7 +119,7 @@ export async function analyzeFile(file: File, fallbackSource: string | null, sta
 
     // State column: a known state name or code; blank or unknown → the state chosen on the page.
     const rawState = text(v.state);
-    const rowState = (rawState && stateMap.get(rawState.trim().toLowerCase())) || stateId;
+    const rowState = (rawState && stateMap.get(rawState.trim().toLowerCase())) || stateId || 0; // 0 = not known, refused below
     if (rawState && !stateMap.has(rawState.trim().toLowerCase())) {
       const k = `State "${rawState}"`;
       unknown.set(k, (unknown.get(k) ?? 0) + 1);
@@ -203,6 +204,12 @@ export async function analyzeFile(file: File, fallbackSource: string | null, sta
   }
   duplicates.sort((a, b) => a.rowNumber - b.rowNumber);
 
+  const noState = reallyNew.filter((r) => !r.stateId).map((r) => r.rowNumber);
+  if (noState.length)
+    throw new ImportFileError(
+      `${noState.length.toLocaleString("en-IN")} row${noState.length === 1 ? " has" : "s have"} no state we know (row ${noState.slice(0, 10).join(", ")}${noState.length > 10 ? "…" : ""}). Fill the State column in the file, or choose one state above instead of All states.`,
+    );
+
   return {
     fileName: file.name,
     kind,
@@ -224,7 +231,7 @@ export type CommitResult = {
   invalid: number;
 };
 
-export async function commitFile(file: File, fallbackSource: string | null, userId: number, stateId: number): Promise<CommitResult> {
+export async function commitFile(file: File, fallbackSource: string | null, userId: number, stateId: number | null): Promise<CommitResult> {
   const a = await analyzeFile(file, fallbackSource, stateId);
   const note = `Appeared again in ${a.fileName} on ${today().split("-").reverse().join("-")}`;
   const crmDupes = a.duplicates.filter((d) => d.where === "crm");

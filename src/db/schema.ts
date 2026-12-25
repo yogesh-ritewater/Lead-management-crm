@@ -135,7 +135,7 @@ export const imports = pgTable("imports", {
   batchDate: date("batch_date").notNull(), // IST day of the import
   fileName: text("file_name").notNull(),
   source: text("source"),
-  stateId: integer("state_id").references(() => states.id), // the state the file's leads went into
+  stateId: integer("state_id").references(() => states.id), // the state the file's leads went into; null = All states (each row named its own)
   uploadedBy: integer("uploaded_by").references(() => users.id),
   uploadedAt: timestamp("uploaded_at", { withTimezone: true }).notNull().defaultNow(),
   rowsTotal: integer("rows_total").notNull().default(0),

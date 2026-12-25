@@ -4,15 +4,15 @@ import { previewImport, saveImport, type CommitState, type PreviewState } from "
 
 type Tab = "new" | "dup" | "invalid";
 
-/** states: the active states; current: the one chosen in the top bar (null = all states, so the user must pick). */
-export function ImportForm({ states, current }: { states: { id: number; name: string }[]; current: number | null }) {
+/** states: the active states; stateSel: the chosen one's id, or "all" (each row's State column decides). */
+export function ImportForm({ states, stateSel, onState }: { states: { id: number; name: string }[]; stateSel: string; onState: (v: string) => void }) {
   const formRef = useRef<HTMLFormElement>(null);
   const [preview, setPreview] = useState<PreviewState | null>(null);
   const [saved, setSaved] = useState<CommitState | null>(null);
   const [tab, setTab] = useState<Tab>("new");
   const [checking, startCheck] = useTransition();
   const [saving, startSave] = useTransition();
-  const [stateSel, setStateSel] = useState(current ? String(current) : "");
+  const stateName = (id: string | number) => states.find((s) => String(s.id) === String(id))?.name;
 
   const reset = () => {
     setPreview(null);
@@ -60,14 +60,12 @@ export function ImportForm({ states, current }: { states: { id: number; name: st
             required
             value={stateSel}
             onChange={(e) => {
-              setStateSel(e.target.value);
+              onState(e.target.value);
               reset();
             }}
             className="mt-1 block rounded-md border border-zinc-300 px-2 py-2 text-sm dark:border-zinc-700 dark:bg-zinc-900"
           >
-            <option value="" disabled>
-              Choose a state…
-            </option>
+            <option value="all">All states</option>
             {states.map((s) => (
               <option key={s.id} value={s.id}>
                 {s.name}
@@ -120,7 +118,7 @@ export function ImportForm({ states, current }: { states: { id: number; name: st
             <h2 className="text-lg font-semibold">{p.fileName}</h2>
             <p className="text-sm text-zinc-500">
               {p.kind === "missed" ? "Missed-caller list" : "Daily lead file"} for{" "}
-              <b>{states.find((s) => String(s.id) === stateSel)?.name}</b> · {p.totalRows.toLocaleString("en-IN")}{" "}
+              <b>{stateSel === "all" ? "all states" : stateName(stateSel)}</b> · {p.totalRows.toLocaleString("en-IN")}{" "}
               rows. Nothing is saved until you click Save.
             </p>
           </div>
@@ -171,11 +169,12 @@ export function ImportForm({ states, current }: { states: { id: number; name: st
 
           {tab === "new" && (
             <Table
-              head={["Row", "Mobile", "Name", "District", "Source", "Lead date", "Units", "Bill ₹"]}
+              head={["Row", "Mobile", "Name", "State", "District", "Source", "Lead date", "Units", "Bill ₹"]}
               rows={p.fresh.map((r) => [
                 r.rowNumber,
                 r.mobile ?? <span className="text-amber-600">needs a number</span>,
                 r.consumerName ?? r.firstName,
+                stateName(r.stateId) ?? "—",
                 r.districtName ?? (r.districtRaw ? <span className="text-amber-600">{r.districtRaw} ?</span> : "—"),
                 r.leadSource ?? "—",
                 r.leadDate.split("-").reverse().join("-"),

@@ -1,9 +1,9 @@
 // The state the user is working in, picked in the top bar and kept in a cookie. "All states" = no filter.
 // Every list, count and dropdown of leads or districts goes through here, so adding a state is only data.
-import { asc, eq, type SQL, sql, type AnyColumn } from "drizzle-orm";
+import { and, asc, eq, isNull, or, type SQL, sql, type AnyColumn } from "drizzle-orm";
 import { cookies } from "@/server/request";
 import { cache } from "@/server/request";
-import { db, districts, leads, states } from "@/db";
+import { db, districts, imports, leads, states } from "@/db";
 
 export const STATE_COOKIE = "state";
 
@@ -38,6 +38,12 @@ export async function currentState(): Promise<StateItem | null> {
 export async function inState(col: AnyColumn = leads.stateId): Promise<SQL | undefined> {
   const id = await currentStateId();
   return id ? eq(col, id) : undefined;
+}
+
+/** Imports of one state: files imported for it, and "All states" files that brought it leads. null = every import. */
+export function importsOf(stateId: number | null): SQL | undefined {
+  if (!stateId) return undefined;
+  return or(eq(imports.stateId, stateId), and(isNull(imports.stateId), sql`${imports.id} in (select import_id from leads where state_id = ${stateId})`));
 }
 
 /** Raw SQL piece "and <alias>.state_id = n" for hand-written queries; empty for all states. */

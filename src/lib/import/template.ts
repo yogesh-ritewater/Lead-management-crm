@@ -59,7 +59,7 @@ function rules(stateNames: string[]): (string | null)[][] {
     ["Electricity Consumer No", "Electricity board consumer number, digits only. Keep as text."],
     ["First Name", "First word of Consumer Name."],
     ["MOBILE", "REQUIRED. 10 digits, starts 6-9. No +91, 0, spaces. Two numbers: 98xxxxxxxx / 97xxxxxxxx."],
-    ["State", `Pick from the list: ${list}. Blank → the state chosen on the Import page.`],
+    ["State", `Pick from the list: ${list}. Blank → the state chosen on the Import page; with All states chosen there, every row needs its State.`],
     ["District", "Pick from the list: it shows the districts of the row's State (pick the State first). City/taluka → its district."],
     ["Address", "Village / city / full address as given."],
     ["Units", "Monthly units (kWh), number only."],

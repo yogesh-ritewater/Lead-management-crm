@@ -5,7 +5,7 @@ import { db, districts, imports, leads, users } from "@/db";
 import { requireUser } from "@/lib/dal";
 import { EMPLOYEE_SOURCE, referrerName, sourceGroup, UNMAPPED_SOURCE } from "@/lib/lead-source";
 import { SHEETS } from "@/lib/sheet-export/service";
-import { districtOptions, inState } from "@/lib/state";
+import { currentStateId, districtOptions, importsOf } from "@/lib/state";
 import { leadsFilter, type LeadsSearch } from "./filters";
 
 const PAGE = 100;
@@ -48,7 +48,7 @@ export async function loadLeadsPage(sp: LeadsSearch) {
     // Sorted by the selected column's position: Postgres won't match the repeated CASE expression for DISTINCT.
     db.selectDistinct({ s: sourceGroup }).from(leads).where(base).orderBy(sql`1`),
     districtOptions(),
-    db.select({ id: imports.id, no: imports.batchNo }).from(imports).where(await inState(imports.stateId)).orderBy(desc(imports.id)).limit(200),
+    db.select({ id: imports.id, no: imports.batchNo }).from(imports).where(importsOf(await currentStateId())).orderBy(desc(imports.id)).limit(200),
     db.select({ id: users.id, name: users.name }).from(users).where(eq(users.role, "telecaller")).orderBy(asc(users.name)),
   ]);
 

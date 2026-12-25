@@ -4,7 +4,7 @@ import { desc, eq, sql } from "drizzle-orm";
 import { db, imports, leads, states, users } from "@/db";
 import { requireAssigner } from "@/lib/dal";
 import { syncConfigured } from "@/lib/gsheet/sync";
-import { activeStates, currentStateId, inState } from "@/lib/state";
+import { activeStates, currentStateId, importsOf } from "@/lib/state";
 
 export async function loadImportPage() {
   await requireAssigner();
@@ -12,7 +12,8 @@ export async function loadImportPage() {
   return { states: list.map((s) => ({ id: s.id, name: s.name })), current };
 }
 
-export async function loadRecentImports() {
+/** state: the one chosen on the page; null = all states. */
+export async function loadRecentImports(state: number | null) {
   await requireAssigner();
   const rows = await db
     .select({
@@ -21,6 +22,7 @@ export async function loadRecentImports() {
       batchDate: imports.batchDate,
       fileName: imports.fileName,
       source: imports.source,
+      stateId: imports.stateId,
       state: states.name,
       by: users.name,
       at: imports.uploadedAt,
@@ -34,7 +36,7 @@ export async function loadRecentImports() {
     .from(imports)
     .leftJoin(users, eq(users.id, imports.uploadedBy))
     .leftJoin(states, eq(states.id, imports.stateId))
-    .where(await inState(imports.stateId))
+    .where(importsOf(Number(state) || null))
     .orderBy(desc(imports.id))
     .limit(20);
   // Of each batch's duplicates, how many were already in the CRM (the rest were the same number twice in the file).
