@@ -107,9 +107,9 @@ function Body({ searchParams }: { searchParams: SP }) {
         </form>
       </div>
 
-      {/* Day-wise: a lead shows under the day of its latest activity. */}
+      {/* Day-wise: a lead counts on every day it was added, called or booked, so a recall leaves earlier days as they were. */}
       <div className="tabs">
-        <Link href={qs({ day: null, page: null })} className={`tab ${!d.day ? "tab-on" : ""}`}>
+        <Link href={qs({ day: null, page: null })} title="Each lead once. A lead called on two days is counted on both days." className={`tab ${!d.day ? "tab-on" : ""}`}>
           All 5 days <TabCount n={d.allDays} on={!d.day} />
         </Link>
         {d.days.map((x) => (

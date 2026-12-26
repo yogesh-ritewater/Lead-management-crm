@@ -339,35 +339,63 @@ export const TRACKER_HEAD = MAHA_HEAD.slice(0, 23);
 /** What happened to a lead in the window: added to the CRM, called, appointment booked. */
 export type Activity = "new" | "called" | "booked";
 
+/** One lead on one day. tc = who called it that day (no call that day: the lead's telecaller). */
+export type DayRow = { id: number; day: string; tags: Activity[]; state: string; tc: string; cells: (string | number)[] };
+
 /**
  * Every lead with activity between `from` and `to` (YYYY-MM-DD, IST), in the RS Maha Leads layout, latest first:
  * added to the CRM, called (in the app, or the sheet's "Date of Calling"), or an appointment booked.
+ * One row per lead AND day: a lead called on two days is in both, so a new call never takes it off an earlier day.
+ * A called row keeps that day's call date, telecaller and remark; the other columns are the lead as it is now.
  */
-export async function recentTrackerRows(from: string, to: string, state?: SQL) {
+export async function recentTrackerRows(from: string, to: string, state?: SQL): Promise<DayRow[]> {
   const start = istDayStart(from), end = istDayEnd(to);
   const inApp = sql`exists (select 1 from calls c where c.lead_id = "leads"."id" and c.called_at >= ${start} and c.called_at < ${end})`;
   const onSheet = and(gte(leads.sheetCalledOn, from), lte(leads.sheetCalledOn, to));
   const added = and(gte(leads.createdAt, start), sql`${leads.createdAt} < ${end}`);
-  const [{ list, extra }, callDays, bookedIds] = await Promise.all([
+  const [{ list, extra }, dayCalls, bookings] = await Promise.all([
     readLeads(and(state, or(inApp, onSheet, added))),
-    // The latest app call in the window, per lead.
-    db.execute<{ lead_id: number; at: Date }>(sql`select lead_id, max(called_at) as at from calls
-      where called_at >= ${start} and called_at < ${end} group by lead_id`),
-    db.execute<{ lead_id: number }>(sql`select distinct lead_id from appointments where created_at >= ${start} and created_at < ${end}`),
+    // The latest app call of each lead on each day.
+    db.execute<{ lead_id: number; day: string; tc: string | null; remarks: string | null }>(sql`
+      select distinct on (c.lead_id, 2) c.lead_id, (c.called_at at time zone 'Asia/Kolkata')::date::text as day, u.name as tc, c.remarks
+      from calls c left join users u on u.id = c.user_id
+      where c.called_at >= ${start} and c.called_at < ${end} order by c.lead_id, 2, c.called_at desc`),
+    db.execute<{ lead_id: number; day: string }>(sql`
+      select distinct lead_id, (created_at at time zone 'Asia/Kolkata')::date::text as day from appointments
+      where created_at >= ${start} and created_at < ${end}`),
   ]);
-  const called = new Map(callDays.rows.map((r) => [r.lead_id, istDate(new Date(r.at))]));
-  const booked = new Set(bookedIds.rows.map((r) => r.lead_id));
-  return list
-    .map((l) => {
-      const createdDay = istDate(l.createdAt);
-      const isNew = createdDay >= from && createdDay <= to;
-      const sheetDay = l.sheetCalledOn && l.sheetCalledOn >= from && l.sheetCalledOn <= to ? l.sheetCalledOn : "";
-      const callDay = [called.get(l.id) ?? "", sheetDay].sort().at(-1)!;
-      const tags: Activity[] = [...(isNew ? ["new" as const] : []), ...(callDay ? ["called" as const] : []), ...(booked.has(l.id) ? ["booked" as const] : [])];
-      // The day it shows under: its latest activity in the window.
-      const day = [callDay, isNew ? createdDay : ""].sort().at(-1)!;
-      return { id: l.id, day, tags, state: l.state, cells: mahaRow(l, extra.get(l.id) ?? {}) };
-    })
-    .filter((r) => r.day)
-    .sort((a, b) => b.day.localeCompare(a.day) || String(a.cells[14]).localeCompare(String(b.cells[14])) || b.id - a.id);
+  type Call = { tc: string | null; remarks: string | null };
+  const callsOf = new Map<number, Map<string, Call>>();
+  for (const c of dayCalls.rows) (callsOf.get(c.lead_id) ?? callsOf.set(c.lead_id, new Map()).get(c.lead_id)!).set(c.day, c);
+  const bookedOf = new Map<number, Set<string>>();
+  for (const b of bookings.rows) (bookedOf.get(b.lead_id) ?? bookedOf.set(b.lead_id, new Set()).get(b.lead_id)!).add(b.day);
+
+  const rows: DayRow[] = [];
+  for (const l of list) {
+    const base = mahaRow(l, extra.get(l.id) ?? {});
+    const app = callsOf.get(l.id);
+    const booked = bookedOf.get(l.id);
+    const createdDay = istDate(l.createdAt);
+    const sheetDay = l.sheetCalledOn && l.sheetCalledOn >= from && l.sheetCalledOn <= to ? l.sheetCalledOn : null;
+    const days = new Set([...(app?.keys() ?? []), ...(booked ?? [])]);
+    if (sheetDay) days.add(sheetDay);
+    if (createdDay >= from && createdDay <= to) days.add(createdDay);
+    for (const day of days) {
+      const call = app?.get(day);
+      const called = !!call || day === sheetDay;
+      const cells = [...base];
+      if (called) {
+        cells[13] = dmy(day);
+        cells[14] = (call ? call.tc : l.sheetCaller) ?? base[14];
+        if (call) cells[21] = call.remarks?.trim() ?? "";
+      }
+      const tags: Activity[] = [
+        ...(day === createdDay ? ["new" as const] : []),
+        ...(called ? ["called" as const] : []),
+        ...(booked?.has(day) ? ["booked" as const] : []),
+      ];
+      rows.push({ id: l.id, day, tags, state: l.state, tc: String(cells[14] || "—"), cells });
+    }
+  }
+  return rows.sort((a, b) => b.day.localeCompare(a.day) || a.tc.localeCompare(b.tc) || b.id - a.id);
 }

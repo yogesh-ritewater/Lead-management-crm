@@ -29,12 +29,12 @@ const pick = (c: (string | number)[]) => [
 
 export async function loadRecentLeads(sp: RecentSearch & { page?: string }) {
   const me = await requireUser("manager", "admin");
-  const { from, to, all, tcs, dayList, day, tc, kind, okDay, okTc, okKind, shown } = await recentLeads(sp);
+  const { from, to, total, tcs, dayList, day, tc, kind, pick: leadsOf, shown } = await recentLeads(sp);
   // Each row of buttons counts with the other filters applied.
-  const days = dayList.map((d) => ({ day: d, count: all.filter((r) => r.day === d && okTc(r) && okKind(r, kind)).length }));
-  const allDays = all.filter((r) => okTc(r) && okKind(r, kind)).length;
-  const kinds = (["new", "called", "booked"] as const).map((k) => ({ kind: k, count: all.filter((r) => okDay(r) && okTc(r) && okKind(r, k)).length }));
-  const allKinds = all.filter((r) => okDay(r) && okTc(r)).length;
+  const days = dayList.map((d) => ({ day: d, count: leadsOf(d, kind).length }));
+  const allDays = leadsOf(null, kind).length;
+  const kinds = (["new", "called", "booked"] as const).map((k) => ({ kind: k, count: leadsOf(day, k).length }));
+  const allKinds = leadsOf(day, null).length;
   const pages = Math.max(1, Math.ceil(shown.length / PAGE));
   const page = Math.min(pages, Math.max(1, Number(sp.page) || 1));
   return {
@@ -43,7 +43,7 @@ export async function loadRecentLeads(sp: RecentSearch & { page?: string }) {
     head: HEAD,
     from,
     to,
-    total: all.length,
+    total,
     days,
     allDays,
     kinds,
