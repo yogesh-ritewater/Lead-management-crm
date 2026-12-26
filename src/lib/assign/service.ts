@@ -1,6 +1,6 @@
 // Daily assignment (spec v2 §4.2 and §4.8): the "Assign today" numbers, the assignment itself,
 // leave, take-back and sharing callbacks. All reads and writes for one IST day.
-import { and, asc, desc, eq, gte, inArray, isNotNull, isNull, lt, lte, or, sql, type SQL } from "drizzle-orm";
+import { and, asc, desc, eq, gt, gte, inArray, isNotNull, isNull, lt, lte, or, sql, type SQL } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import { appointments, callerPresence, dailyStats, db, districts, leadEvents, leads, states, telecallerDistricts, users } from "@/db";
 import { addWorkDays, istDate, istDayEnd, istDayStart } from "@/lib/day";
@@ -77,7 +77,7 @@ export async function getPlan(day: string): Promise<{ rows: PlanRow[]; unassigne
     .select({ owner: leads.ownerId, n: sql<number>`count(*)`.mapWith(Number) })
     .from(appointments)
     .innerJoin(leads, eq(leads.id, appointments.leadId))
-    .where(and(inArray(leads.ownerId, ids), await inState(), eq(appointments.apptDate, tomorrow), inArray(appointments.status, ["booked", "rescheduled", "exported"]), isNull(appointments.confirmedAt)))
+    .where(and(inArray(leads.ownerId, ids), await inState(), gt(appointments.apptDate, day), lte(appointments.apptDate, tomorrow), inArray(appointments.status, ["booked", "rescheduled", "exported"]), isNull(appointments.confirmedAt)))
     .groupBy(leads.ownerId);
 
   // App calls plus the call recorded in the Google Sheet (one per lead, counted on its "Called on" day).

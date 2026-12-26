@@ -3,7 +3,7 @@ import { useEffect } from "react";
 import { BackLink, LeadPager, listContext } from "@/components/back-link";
 import { Alert, n } from "@/components/ui";
 import { readLeadSource } from "@/lib/import/normalize";
-import { addWorkDays, formatDay, istDate } from "@/lib/day";
+import { addWorkDays, formatDay, istDate, nextDay } from "@/lib/day";
 import { CallForm, FixNumber, ManagerTools } from "./call-form";
 import { Presence } from "./presence";
 import { FactsCard } from "./details-form";
@@ -207,6 +207,7 @@ function Body({ id, searchParams }: { id: string; searchParams: SP }) {
               segment={L.segment ?? ""}
               lists={d.lists}
               today={today}
+              firstApptDate={nextDay(today)}
               defaultDates={{ 1: addWorkDays(today, 1), 2: addWorkDays(today, 2) }}
               prefill={prefill}
             />

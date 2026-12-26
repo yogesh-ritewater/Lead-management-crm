@@ -1,6 +1,6 @@
 // The telecaller's daily queue (spec v2 §4.3): today's calls in order, plus today's outcome tabs.
 import { inState } from "@/lib/state";
-import { and, asc, desc, eq, gte, inArray, isNotNull, isNull, lt, or, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gt, gte, inArray, isNotNull, isNull, lt, lte, or, sql } from "drizzle-orm";
 import { sourceText } from "@/lib/lead-source";
 import { appointments, calls, dailyStats, db, districts, leads, users } from "@/db";
 import { addWorkDays, istDayEnd, istDayStart } from "@/lib/day";
@@ -92,7 +92,7 @@ const cols = {
 export async function getQueue(userId: number, day: string) {
   const start = istDayStart(day);
   const end = istDayEnd(day);
-  const tomorrow = addWorkDays(day, 1);
+  const tomorrow = addWorkDays(day, 1); // the next working day; on Saturday the visits to confirm are Sunday's and Monday's
   // A lead without a number, or a repeated sheet row, waits on the Dashboard's "Sheet leads to sort out".
   // Her leads in the chosen state. The day's call count and target stay across all states: they are hers.
   const st = await inState();
@@ -114,7 +114,7 @@ export async function getQueue(userId: number, day: string) {
       .from(appointments)
       .innerJoin(leads, eq(leads.id, appointments.leadId))
       .leftJoin(districts, eq(districts.id, leads.districtId))
-      .where(and(mine, eq(appointments.apptDate, tomorrow), inArray(appointments.status, ["booked", "rescheduled", "exported"]), isNull(appointments.confirmedAt), notTouchedToday)),
+      .where(and(mine, gt(appointments.apptDate, day), lte(appointments.apptDate, tomorrow), inArray(appointments.status, ["booked", "rescheduled", "exported"]), isNull(appointments.confirmedAt), notTouchedToday)),
     // New assigned leads: given to her today and not called yet (in the app or the sheet), newest lead date first.
     // Called ones are in "Today's made calls"; older never-called leads stay in All my leads.
     base()

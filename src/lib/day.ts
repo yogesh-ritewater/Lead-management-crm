@@ -32,6 +32,9 @@ export function addWorkDays(day: string, n: number): string {
   return new Date(d).toISOString().slice(0, 10);
 }
 
+/** The next calendar day, Sunday included (appointments can be on any day). */
+export const nextDay = (day: string) => new Date(Date.parse(`${day}T00:00:00Z`) + DAY_MS).toISOString().slice(0, 10);
+
 /** "05 Dec 2026 (Saturday)" */
 export function formatDay(day: string, withWeekday = false): string {
   const d = new Date(`${day}T00:00:00Z`);
