@@ -16,6 +16,9 @@ function readAccess(v: string): { role: Role; canAssign: boolean } {
   return { role: v as Role, canAssign: true };
 }
 
+/** When the user was last in the CRM: the last page report, or a telecaller's last saved call. null = never seen. */
+const lastActive = sql`greatest(${callerPresence.seenAt}, (select max(c.called_at) from calls c where c.user_id = "users"."id"))`;
+
 export async function listUsers() {
   return db
     .select({
@@ -27,11 +30,14 @@ export async function listUsers() {
       phone: users.phone,
       isActive: users.isActive,
       dailyTarget: users.dailyTarget,
+      lastActiveAt: sql<string | null>`to_char(${lastActive} at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"')`,
+      idleSec: sql<number | null>`extract(epoch from now() - ${lastActive})::int`, // by the server's clock
       canLogIn: sql<boolean>`${users.passwordHash} is not null`,
       openLeads: sql<number>`(select count(*) from leads l where l.owner_id = "users"."id"
         and l.status in ('New', 'In progress', 'Callback scheduled', 'Appointment booked'))`.mapWith(Number),
     })
     .from(users)
+    .leftJoin(callerPresence, eq(callerPresence.userId, users.id))
     .orderBy(asc(users.role), asc(users.name));
 }
 

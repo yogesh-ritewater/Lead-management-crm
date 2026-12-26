@@ -1,5 +1,6 @@
 import { useServerData } from "@/router";
 import { PageTitle, n, tableWrap, tbodyCls, td, th, theadCls } from "@/components/ui";
+import { ago, sameDay, when } from "@/pages/assign/assign-table";
 import { AddUserButton, UserControls } from "../forms";
 import { loadUsersPage } from "./data";
 
@@ -17,6 +18,19 @@ export default function UsersPage() {
 }
 
 const ROLE = { admin: "Admin", manager: "Calling Manager", telecaller: "Telecaller" } as const;
+
+/** Green dot: in the CRM now (its page reports every 30 seconds). Grey dot: when it was last open. */
+function LastActive({ at, idleSec }: { at: string | null; idleSec: number | null }) {
+  const online = idleSec != null && idleSec < 90;
+  const now = at ? Date.parse(at) + (idleSec ?? 0) * 1000 : 0;
+  const text = !at ? "Not seen yet" : online ? "Active now" : sameDay(Date.parse(at), now) ? `${ago(now - Date.parse(at))} ago` : when(Date.parse(at), now);
+  return (
+    <span className="inline-flex items-center gap-1.5" title={at ? `Last active: ${when(Date.parse(at), now)}` : "Has not opened the CRM since this was added"}>
+      <span className={`h-2 w-2 shrink-0 rounded-full ${online ? "bg-green-600" : "bg-zinc-300"}`} aria-hidden />
+      <span className={`text-xs ${online ? "text-green-700" : "text-zinc-600"}`}>{text}</span>
+    </span>
+  );
+}
 
 function Body() {
   const { meId, list } = useServerData(loadUsersPage);
@@ -48,7 +62,7 @@ function Body() {
                 <td className={td}>{u.role === "manager" && !u.canAssign ? "Calling Manager (VO)" : ROLE[u.role]}</td>
                 <td className={td}>{u.phone ?? "—"}</td>
                 <td className={td}>
-                  {!u.isActive ? "Switched off" : u.canLogIn ? "Active" : "No password yet"}
+                  {!u.isActive ? "Switched off" : u.canLogIn ? <LastActive at={u.lastActiveAt} idleSec={u.idleSec} /> : "No password yet"}
                   {/* A switched-off telecaller still holding unfinished leads: they need another owner. */}
                   {!u.isActive && u.openLeads > 0 && (
                     <div className="max-w-32 whitespace-normal text-xs text-red-600">Reassign her {n(u.openLeads)} open leads</div>

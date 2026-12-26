@@ -73,7 +73,7 @@ export function AppHeader() {
   return (
     <header className="border-b border-navy bg-navy text-sm text-white shadow-md">
       <PageMemory />
-      {me.role === "telecaller" && <ActivePing />}
+      <ActivePing leadPagesReport={me.role === "telecaller"} />
       {/* Phones: two rows (logo and buttons, then the menu links, swipeable). Only max-md: classes, so desktop is unchanged. */}
       <div className="mx-auto flex max-w-7xl items-center justify-between gap-4 px-6 py-3 max-md:flex-wrap max-md:gap-x-2 max-md:gap-y-1 max-md:px-3 max-md:py-2">
         <Link href={links[0].href} className="flex shrink-0 items-center gap-1.5 font-semibold md:hidden">

@@ -475,7 +475,7 @@ export async function notePresence(userId: number, leadId: number) {
 
 /** She left the lead page: no lead open, unless she has already opened another one. */
 /**
- * She has the CRM open on a page that is not a lead (My queue, All my leads): active, but not on a call.
+ * This user has the CRM open (a telecaller: on a page that is not a lead, so active but not on a call).
  * Leaving a lead already clears it; this keeps "last seen" fresh while she is between leads.
  */
 export async function noteActive(userId: number) {

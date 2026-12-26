@@ -103,9 +103,8 @@ export async function pingLeave(leadId: number) {
   await clearPresence(me.id, leadId);
 }
 
-/** Her My queue / All my leads page reports that she is in the CRM, between leads. Telecallers only. */
+/** Any signed-in page reports that its user is in the CRM (a telecaller: between leads). */
 export async function pingActive() {
   const me = await requireUser();
-  if (me.role !== "telecaller") return;
   await noteActive(me.id);
 }
