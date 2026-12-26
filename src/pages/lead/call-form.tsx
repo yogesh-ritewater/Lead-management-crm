@@ -15,7 +15,7 @@ export function CallForm(props: {
   address: string;
   segment: string;
   lists: Record<string, string[]>;
-  firstApptDate: string; // earliest appointment day: tomorrow, Sunday included
+  firstApptDate: string; // earliest and suggested appointment day: tomorrow, Sunday included
   defaultDates: Record<number, string>; // working days ahead → date
   today: string;
   /** The result already written for this lead (in the Google Sheet), filled in so it only needs saving. */
@@ -104,7 +104,7 @@ export function CallForm(props: {
         <div className="grid grid-cols-2 gap-3">
           <label className="text-sm">
             Appointment date *
-            <input name="apptDate" type="date" required min={props.firstApptDate} defaultValue={props.defaultDates[1]} className={input} />
+            <input name="apptDate" type="date" required min={props.firstApptDate} defaultValue={props.firstApptDate} className={input} />
           </label>
           <label className="text-sm">
             Time slot *
