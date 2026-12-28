@@ -1,5 +1,5 @@
 // Navigation helpers the screens use (Link, useRouter, usePathname…), on React Router, and useServerData for page data.
-import { useSuspenseQuery } from "@tanstack/react-query";
+import { hashKey, useSuspenseQuery } from "@tanstack/react-query";
 import { type ComponentProps, startTransition } from "react";
 import {
   Link as RRLink,
@@ -9,6 +9,7 @@ import {
   useSearchParams as useRRSearchParams,
 } from "react-router";
 import { queryClient } from "./client";
+import { loadedAt } from "./loaded-at";
 import { quietly } from "./rpc";
 
 export { NotFoundError } from "./rpc";
@@ -43,7 +44,8 @@ export function useSearchObject<T extends Record<string, string | undefined>>():
 
 /**
  * Loads a page's data from its server loader and suspends until it arrives (the <Suspense> fallback shows meanwhile).
- * Kept for 60 s, fetched again after any save, and refreshed every 10 s while the page is open.
+ * Kept for 60 s, fetched again after any save, and kept up to date while the page is open:
+ * every 10 s the app checks whether anything changed and loads it again if so (./live.ts).
  */
 export function useServerData<A extends unknown[], R>(load: (...args: A) => Promise<R>, ...args: A): R {
   return useSuspenseQuery(serverQuery(load, args)).data as R;
@@ -55,8 +57,8 @@ export function prefetchServerData<A extends unknown[], R>(load: (...args: A) =>
   void queryClient.prefetchQuery({ ...q, queryFn: () => quietly(q.queryFn) });
 }
 
-/** How often an open page fetches its data again by itself (only while the browser tab is in front). */
-export const LIVE_REFRESH_MS = 10_000;
+/** Pages showing who is active right now, which the check for changes leaves out: loaded again every 10 s. */
+const ALWAYS_REFRESH = /#loadUsersPage$/;
 
 function serverQuery<A extends unknown[], R>(load: (...args: A) => Promise<R>, args: A) {
   const id = (load as unknown as { $$id?: string }).$$id ?? load.name;
@@ -66,9 +68,14 @@ function serverQuery<A extends unknown[], R>(load: (...args: A) => Promise<R>, a
     // A refresh of data already on screen runs quietly (no loading bar); the page keeps showing until it arrives,
     // and unchanged data leaves the screen as it is.
     queryFn: async () => {
-      const run = async () => ((await load(...args)) ?? null) as R;
+      const askedAt = Date.now();
+      const run = async () => {
+        const data = ((await load(...args)) ?? null) as R;
+        loadedAt.set(hashKey(queryKey), askedAt);
+        return data;
+      };
       return queryClient.getQueryData(queryKey) === undefined ? run() : quietly(run);
     },
-    refetchInterval: LIVE_REFRESH_MS,
+    refetchInterval: ALWAYS_REFRESH.test(id) ? 10_000 : (false as const),
   };
 }
