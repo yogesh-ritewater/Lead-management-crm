@@ -339,34 +339,40 @@ export const TRACKER_HEAD = MAHA_HEAD.slice(0, 23);
 /** What happened to a lead in the window: added to the CRM, called, appointment booked. */
 export type Activity = "new" | "called" | "booked";
 
-/** One lead on one day. tc = who called it that day (no call that day: the lead's telecaller). */
-export type DayRow = { id: number; day: string; tags: Activity[]; state: string; tc: string; cells: (string | number)[] };
+/** One call: when (IST "HH:MM", "" from the sheet), its result, and which of the lead's calls that day it is. */
+export type DayCall = { time: string; outcome: string; reason: string; nth: number; of: number };
+/** One call, or a lead added / booked on a day without a call. tc = who called (no call: the lead's telecaller). */
+export type DayRow = { id: number; day: string; tags: Activity[]; state: string; tc: string; call: DayCall | null; cells: (string | number)[] };
 
 /**
- * Every lead with activity between `from` and `to` (YYYY-MM-DD, IST), in the RS Maha Leads layout, latest first:
- * added to the CRM, called (in the app, or the sheet's "Date of Calling"), or an appointment booked.
- * One row per lead AND day: a lead called on two days is in both, so a new call never takes it off an earlier day.
- * A called row keeps that day's call date, telecaller and remark; the other columns are the lead as it is now.
+ * Everything that happened between `from` and `to` (YYYY-MM-DD, IST), in the RS Maha Leads layout, latest first:
+ * leads added to the CRM, calls (in the app, or the sheet's "Date of Calling"), appointments booked.
+ * One row per CALL, as the Dashboard counts them: a lead called twice in a day has two rows, and a new call never
+ * takes it off an earlier day. A day without a call has one row. A call's row keeps its own date, telecaller and
+ * remark; the other columns are the lead as it is now. "New" and "booked" are on one row a day, so they count once.
  */
 export async function recentTrackerRows(from: string, to: string, state?: SQL): Promise<DayRow[]> {
   const start = istDayStart(from), end = istDayEnd(to);
   const inApp = sql`exists (select 1 from calls c where c.lead_id = "leads"."id" and c.called_at >= ${start} and c.called_at < ${end})`;
   const onSheet = and(gte(leads.sheetCalledOn, from), lte(leads.sheetCalledOn, to));
   const added = and(gte(leads.createdAt, start), sql`${leads.createdAt} < ${end}`);
+  type Call = { lead_id: number; day: string; time: string; tc: string | null; outcome: string; reason: string | null; remarks: string | null };
   const [{ list, extra }, dayCalls, bookings] = await Promise.all([
     readLeads(and(state, or(inApp, onSheet, added))),
-    // The latest app call of each lead on each day.
-    db.execute<{ lead_id: number; day: string; tc: string | null; remarks: string | null }>(sql`
-      select distinct on (c.lead_id, 2) c.lead_id, (c.called_at at time zone 'Asia/Kolkata')::date::text as day, u.name as tc, c.remarks
+    db.execute<Call>(sql`
+      select c.lead_id, (c.called_at at time zone 'Asia/Kolkata')::date::text as day, to_char(c.called_at at time zone 'Asia/Kolkata', 'HH24:MI') as time,
+        u.name as tc, c.outcome::text as outcome, c.reason, c.remarks
       from calls c left join users u on u.id = c.user_id
-      where c.called_at >= ${start} and c.called_at < ${end} order by c.lead_id, 2, c.called_at desc`),
+      where c.called_at >= ${start} and c.called_at < ${end} order by c.lead_id, c.called_at, c.id`),
     db.execute<{ lead_id: number; day: string }>(sql`
       select distinct lead_id, (created_at at time zone 'Asia/Kolkata')::date::text as day from appointments
       where created_at >= ${start} and created_at < ${end}`),
   ]);
-  type Call = { tc: string | null; remarks: string | null };
-  const callsOf = new Map<number, Map<string, Call>>();
-  for (const c of dayCalls.rows) (callsOf.get(c.lead_id) ?? callsOf.set(c.lead_id, new Map()).get(c.lead_id)!).set(c.day, c);
+  const callsOf = new Map<number, Map<string, Call[]>>();
+  for (const c of dayCalls.rows) {
+    const byDay = callsOf.get(c.lead_id) ?? callsOf.set(c.lead_id, new Map()).get(c.lead_id)!;
+    (byDay.get(c.day) ?? byDay.set(c.day, []).get(c.day)!).push(c);
+  }
   const bookedOf = new Map<number, Set<string>>();
   for (const b of bookings.rows) (bookedOf.get(b.lead_id) ?? bookedOf.set(b.lead_id, new Set()).get(b.lead_id)!).add(b.day);
 
@@ -381,21 +387,43 @@ export async function recentTrackerRows(from: string, to: string, state?: SQL): 
     if (sheetDay) days.add(sheetDay);
     if (createdDay >= from && createdDay <= to) days.add(createdDay);
     for (const day of days) {
-      const call = app?.get(day);
-      const called = !!call || day === sheetDay;
-      const cells = [...base];
-      if (called) {
-        cells[13] = dmy(day);
-        cells[14] = (call ? call.tc : l.sheetCaller) ?? base[14];
-        if (call) cells[21] = call.remarks?.trim() ?? "";
+      const list = app?.get(day) ?? [];
+      const add = (call: DayCall | null, tags: Activity[], cells: (string | number)[]) =>
+        rows.push({ id: l.id, day, tags, state: l.state, tc: String(cells[14] || "—"), call, cells });
+      const isNew: Activity[] = day === createdDay ? ["new"] : [];
+      const isBooked: Activity[] = booked?.has(day) ? ["booked"] : [];
+      if (!list.length) {
+        const cells = [...base];
+        const onSheetDay = day === sheetDay;
+        if (onSheetDay) {
+          cells[13] = dmy(day);
+          cells[14] = l.sheetCaller ?? base[14];
+        }
+        add(onSheetDay ? { time: "", outcome: "", reason: "", nth: 1, of: 1 } : null, [...isNew, ...(onSheetDay ? ["called" as const] : []), ...isBooked], cells);
+        continue;
       }
-      const tags: Activity[] = [
-        ...(day === createdDay ? ["new" as const] : []),
-        ...(called ? ["called" as const] : []),
-        ...(booked?.has(day) ? ["booked" as const] : []),
-      ];
-      rows.push({ id: l.id, day, tags, state: l.state, tc: String(cells[14] || "—"), cells });
+      // Booked goes on the call that booked it, new on the day's last call.
+      const last = list.length - 1;
+      const bookedAt = list.findLastIndex((c) => c.outcome === "Appointment booked" || c.outcome === "Rescheduled");
+      list.forEach((c, i) => {
+        const cells = [...base];
+        cells[13] = dmy(day);
+        cells[14] = c.tc ?? base[14];
+        cells[21] = c.remarks?.trim() ?? "";
+        add(
+          { time: c.time, outcome: c.outcome, reason: c.reason?.trim() ?? "", nth: i + 1, of: list.length },
+          [...(i === last ? isNew : []), "called", ...(i === (bookedAt < 0 ? last : bookedAt) ? isBooked : [])],
+          cells,
+        );
+      });
     }
   }
-  return rows.sort((a, b) => b.day.localeCompare(a.day) || a.tc.localeCompare(b.tc) || b.id - a.id);
+  return rows.sort((a, b) => b.day.localeCompare(a.day) || a.tc.localeCompare(b.tc) || b.id - a.id || (b.call?.nth ?? 0) - (a.call?.nth ?? 0));
+}
+
+/** "Called twice (1st call)"; "" for a lead called once that day. */
+export function repeatCall(c: DayCall | null): string {
+  if (!c || c.of < 2) return "";
+  const nth = c.nth === 1 ? "1st" : c.nth === 2 ? "2nd" : c.nth === 3 ? "3rd" : `${c.nth}th`;
+  return `Called ${c.of === 2 ? "twice" : `${c.of} times`} (${nth} call)`;
 }

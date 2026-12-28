@@ -58,10 +58,10 @@ function Body({ searchParams }: { searchParams: SP }) {
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-end justify-between gap-3">
-        <PageTitle title="Leads" sub={`Last 5 days: every lead added, called or booked · ${n(d.total)} leads, as in the RC Lead Tracker sheet`} />
+        <PageTitle title="Leads" sub={`Last 5 days: every lead added, called or booked · ${d.total}, as in the RC Lead Tracker sheet`} />
         <div className="flex flex-wrap gap-2">
           {d.canExport && (
-            <a href={`/api/leads/recent/export${qs({}).slice("/leads".length)}`} download className="btn-ghost" title="Every lead in this selection, all pages">
+            <a href={`/api/leads/recent/export${qs({}).slice("/leads".length)}`} download className="btn-ghost" title="Every call in this selection, all pages: a lead called twice is there twice">
               ⬇ Download Excel ({n(d.count)})
             </a>
           )}
@@ -107,9 +107,9 @@ function Body({ searchParams }: { searchParams: SP }) {
         </form>
       </div>
 
-      {/* Day-wise: a lead counts on every day it was added, called or booked, so a recall leaves earlier days as they were. */}
+      {/* Day-wise: a lead counts on every day it was added, called or booked, so a recall leaves earlier days as they were. Every call counts, as on the Dashboard. */}
       <div className="tabs">
-        <Link href={qs({ day: null, page: null })} title="Each lead once. A lead called on two days is counted on both days." className={`tab ${!d.day ? "tab-on" : ""}`}>
+        <Link href={qs({ day: null, page: null })} title="Every call: a lead called twice is counted twice." className={`tab ${!d.day ? "tab-on" : ""}`}>
           All 5 days <TabCount n={d.allDays} on={!d.day} />
         </Link>
         {d.days.map((x) => (
@@ -140,12 +140,22 @@ function Body({ searchParams }: { searchParams: SP }) {
               </tr>
             )}
             {d.rows.map((r) => (
-              <tr key={r.id} className="hover:bg-blue-50/40">
+              <tr key={`${r.id}-${r.day}-${r.call?.nth ?? 0}`} className="hover:bg-blue-50/40">
                 <td className={cell}>
                   {/* One badge: the furthest it got (Booked › Called › New); hover lists everything. */}
                   {(() => {
                     const top = (["booked", "called", "new"] as const).find((k) => r.tags.includes(k));
-                    return top ? <Badge kind={top} short title={r.tags.map((t) => BADGE[t].label).join(" + ")} /> : null;
+                    const call = r.call?.outcome ? `${r.repeat || "Called"} at ${r.call.time}: ${r.call.outcome}` : "";
+                    return (
+                      <span className="inline-flex items-center gap-1">
+                        {top && !(r.repeat && top === "called") && <Badge kind={top} short title={[r.tags.map((t) => BADGE[t].label).join(" + "), call].filter(Boolean).join(" · ")} />}
+                        {r.repeat && (
+                          <span title={call} className="inline-block whitespace-nowrap rounded-full bg-orange-600 px-1.5 text-[11px] font-medium text-white">
+                            {r.call!.of === 2 ? "Called twice" : `Called ${r.call!.of} times`} · {["1st", "2nd", "3rd"][r.call!.nth - 1] ?? `${r.call!.nth}th`}
+                          </span>
+                        )}
+                      </span>
+                    );
                   })()}
                 </td>
                 {r.cells.map((c, i) => {
@@ -173,7 +183,7 @@ function Body({ searchParams }: { searchParams: SP }) {
       {d.pages > 1 && (
         <div className="flex items-center justify-between text-sm text-zinc-600">
           <span>
-            Page {d.page} of {d.pages} · {n(d.count)} leads
+            Page {d.page} of {d.pages} · {d.shownText}
           </span>
           <span className="flex gap-2">
             {d.page > 1 && (

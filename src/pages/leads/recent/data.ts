@@ -1,7 +1,8 @@
 "use server";
 
 import { requireUser } from "@/lib/dal";
-import { recentLeads, type RecentSearch } from "./filter";
+import { repeatCall } from "@/lib/sheet-export/service";
+import { countText, recentLeads, type RecentSearch } from "./filter";
 
 const PAGE = 100;
 
@@ -29,7 +30,7 @@ const pick = (c: (string | number)[]) => [
 
 export async function loadRecentLeads(sp: RecentSearch & { page?: string }) {
   const me = await requireUser("manager", "admin");
-  const { from, to, total, tcs, dayList, day, tc, kind, pick: leadsOf, shown } = await recentLeads(sp);
+  const { from, to, all, tcs, dayList, day, tc, kind, pick: leadsOf, shown } = await recentLeads(sp);
   // Each row of buttons counts with the other filters applied.
   const days = dayList.map((d) => ({ day: d, count: leadsOf(d, kind).length }));
   const allDays = leadsOf(null, kind).length;
@@ -43,7 +44,7 @@ export async function loadRecentLeads(sp: RecentSearch & { page?: string }) {
     head: HEAD,
     from,
     to,
-    total,
+    total: countText(all),
     days,
     allDays,
     kinds,
@@ -53,8 +54,9 @@ export async function loadRecentLeads(sp: RecentSearch & { page?: string }) {
     day,
     tc,
     count: shown.length,
+    shownText: countText(shown),
     page,
     pages,
-    rows: shown.slice((page - 1) * PAGE, page * PAGE).map((r) => ({ id: r.id, day: r.day, tags: r.tags, cells: pick(r.cells) })),
+    rows: shown.slice((page - 1) * PAGE, page * PAGE).map((r) => ({ id: r.id, day: r.day, tags: r.tags, call: r.call, repeat: repeatCall(r.call), cells: pick(r.cells) })),
   };
 }

@@ -1,9 +1,11 @@
-// Leads page → Download Excel (admin only): the last 5 days' leads as filtered on screen, all pages, as .xlsx.
+// Leads page → Download Excel (admin only): the last 5 days as filtered on screen, all pages, as .xlsx.
+// One row per call: a lead called twice in a day has two rows, marked in "Repeat call".
 import ExcelJS from "exceljs";
 import { requireUser } from "@/lib/dal";
 import { formatDay, istDate } from "@/lib/day";
 import { allStates } from "@/lib/state";
-import { recentLeads, type RecentSearch } from "@/pages/leads/recent/filter";
+import { repeatCall } from "@/lib/sheet-export/service";
+import { countText, recentLeads, type RecentSearch } from "@/pages/leads/recent/filter";
 
 const NAVY = "FF0B2545";
 const LABEL = { new: "New added", called: "Called", booked: "Appointment booked" } as const;
@@ -41,6 +43,10 @@ export async function recentLeadsExport(req: Request) {
     { header: "Source", width: 16 },
     { header: "Stage", width: 24 },
     { header: "Called on", width: 14, style: date },
+    { header: "Call time", width: 12, style: { numFmt: "h:mm AM/PM", alignment: { horizontal: "left" } } },
+    { header: "Call result", width: 26 },
+    { header: "Reason", width: 24 },
+    { header: "Repeat call", width: 24 },
     { header: "Appointment date", width: 18, style: date },
     { header: "Visit time", width: 14 },
     { header: "Remarks", width: 44 },
@@ -53,7 +59,7 @@ export async function recentLeadsExport(req: Request) {
     kind ? LABEL[kind] : "Everything",
     day ? formatDay(day) : `${formatDay(from)} to ${formatDay(to)}`,
     tc ? (tc === "—" ? "No telecaller" : tc) : "All telecallers",
-    `${shown.length.toLocaleString("en-IN")} leads`,
+    countText(shown),
   ];
   ws.getCell(2, 1).value = filters.join(" · ");
   ws.getCell(2, 1).font = { size: 10, color: { argb: "FF5B6573" } };
@@ -69,7 +75,7 @@ export async function recentLeadsExport(req: Request) {
   head.height = 22;
 
   // c = the lead's RC Lead Tracker row (A–W), see pick() in src/pages/leads/recent/data.ts.
-  for (const { day: d, tags, state, cells: c } of shown)
+  for (const { day: d, tags, state, call, cells: c } of shown)
     ws.addRow([
       tags.map((t) => LABEL[t]).join(" + "),
       new Date(`${d}T00:00:00Z`),
@@ -82,6 +88,10 @@ export async function recentLeadsExport(req: Request) {
       c[2],
       c[15],
       toDate(c[13]),
+      call?.time ? (Number(call.time.slice(0, 2)) * 60 + Number(call.time.slice(3))) / 1440 : "", // Excel time of day
+      call?.outcome ?? "",
+      call?.reason ?? "",
+      repeatCall(call),
       toDate(c[17] || c[18]),
       c[19],
       c[21],

@@ -1,10 +1,9 @@
-// Leads page: the leads of the last 5 days that match the buttons on screen. Used by the page and by Download Excel.
+// Leads page: the calls and new leads of the last 5 days that match the buttons on screen. Used by the page and by Download Excel.
 import { istDate } from "@/lib/day";
 import { recentTrackerRows, type Activity, type DayRow } from "@/lib/sheet-export/service";
 import { inState } from "@/lib/state";
 
 const DAYS = 5;
-const ORDER: Activity[] = ["new", "called", "booked"];
 
 export type RecentSearch = { day?: string; tc?: string; kind?: string };
 
@@ -25,19 +24,16 @@ export async function recentLeads(sp: RecentSearch) {
   const tc = sp.tc && tcs.includes(sp.tc) ? sp.tc : null;
   const kind = (["new", "called", "booked"] as const).find((k) => k === sp.kind) ?? null;
 
-  /**
-   * The leads that match, latest first. One day: as they were on that day. All 5 days: each lead once, on its latest
-   * matching day, with everything that happened to it in its badge.
-   */
-  const pick = (d: string | null, k: Activity | null): DayRow[] => {
-    const hit = all.filter((r) => (!d || r.day === d) && (!tc || r.tc === tc) && (!k || r.tags.includes(k)));
-    if (d) return hit;
-    const once = new Map<number, DayRow>();
-    for (const r of hit) {
-      const seen = once.get(r.id);
-      once.set(r.id, seen ? { ...seen, tags: ORDER.filter((t) => seen.tags.includes(t) || r.tags.includes(t)) } : r);
-    }
-    return [...once.values()];
-  };
-  return { from, to, total: new Set(all.map((r) => r.id)).size, tcs, dayList, day, tc, kind, pick, shown: pick(day, kind) };
+  /** The rows (calls) that match, latest first; the 5 days together are the sum of the days. */
+  const pick = (d: string | null, k: Activity | null): DayRow[] =>
+    all.filter((r) => (!d || r.day === d) && (!tc || r.tc === tc) && (!k || r.tags.includes(k)));
+  return { from, to, all, tcs, dayList, day, tc, kind, pick, shown: pick(day, kind) };
+}
+
+/** "804 calls · 794 leads": what a list of rows holds. */
+export function countText(rows: DayRow[]): string {
+  const f = (v: number, one: string) => `${v.toLocaleString("en-IN")} ${one}${v === 1 ? "" : "s"}`;
+  const calls = rows.filter((r) => r.call).length;
+  const people = new Set(rows.map((r) => r.id)).size;
+  return calls ? `${f(calls, "call")} · ${f(people, "lead")}` : f(people, "lead");
 }
