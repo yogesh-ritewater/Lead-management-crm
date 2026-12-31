@@ -34,7 +34,7 @@ const lastEvent = (await db.execute<{ id: number }>(sql`select max(id)::int as i
 const on = (c: { waiting: { userId: number; n: number }[] }, u: number) => c.waiting.find((w) => w.userId === u)?.n ?? 0;
 let t = Date.now();
 const c0 = await recallCounts(f, day);
-console.log("counts", c0.total, c0.kinds, "missed", c0.missed, `${Date.now() - t} ms`);
+console.log("counts", c0.total, c0.kinds, `${Date.now() - t} ms`);
 t = Date.now();
 await recallCounts(f, day);
 console.log("counts again", `${Date.now() - t} ms`);
@@ -98,9 +98,9 @@ await db.execute(sql`update leads set next_call_at = next_call_at - interval '1 
 const yesterday = istDate(new Date(Date.now() - 86_400_000));
 await db.execute(sql`update lead_events set new_value = ${recallNote(yesterday)} where lead_id = any(${`{${ids.join(",")}}`}::int[]) and new_value = ${recallNote(day)}`);
 const c2 = await recallCounts(f, day);
-ok("next day: 49 back as given, not called; the called one is not", c2.missed === 49 && c2.total === c0.total - 1, c2.missed);
-const again = (await previewRecall([{ userId: b.id, count: 500, source: null }], readFilter({ missed: "1" }).filter))[0].leads;
-ok("missed filter lists exactly them", again.length === 49 && again.every((l) => ids.includes(l.id) && l.id !== called));
+ok("next day: 49 can be recalled again; the called one can not", c2.total === c0.total - 1, c2.total);
+const again = (await previewRecall([{ userId: b.id, count: 1e6, source: null }], f))[0].leads.filter((l) => ids.includes(l.id));
+ok("and the list has exactly those 49", again.length === 49 && again.every((l) => l.id !== called));
 
 // A lead called between preview and assign: all refused
 const p3 = (await previewRecall([{ userId: a.id, count: 10, source: null }], f))[0].leads.map((l) => l.id);
@@ -124,14 +124,14 @@ const start = await dueOf(b.id);
 const pool5 = (await previewRecall([{ userId: b.id, count: 1e6, source: null }], f))[0].leads.map((l) => l.id);
 const dated5 = (await db.execute<{ id: number }>(sql`select id from leads where id = any(${`{${pool5.join(",")}}`}::int[]) and next_call_at is not null limit 5`)).rows.map((r) => r.id);
 const p5 = [...new Set([...dated5, ...pool5.slice(100, 115)])];
-const [before5, total5, missed5] = [await snap(p5), (await recallCounts(f, day)).total, (await recallCounts(f, day)).missed];
+const [before5, total5] = [await snap(p5), (await recallCounts(f, day)).total];
 await assignRecall([{ userId: b.id, leadIds: p5 }], admin.id, day);
 ok("given: counted on her list", start === 0 && (await dueOf(b.id)) === p5.length, `${p5.length}, ${dated5.length} with an old next call date`);
 const o5 = await others(p5);
 ok("Remove: takes back all", (await removeRecall(b.id, admin.id, day)) === p5.length && (await dueOf(b.id)) === 0);
 ok("Remove: leads exactly as before, others untouched", (await snap(p5)) === before5 && JSON.stringify(await others(p5)) === JSON.stringify(o5));
 const c5 = await recallCounts(f, day);
-ok("Remove: back in the recall list, not marked as missed", c5.total === total5 && c5.missed === missed5);
+ok("Remove: back in the recall list", c5.total === total5);
 await assignRecall([{ userId: b.id, leadIds: p5 }], admin.id, day);
 await saveCall({ leadId: p5[0], outcome: "No answer" }, { id: b.id, name: b.name, email: b.email, role: "telecaller", canAssign: false });
 const more = pool5.slice(200, 210);

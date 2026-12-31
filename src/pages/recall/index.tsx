@@ -22,7 +22,7 @@ export default function RecallPage() {
 
 function Body() {
   const sp = useSearchObject<SP>();
-  const params: SP = { kinds: sp.kinds, from: sp.from, to: sp.to, missed: sp.missed, for: sp.for };
+  const params: SP = { kinds: sp.kinds, from: sp.from, to: sp.to, for: sp.for };
   const { today, tomorrow, day, which, filter, error, counts, canAssign, people } = useServerData(loadRecallPage, params);
   const router = useRouter();
 
@@ -39,7 +39,7 @@ function Body() {
     return link({ kinds: !next.length ? k : next.length === RECALL_KINDS.length ? undefined : next.join(",") });
   };
   const dayTab = (on: boolean) => `rounded-md px-3 py-1.5 text-sm font-medium ${on ? "bg-blue-600 text-white" : "text-zinc-600 hover:bg-zinc-100"}`;
-  const filtered = !!(sp.kinds || sp.from || sp.to || sp.missed);
+  const filtered = !!(sp.kinds || sp.from || sp.to);
 
   return (
     <>
@@ -77,12 +77,12 @@ function Body() {
         </div>
         {/* These take effect on Apply. The key fills the boxes again when the applied filters change (Clear filters, Back). */}
         <form
-          key={[sp.from, sp.to, sp.missed].join("|")}
+          key={[sp.from, sp.to].join("|")}
           onSubmit={(e) => {
             e.preventDefault();
             const f = new FormData(e.currentTarget);
             const v = (k: string) => String(f.get(k) ?? "") || undefined;
-            go({ from: v("from"), to: v("to"), missed: v("missed") });
+            go({ from: v("from"), to: v("to") });
           }}
           className="flex flex-wrap items-end gap-x-4 gap-y-2"
         >
@@ -93,10 +93,6 @@ function Body() {
           <label className="text-sm">
             <span className="mb-0.5 block text-xs text-zinc-600">Last called to</span>
             <input type="date" name="to" defaultValue={sp.to ?? ""} max={today} className={field} />
-          </label>
-          <label className="flex items-center gap-2 py-1.5 text-sm text-zinc-700">
-            <input type="checkbox" name="missed" value="1" defaultChecked={filter.missed} />
-            Given, not called ({n(counts.missed)})
           </label>
           <button className="btn">Apply</button>
           {filtered && (

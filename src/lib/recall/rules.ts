@@ -22,11 +22,9 @@ export type RecallFilter = {
   /** Last called on these days (inclusive). null = no limit on that side. */
   from: string | null;
   to: string | null;
-  /** Only leads recalled before that were not called on their day. */
-  missed: boolean;
 };
 
-export type RecallParams = { kinds?: string; from?: string; to?: string; missed?: string };
+export type RecallParams = { kinds?: string; from?: string; to?: string };
 
 /** Reads the filters from the page address. No (known) remark chosen = all four. */
 export function readFilter(p: RecallParams): { filter: RecallFilter; error?: string } {
@@ -36,7 +34,6 @@ export function readFilter(p: RecallParams): { filter: RecallFilter; error?: str
     kinds: kinds.length ? kinds : RECALL_KINDS.map((k) => k.key),
     from: null,
     to: null,
-    missed: p.missed === "1",
   };
   if (p.from && !isDay(p.from)) return { filter, error: "The From date is not a valid date." };
   if (p.to && !isDay(p.to)) return { filter, error: "The To date is not a valid date." };

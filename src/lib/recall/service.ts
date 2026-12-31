@@ -38,7 +38,7 @@ end`;
 
 /**
  * "pool": every old lead that may be recalled, with its kind. `waiting` = already on somebody's list for today or
- * later, so it can't be given again; `given` = its next call date was set by a recall; `missed` = recalled before, its day has passed and it was not called.
+ * later, so it can't be given again; `given` = its next call date was set by a recall.
  */
 const pool = (st: SQL, only?: number[]) => sql`
   base as materialized (
@@ -57,7 +57,7 @@ const pool = (st: SQL, only?: number[]) => sql`
   pool as materialized (
     select b.*, ${KIND} as kind,
       coalesce(b.next_call_at >= ${istDayStart(istDate())}, false) as waiting,
-      given, given and b.next_call_at < ${istDayStart(istDate())} as missed
+      given
     from base b cross join lateral (select b.next_call_at is not null and exists (
       select 1 from lead_events e where e.lead_id = b.id and e.type = 'edited'
         and e.new_value = ${recallNote("")} || (b.next_call_at at time zone 'Asia/Kolkata')::date::text) as given) g
@@ -71,7 +71,7 @@ const dates = (f: RecallFilter) => sql`
   ${f.from ? sql`and called_on >= ${f.from}::date` : sql``} ${f.to ? sql`and called_on <= ${f.to}::date` : sql``}`;
 
 const all = (f: RecallFilter, clear: number[], day: string) => sql`kind = any(${`{${f.kinds.join(",")}}`}::text[])
-  and (not waiting or ${onList(clear, day)}) ${dates(f)}   ${f.missed ? sql`and missed` : sql``}`;
+  and (not waiting or ${onList(clear, day)}) ${dates(f)}`;
 
 /** Runs one of the big pool queries with Postgres's JIT off, for this query only: compiling took 3 times as long as reading. */
 const read = <T extends Record<string, unknown>>(q: SQL) =>
@@ -83,11 +83,10 @@ const read = <T extends Record<string, unknown>>(q: SQL) =>
 export type RecallCounts = {
   /** Leads all the filters together leave. */
   total: number;
-  /** Per remark: counted with the other filters, so each number says what choosing it gives. */
+  /** Per remark: counted with the date filter, so each number says what choosing it gives. */
   kinds: Record<RecallKind, number>;
   /** The lead sources a telecaller can be given first, most leads first. */
   sources: { source: PreferredSource; n: number }[];
-  missed: number;
   /** Recall leads on each telecaller's list for `day`, not called yet. */
   waiting: { userId: number; n: number }[];
 };
@@ -95,41 +94,34 @@ export type RecallCounts = {
 export async function recallCounts(f: RecallFilter, day: string): Promise<RecallCounts> {
   const rows = (
     await read<{
-      kind: RecallKind; source: string; owner_id: number | null;
-      missed: boolean | null; n: string; waiting: string;
+      kind: RecallKind; source: string; owner_id: number | null; n: string; waiting: string;
     }>(sql`
       with ${pool(await andState("l"))}
       -- Counted per source as written first, so the source patterns run once per spelling, not once per lead.
-      select kind, ${sourceGroup} as source, owner_id, missed, n, waiting from (
-      select p.kind, leads.lead_source, p.owner_id, p.missed,
+      select kind, ${sourceGroup} as source, owner_id, n, waiting from (
+      select p.kind, leads.lead_source, p.owner_id,
         count(*) filter (where not p.waiting ${dates(f)}) as n,
         count(*) filter (where p.given and p.next_call_at >= ${istDayStart(day)} and p.next_call_at < ${istDayEnd(day)}) as waiting
       from pool p join leads on leads.id = p.id
       where p.kind is not null
-      group by 1, 2, 3, 4) as leads`)
-  ).rows.map((r) => ({ ...r, n: Number(r.n), waiting: Number(r.waiting), missed: !!r.missed }));
+      group by 1, 2, 3) as leads`)
+  ).rows.map((r) => ({ ...r, n: Number(r.n), waiting: Number(r.waiting) }));
 
-  type Row = (typeof rows)[number];
-  const ok = {
-    kind: (r: Row) => f.kinds.includes(r.kind),
-    missed: (r: Row) => !f.missed || r.missed,
-  };
-  /** Rows passing every filter except one. */
-  const but = (skip?: keyof typeof ok) =>
-    rows.filter((r) => (Object.keys(ok) as (keyof typeof ok)[]).every((k) => k === skip || ok[k](r)));
-  const sum = (list: Row[]) => list.reduce((s, r) => s + r.n, 0);
-  const sources = new Map<string, number>();
-  for (const r of but()) sources.set(r.source, (sources.get(r.source) ?? 0) + r.n);
-  const byKind = but("kind");
   const kinds = { noanswer: 0, busy: 0, callback: 0, switched: 0 } as Record<RecallKind, number>;
-  for (const r of byKind) kinds[r.kind] += r.n;
+  const sources = new Map<string, number>();
+  let total = 0;
+  for (const r of rows) {
+    kinds[r.kind] += r.n;
+    if (!f.kinds.includes(r.kind)) continue;
+    total += r.n;
+    sources.set(r.source, (sources.get(r.source) ?? 0) + r.n);
+  }
   const waiting = new Map<number, number>();
   for (const r of rows) if (r.owner_id !== null && r.waiting) waiting.set(r.owner_id, (waiting.get(r.owner_id) ?? 0) + r.waiting);
   return {
-    total: sum(but()),
+    total,
     kinds,
     sources: PREFERRED_SOURCES.map((source) => ({ source, n: sources.get(source) ?? 0 })).sort((a, b) => b.n - a.n),
-    missed: sum(but("missed").filter((r) => r.missed)),
     waiting: [...waiting].map(([userId, n]) => ({ userId, n })),
   };
 }
