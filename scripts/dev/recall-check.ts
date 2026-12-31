@@ -62,7 +62,10 @@ ok("source given first on the real leads", bySrc.filter((l) => l.source === "Wha
 const covering = (await db.execute<{ u: number }>(sql`select user_id u from telecaller_districts group by 1 limit 1`)).rows[0]?.u;
 if (covering) {
   const own = (await previewRecall([{ userId: covering, count: 100, source: null }], f))[0].leads;
-  ok("her own districts first on the real leads", own.every((l) => l.own));
+  // She may have fewer than 100 old leads in her districts: then all of those, and first in the list.
+  const ownInAll = (await previewRecall([{ userId: covering, count: 1e6, source: null }], f))[0].leads.filter((l) => l.own).length;
+  const want = Math.min(100, ownInAll);
+  ok("her own districts first on the real leads", own.length === Math.min(100, c0.total) && own.every((l, i) => l.own === i < want), `${want} of 100 (she has ${ownInAll})`);
 }
 
 // Give out for today and tomorrow
