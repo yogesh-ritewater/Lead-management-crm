@@ -24,6 +24,7 @@ export function AppHeader() {
       : [
           { href: "/dashboard", label: "Dashboard" },
           { href: "/assign", label: "Assign today" },
+          { href: "/recall", label: "Recall old leads" },
           { href: "/leads", label: "Leads" },
           { href: "/appointments/booked", label: "Appointments" },
         ];

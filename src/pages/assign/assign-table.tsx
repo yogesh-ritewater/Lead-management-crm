@@ -17,6 +17,7 @@ import {
   loadCurrentCalls,
   previewAssign,
   removeTodaysLeads,
+  updateOldCalls,
   updatePreferredSource,
   updateTarget,
   type AssignResult,
@@ -106,7 +107,7 @@ export function AssignTable({
   } | null>(null);
   const [busy, start] = useTransition();
 
-  const count = (r: PlanRow) => (r.onLeave || !canAssign ? 0 : readCount(give[r.id] ?? "0"));
+  const count = (r: PlanRow) => (r.onLeave || r.oldCalls || !canAssign ? 0 : readCount(give[r.id] ?? "0"));
   const asks = rows.map((r) => ({
     userId: r.id,
     name: r.name,
@@ -167,6 +168,14 @@ export function AssignTable({
       resetAll.current = true;
       const v = await fn();
       if (done) setMsg({ tone: "green", text: done(v) });
+    });
+
+  // On = new leads from here, off = old leads (Recall old leads). Numbers typed for the others stay.
+  const switchNew = (r: PlanRow, on: boolean) =>
+    start(async () => {
+      setTyped((t) => new Set([...t].filter((id) => id !== r.id)));
+      setChoice(({ [r.id]: _, ...rest }) => rest);
+      await updateOldCalls(r.id, !on);
     });
 
   return (
@@ -234,6 +243,21 @@ export function AssignTable({
                     >
                       {r.name}
                     </Link>
+                    <button
+                      type="button"
+                      role="switch"
+                      aria-checked={!r.oldCalls}
+                      aria-label={`${r.name} gets new leads`}
+                      disabled={busy || !canAssign}
+                      title={!canAssign ? NO_ASSIGN : r.oldCalls ? "Off: gets old leads on Recall old leads. Click to give new leads again." : "On: gets new leads here. Click to move to old leads."}
+                      onClick={() => switchNew(r, r.oldCalls)}
+                      className="mt-1 flex items-center gap-1.5 text-xs text-zinc-600 disabled:opacity-60"
+                    >
+                      <span className={`flex h-4 w-7 items-center rounded-full p-0.5 transition-colors ${r.oldCalls ? "bg-zinc-300" : "bg-blue-600"}`}>
+                        <span className={`h-3 w-3 rounded-full bg-white transition-transform ${r.oldCalls ? "" : "translate-x-3"}`} />
+                      </span>
+                      {r.oldCalls ? "Off · Old leads" : "On · New leads"}
+                    </button>
                   </td>
                   <td className={cell}>
                     <CallingNow
@@ -289,9 +313,9 @@ export function AssignTable({
                       min={0}
                       step={1}
                       inputMode="numeric"
-                      value={r.onLeave || !canAssign ? "0" : (give[r.id] ?? "0")}
-                      disabled={r.onLeave || !canAssign}
-                      title={canAssign ? undefined : NO_ASSIGN}
+                      value={r.onLeave || r.oldCalls || !canAssign ? "0" : (give[r.id] ?? "0")}
+                      disabled={r.onLeave || r.oldCalls || !canAssign}
+                      title={!canAssign ? NO_ASSIGN : r.oldCalls ? `${r.name} is on old leads: give them on Recall old leads.` : undefined}
                       aria-label={`New leads to give ${r.name}`}
                       aria-invalid={bad}
                       onFocus={() => r.newToday > 0 && !choice[r.id] && setAsking(r)}

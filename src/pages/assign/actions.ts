@@ -15,6 +15,7 @@ import {
   previewLeads,
   removeToday,
   setLeave,
+  setOldCalls,
   setPreferredSource,
   setTarget,
   shareCallbacks,
@@ -51,11 +52,12 @@ async function checked(entries: Entry[], from: string | null, to: string | null,
     const r = known.get(e.userId);
     if (!r) errors.push("The plan names someone who is not an active telecaller. Reload the page.");
     else if (r.onLeave && Number(e.give) > 0) errors.push(`${r.name} is on leave today, so she can't be given leads.`);
+    else if (r.oldCalls && Number(e.give) > 0) errors.push(`${r.name} is on old leads. Switch her on to give new leads.`);
   }
 
   const plan = rows.map((r) => {
     const e = entries.find((x) => x.userId === r.id);
-    const asked = r.onLeave ? 0 : Number(e?.give ?? 0);
+    const asked = r.onLeave || r.oldCalls ? 0 : Number(e?.give ?? 0);
     return { row: r, asked };
   });
   const asks: Ask[] = plan.map((p) => ({
@@ -111,7 +113,8 @@ export async function previewAssign(
   const items = toItems(c.asks);
   if (!items.length) return { kind: "error", errors: ["Type how many leads to give before previewing."] };
   try {
-    const clear = cleanIds(clearUsers).filter((id) => c.plan.some((p) => p.row.id === id));
+    // Only people getting leads now: someone left at 0 keeps hers, whatever was picked for her before.
+    const clear = cleanIds(clearUsers).filter((id) => items.some((i) => i.userId === id));
     const lists = await previewLeads(items, c.range, clear, day);
     return {
       kind: "preview",
@@ -155,11 +158,12 @@ export async function assignPreviewed(
     const r = rows.find((x) => x.id === l.userId);
     if (!r) errors.push("The list names someone who is not an active telecaller. Reload the page.");
     else if (r.onLeave && l.leadIds.length) errors.push(`${r.name} is now on leave today. Preview again.`);
+    else if (r.oldCalls && l.leadIds.length) errors.push(`${r.name} is now on old leads. Preview again.`);
     if (!l.leadIds.every((id) => Number.isInteger(id) && id > 0)) errors.push("The list has a bad lead ID. Preview again.");
   }
   if (errors.length) return { kind: "error", errors: [...new Set(errors)] } satisfies AssignResult;
   try {
-    const clear = cleanIds(clearUsers).filter((id) => rows.some((r) => r.id === id));
+    const clear = cleanIds(clearUsers).filter((id) => rows.some((r) => r.id === id && !r.oldCalls) && lists.some((l) => l.userId === id)); // as in the preview
     const given = await assignExact(lists, range, me.id, clear, day);
     const res = doneMessage(given, new Map(rows.map((r) => [r.id, r.name])));
     // Say which day they are for, when it is not today.
@@ -197,6 +201,13 @@ export async function updatePreferredSource(userId: number, source: string) {
   await requireAssigner();
   if (source !== "" && !readSource(source)) return;
   await setPreferredSource(userId, readSource(source));
+}
+
+/** The on/off switch: on = new leads from here, off = old leads (Recall old leads). */
+export async function updateOldCalls(userId: number, oldCalls: boolean) {
+  await requireAssigner();
+  if (!Number.isInteger(userId) || typeof oldCalls !== "boolean") return;
+  await setOldCalls(userId, oldCalls);
 }
 
 export async function takeBackLeads(userId: number) {

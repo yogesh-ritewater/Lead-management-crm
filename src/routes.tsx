@@ -27,6 +27,7 @@ import LeadsPage from "@/pages/leads";
 import MasterSheetPage from "@/pages/master-sheet";
 import QueuePage from "@/pages/queue";
 import AllMyLeadsPage from "@/pages/queue/all";
+import RecallPage from "@/pages/recall";
 import ReviewPage from "@/pages/review";
 
 const layout = (Layout: React.ComponentType<{ children: React.ReactNode }>) => (
@@ -66,6 +67,7 @@ export const router = createBrowserRouter([
           { path: "/master-sheet", element: <MasterSheetPage /> },
           { path: "/queue", element: <QueuePage /> },
           { path: "/queue/all", element: <AllMyLeadsPage /> },
+          { path: "/recall", element: <RecallPage /> },
           { path: "/review", element: <ReviewPage /> },
           { element: layout(LeadLayout), children: [{ path: "/leads/:id", element: <LeadPage /> }] },
           { path: "*", element: <RouteError notFound /> },

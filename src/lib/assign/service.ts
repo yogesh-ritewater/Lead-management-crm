@@ -28,9 +28,10 @@ export type PlanRow = {
   alreadyInList: number;
   callsMade: number;
   room: number; // target − calls made − already in list
-  toGive: number; // suggested: room, or 0 on leave
+  toGive: number; // suggested: room, or 0 on leave or on old leads
   districts: string[]; // the districts she covers (Telecaller districts)
   preferredSource: PreferredSource | null; // given first when assigning (optional)
+  oldCalls: boolean; // the switch on Assign today is off: she gets old leads on Recall old leads, no new ones here
 };
 
 export async function getPlan(day: string): Promise<{ rows: PlanRow[]; unassigned: number }> {
@@ -40,7 +41,7 @@ export async function getPlan(day: string): Promise<{ rows: PlanRow[]; unassigne
   const tomorrow = addWorkDays(day, 1);
 
   const tcs = await db
-    .select({ id: users.id, name: users.name, target: users.dailyTarget, preferredSource: users.preferredSource })
+    .select({ id: users.id, name: users.name, target: users.dailyTarget, preferredSource: users.preferredSource, oldCalls: users.oldCalls })
     .from(users)
     .where(and(eq(users.role, "telecaller"), eq(users.isActive, true)))
     .orderBy(asc(users.name));
@@ -139,7 +140,7 @@ export async function getPlan(day: string): Promise<{ rows: PlanRow[]; unassigne
       alreadyInList,
       callsMade,
       room,
-      toGive: onLeave ? 0 : room,
+      toGive: onLeave || t.oldCalls ? 0 : room,
       districts: covers.filter((c) => c.userId === t.id).map((c) => c.name),
       preferredSource: readSource(t.preferredSource),
     };
@@ -479,6 +480,14 @@ export async function setPreferredSource(userId: number, source: PreferredSource
   await db
     .update(users)
     .set({ preferredSource: source })
+    .where(and(eq(users.id, userId), eq(users.role, "telecaller")));
+}
+
+/** The switch on Assign today: new leads (false) or old leads (true). Leads she already has stay with her. */
+export async function setOldCalls(userId: number, oldCalls: boolean) {
+  await db
+    .update(users)
+    .set({ oldCalls })
     .where(and(eq(users.id, userId), eq(users.role, "telecaller")));
 }
 

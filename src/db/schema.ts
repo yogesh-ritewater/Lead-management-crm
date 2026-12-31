@@ -97,6 +97,7 @@ export const users = pgTable("users", {
   canAssign: boolean("can_assign").notNull().default(true), // Calling Managers only: false = VO (view only): can't assign, add or import leads
   dailyTarget: integer("daily_target").notNull().default(150),
   preferredSource: text("preferred_source"), // Assign today gives this lead source first (a source group name, see PREFERRED_SOURCES); null = none
+  oldCalls: boolean("old_calls").notNull().default(false), // Telecallers: the On/Off switch on Assign today: false = given new leads there, true = given old leads on Recall old leads
   passwordHash: text("password_hash"), // bcrypt; null = cannot log in yet
   ...timestamps,
 });

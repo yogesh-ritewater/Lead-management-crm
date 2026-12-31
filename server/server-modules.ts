@@ -37,8 +37,10 @@ import * as m34 from "../src/pages/master-sheet/data";
 import * as m35 from "../src/pages/queue/actions";
 import * as m36 from "../src/pages/queue/all/data";
 import * as m37 from "../src/pages/queue/data";
-import * as m38 from "../src/pages/review/actions";
-import * as m39 from "../src/pages/review/data";
+import * as m38 from "../src/pages/recall/actions";
+import * as m39 from "../src/pages/recall/data";
+import * as m40 from "../src/pages/review/actions";
+import * as m41 from "../src/pages/review/data";
 
 export const serverModules = new Map<string, Record<string, unknown>>([
   ["components/state-actions.ts", m0],
@@ -79,6 +81,8 @@ export const serverModules = new Map<string, Record<string, unknown>>([
   ["pages/queue/actions.ts", m35],
   ["pages/queue/all/data.ts", m36],
   ["pages/queue/data.ts", m37],
-  ["pages/review/actions.ts", m38],
-  ["pages/review/data.ts", m39],
+  ["pages/recall/actions.ts", m38],
+  ["pages/recall/data.ts", m39],
+  ["pages/review/actions.ts", m40],
+  ["pages/review/data.ts", m41],
 ]);
