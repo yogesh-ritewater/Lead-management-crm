@@ -1,6 +1,7 @@
 // Lead page data and the actions on it: log a call, Mark as done, reassign, reopen (spec §4.4, §5).
 import { and, asc, desc, eq, gte, inArray, sql } from "drizzle-orm";
 import { appointments, callerPresence, calls, dailyStats, db, districts, imports, leadEvents, leads, lookupValues, states, users } from "@/db";
+import { isDay } from "@/lib/assign/rules";
 import type { CurrentUser } from "@/lib/dal";
 import { readMobile } from "@/lib/import/normalize";
 import { addWorkDays, istDate, istDayStart } from "@/lib/day";
@@ -149,7 +150,7 @@ export async function saveCall(input: CallInput, me: CurrentUser) {
     } else if (rule.need === "appointment") {
       if (!input.apptDate || !input.slot || !input.address?.trim() || !input.segment)
         throw new CallError("Fill in the appointment date, time slot, address and segment.");
-      if (input.apptDate <= today) throw new CallError("The appointment must be on a later day.");
+      if (!isDay(input.apptDate)) throw new CallError("The appointment date is not a valid date."); // any day, earlier ones too
       nextCallAt = null;
     } else if (rule.need === "reason" && !reason) {
       throw new CallError("Choose a reason.");
